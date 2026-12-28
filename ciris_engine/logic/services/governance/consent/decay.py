@@ -1,8 +1,8 @@
 """
-Decay Protocol Management - 90-Day Anonymization.
+The record of a withdrawal.
 
-Manages the decay protocol for consent revocation.
-Philosophy: Real deletion, phased anonymization, safety-aware retention.
+It says when somebody withdrew their consent and by when everything has to be gone, 90 days on. Nothing waits for that
+day: ``forgetting.py`` deletes what the agent keeps of them at once, and ``complete`` is told when it is done.
 """
 
 import asyncio
@@ -30,14 +30,7 @@ _MAX_DECAYS = 100_000
 
 
 class DecayProtocolManager:
-    """
-    Manage 90-day decay protocol for consent revocation.
-
-    Decay Phases:
-    1. Identity Severance (Immediate): User ID disconnected from all patterns
-    2. Pattern Anonymization (0-90 days): Gradual conversion to anonymous form
-    3. Decay Completion (90 days): All user-linked data removed or anonymized
-    """
+    """Writes down withdrawals and answers how far each has come."""
 
     def __init__(self, time_service: TimeServiceProtocol, db_path: Optional[str] = None):
         """
@@ -199,11 +192,12 @@ class DecayProtocolManager:
             reason=reason or "User requested deletion",
         )
 
+        # Where the person's history is read (ConsentService.get_audit_trail).
         audit_node = GraphNode(
             id=f"consent_audit/{audit.entry_id}",
             type=NodeType.AUDIT_ENTRY,
-            scope=GraphScope.LOCAL,
-            attributes=audit.model_dump(mode="json"),
+            scope=GraphScope.IDENTITY,
+            attributes={**audit.model_dump(mode="json"), "service": "consent"},
             updated_by="consent_manager",
             updated_at=now,
         )
@@ -236,70 +230,12 @@ class DecayProtocolManager:
         """
         return self._active_decays.copy()
 
-    async def complete_decay_phase(self, user_id: str, phase: str, safety_patterns_retained: int = 0) -> bool:
-        """
-        Mark a decay phase as complete.
-
-        Args:
-            user_id: User whose decay is progressing
-            phase: Phase completed (identity_severed, patterns_anonymized)
-            safety_patterns_retained: Number of safety patterns kept (anonymized)
-
-        Returns:
-            True if phase update successful, False otherwise
-        """
-        if user_id not in self._active_decays:
-            logger.warning(f"No active decay found for {user_id}")
-            return False
-
-        decay = self._active_decays[user_id]
-        now = self._now()
-
-        if phase == "patterns_anonymized":
+    def complete(self, user_id: str, at: datetime) -> None:
+        """What was kept of this person is gone (``forgetting.py`` deleted it, and wrote so into the record)."""
+        decay = self._active_decays.get(user_id)
+        if decay is not None:
             decay.patterns_anonymized = True
-            decay.safety_patterns_retained = safety_patterns_retained
-
-            # Update decay status in graph
-            decay_node = GraphNode(
-                id=f"consent_decay/{user_id}",
-                type=NodeType.DECAY,
-                scope=GraphScope.LOCAL,
-                attributes=decay.model_dump(mode="json"),
-                updated_by="consent_manager",
-                updated_at=now,
-            )
-            if self._time_service is None:
-                raise ValueError("TimeService required for decay phase update")
-            add_graph_node(decay_node, self._time_service)
-
-            logger.info(
-                f"Decay phase '{phase}' completed for {user_id}, "
-                f"safety patterns retained: {safety_patterns_retained}"
-            )
-            return True
-
-        return False
-
-    async def cleanup_completed_decays(self) -> int:
-        """
-        Clean up decays that have completed (past 90 days).
-
-        Returns:
-            Number of decays cleaned up
-        """
-        now = self._now()
-        completed_users = []
-
-        for user_id, decay in self._active_decays.items():
-            if now >= decay.decay_complete_at:
-                completed_users.append(user_id)
-
-        # Remove completed decays from tracking
-        for user_id in completed_users:
-            del self._active_decays[user_id]
-            logger.info(f"Decay protocol completed and cleaned up for {user_id}")
-
-        return len(completed_users)
+            decay.decay_complete_at = at
 
     def _determine_decay_phase(self, decay: ConsentDecayStatus) -> str:
         """
@@ -334,7 +270,7 @@ class DecayProtocolManager:
         now = self._now()
         days_elapsed = (now - decay.decay_started).days
         days_remaining = (decay.decay_complete_at - now).days
-        completion_percentage = min((days_elapsed / 90.0) * 100.0, 100.0)
+        completion_percentage = 100.0 if decay.patterns_anonymized else min((days_elapsed / 90.0) * 100.0, 100.0)
 
         return {
             "user_id": user_id,

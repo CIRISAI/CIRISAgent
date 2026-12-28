@@ -30,7 +30,7 @@ import base64
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Collection, Dict, List, Optional, Set, Tuple
 
 from ciris_engine.logic.secrets import in_chat
 from ciris_engine.logic.services.base_service import BaseService
@@ -636,6 +636,18 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         if secret_uuid in self._current_task_secrets:
             del self._current_task_secrets[secret_uuid]
 
+        return deleted
+
+    async def forget_secrets_of(self, people: Collection[str], secret_uuids: Collection[str]) -> int:
+        """Delete the keys these people wrote, by their references. One that somebody else wrote as well stays."""
+        deleted = 0
+        for secret_uuid in secret_uuids:
+            writers = self._writers.get(secret_uuid, set())
+            writers.difference_update(people)
+            if writers:
+                continue
+            self._writers.pop(secret_uuid, None)
+            deleted += int(await self.forget_secret(secret_uuid, "consent"))
         return deleted
 
     async def _auto_forget_task_secrets(self) -> List[str]:

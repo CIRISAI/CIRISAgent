@@ -615,7 +615,18 @@ class DiscordPlatform(Service):
 
         logger.info(f"DiscordPlatform: Discord client ready! Logged in as: {self.client.user}")
         self._reconnect_attempts = 0
+        await self._say_who_we_are()
         return True
+
+    async def _say_who_we_are(self) -> None:
+        """Messages name the agent by its own id. The consent service would take it for somebody who never writes."""
+        consent = getattr(getattr(self.runtime, "bus_manager", None), "consent_service", None)
+        if consent is None or self.client is None or self.client.user is None:
+            return
+        try:
+            await consent.this_is_the_agent(str(self.client.user.id))
+        except Exception as e:  # noqa: BLE001 - said again at the next start
+            logger.warning(f"The agent's own id was not taken down: {type(e).__name__}: {e}")
 
     async def _handle_agent_task_completion(self) -> None:
         """Handle normal shutdown when agent task completes."""

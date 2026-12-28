@@ -15,8 +15,11 @@ from typing import Dict, Mapping, Optional
 from starlette.datastructures import Address
 
 
-#: The node's mark on every request it hands on (ciris-server 0.7.4 and later).
+#: The mark on every request that has been handed on once: the node's on what it gives us (ciris-server 0.7.4 and later),
+#: and ours on what we give the node. A page that neither serves is then "not found" at the node, instead of coming back
+#: here to be looked for again.
 BY_THE_NODE = "x-ciris-forwarded-by"
+OUR_MARK = "agent"
 
 
 def came_by_the_node(headers: Mapping[str, str]) -> bool:
@@ -24,13 +27,16 @@ def came_by_the_node(headers: Mapping[str, str]) -> bool:
 
 
 def from_whom(headers: Dict[str, str], client: Optional[Address]) -> Dict[str, str]:
-    """The headers, with the caller's address in them when the caller is not on this machine."""
+    """The headers for the node: our mark, and the caller's address where the caller is not on this machine."""
     host = client.host if client and not came_by_the_node(headers) else "unknown"
+    marked = {name: value for name, value in headers.items() if name.lower() != BY_THE_NODE}
+    marked[BY_THE_NODE] = OUR_MARK
     try:
         address = ip_address(host)
         if (getattr(address, "ipv4_mapped", None) or address).is_loopback:
-            return headers
+            return marked
     except ValueError:
         pass  # not an address: not known to be on this machine
-    said = next((name for name in headers if name.lower() == "x-forwarded-for"), "X-Forwarded-For")
-    return {**headers, said: f"{headers[said]}, {host}" if headers.get(said) else host}
+    said = next((name for name in marked if name.lower() == "x-forwarded-for"), "X-Forwarded-For")
+    marked[said] = f"{marked[said]}, {host}" if marked.get(said) else host
+    return marked

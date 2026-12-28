@@ -865,6 +865,34 @@ def count_tasks(status: Optional[TaskStatus] = None, occurrence_id: str = "defau
         return 0
 
 
+def walk_tasks(created_before: Optional[datetime] = None, created_after: Optional[datetime] = None) -> Iterator[Task]:
+    """Every task of every occurrence, newest first: a child is made after its parent, so it comes before it here."""
+    filter_dict: Dict[str, Any] = {}
+    if created_before is not None:
+        filter_dict["created_before"] = created_before.isoformat()
+    if created_after is not None:
+        filter_dict["created_after"] = created_after.isoformat()
+    for page in _task_pages(filter_dict):
+        for row in page:
+            try:
+                yield _persist_row_to_task(row)
+            except Exception as e:
+                logger.warning("Failed to materialize persist task row %s: %s", row.get("task_id"), e)
+
+
+def delete_task(task_id: str) -> bool:
+    """Delete one task with its thoughts. False when another row still refers to it, a child above all.
+
+    An already deleted one is as good as deleted.
+    """
+    try:
+        _get_engine().task_delete(task_id)
+    except Exception as e:
+        logger.debug("Task %s stays for now: %s", task_id, type(e).__name__)
+        return False
+    return True
+
+
 def delete_tasks_by_ids(task_ids: List[str]) -> int:
     """Deletes tasks (and cascades thoughts + feedback_mappings) with the given IDs.
 

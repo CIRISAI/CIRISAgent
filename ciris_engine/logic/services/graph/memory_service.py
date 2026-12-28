@@ -10,6 +10,7 @@ from uuid import uuid4
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.persistence import initialize_database
+from ciris_engine.logic.persistence.models.graph import AttributeValues
 from ciris_engine.logic.secrets.in_chat import hide_keys, replace_texts, texts_with_keys
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
@@ -774,9 +775,10 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             scope = query_scope or filter_scope or GraphScope.LOCAL
             node_type = query_node_type or (filters.node_type if filters and hasattr(filters, "node_type") else None)
             limit = filters.limit if filters and hasattr(filters, "limit") and filters.limit else 100
+            attributes = getattr(filters, "attribute_values", None)  # the incident service gives a time, not a filter
 
             # Fetch nodes based on type
-            nodes = await self._fetch_nodes_for_search(scope, node_type, limit)
+            nodes = await self._fetch_nodes_for_search(scope, node_type, limit, attributes)
 
             # Filter by content if search terms exist
             if search_terms:
@@ -789,8 +791,17 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             logger.exception(f"Error searching graph: {e}")
             return []
 
-    async def _fetch_nodes_for_search(self, scope: GraphScope, node_type: Optional[str], limit: int) -> List[GraphNode]:
-        """Fetch nodes for search based on scope and type."""
+    async def _fetch_nodes_for_search(
+        self,
+        scope: GraphScope,
+        node_type: Optional[str],
+        limit: int,
+        attributes: Optional[AttributeValues] = None,
+    ) -> List[GraphNode]:
+        """Fetch nodes for search based on scope, type and attributes.
+
+        The store picks by the attributes, so ``limit`` counts nodes that have them.
+        """
         from ciris_engine.logic.persistence import get_all_graph_nodes, get_nodes_by_type
 
         # Off the event loop, like the writes: the store can hold a read for seconds
@@ -803,12 +814,14 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                 node_type=node_type,
                 scope=scope if isinstance(scope, GraphScope) else GraphScope.LOCAL,
                 limit=limit,
+                attributes=attributes,
             )
         else:
             return await asyncio.to_thread(
                 get_all_graph_nodes,
                 scope=scope if isinstance(scope, GraphScope) else GraphScope.LOCAL,
                 limit=limit,
+                attributes=attributes,
             )
 
     async def _process_nodes_for_search(self, nodes: List[GraphNode]) -> List[GraphNode]:

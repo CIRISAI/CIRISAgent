@@ -462,6 +462,81 @@ def _row_tags(row: Dict[str, Any]) -> Dict[str, Any]:
     return {}
 
 
+#: The chat somebody has with the agent through the API is a channel of their own, named after them.
+_OWN_CHANNEL = "api_"
+
+
+def _row_request(row: Dict[str, Any]) -> Dict[str, Any]:
+    request = row.get("request_data")
+    if isinstance(request, str):
+        try:
+            request = json.loads(request) if request else {}
+        except json.JSONDecodeError:
+            return {}
+    return request if isinstance(request, dict) else {}
+
+
+def _row_people(row: Dict[str, Any]) -> List[str]:
+    """Whose row of a chat this is: whose own channel it stands in, whoever wrote it, and who wrote it.
+
+    Nobody's, for the agent's words in a channel of several people."""
+    request = _row_request(row)
+    channel, parameters = request.get("channel_id"), request.get("parameters")
+    author = parameters.get("author_id") if isinstance(parameters, dict) else None
+    own = channel[len(_OWN_CHANNEL) :] if isinstance(channel, str) and channel.startswith(_OWN_CHANNEL) else None
+    return [str(person) for person in (own, author) if person]
+
+
+class _ForgottenChat:
+    """Which rows of a chat are shown to nobody any more, because their person is forgotten. Asks once per person."""
+
+    def __init__(self) -> None:
+        self._shown_from: Dict[str, Optional[datetime]] = {}
+
+    def shown_from(self, person: str) -> Optional[datetime]:
+        if person not in self._shown_from:
+            from ciris_engine.logic.persistence.models.agreements import chat_shown_from
+
+            self._shown_from[person] = chat_shown_from(person)
+        return self._shown_from[person]
+
+    def hides(self, row: Dict[str, Any]) -> bool:
+        moments = [since for since in map(self.shown_from, _row_people(row)) if since is not None]
+        written = _row_timestamp(row) if moments else None
+        return written is not None and written < max(moments)
+
+
+def _row_task_id(row: Dict[str, Any]) -> Optional[str]:
+    """The task a row was written for. Rows about thoughts name nobody, only this."""
+    task_id = _row_request(row).get("task_id") or _row_tags(row).get("task_id")
+    return str(task_id) if task_id else None
+
+
+def can_delete_correlations() -> bool:
+    """Whether this store can delete rows (from ciris-persist 63.7.0 on)."""
+    return callable(getattr(_get_engine(), "correlation_delete_many", None))
+
+
+def delete_correlations(correlation_ids: List[str]) -> int:
+    """Delete these rows; returns how many there were. Deleting them again does no harm."""
+    delete_many = getattr(_get_engine(), "correlation_delete_many")
+    return sum(int(delete_many(correlation_ids[i : i + 500])) for i in range(0, len(correlation_ids), 500))
+
+
+def correlations_of(people: Dict[str, datetime], person_of_task: Dict[str, str]) -> Dict[str, List[str]]:
+    """The ids of each person's rows from before their moment: their chat, and what was noted about their tasks."""
+    found: Dict[str, List[str]] = {person: [] for person in people}
+    for page in _correlation_pages({}, page_size=500):
+        for row in page:
+            person = next((p for p in _row_people(row) if p in people), person_of_task.get(_row_task_id(row) or ""))
+            if person is None or person not in people:
+                continue
+            written = _row_timestamp(row)
+            if written is not None and written < people[person]:
+                found[person].append(str(row.get("correlation_id", "")))
+    return found
+
+
 # ---------------------------------------------------------------------------
 # Public API — signatures unchanged from the legacy implementation.
 # ---------------------------------------------------------------------------
@@ -881,6 +956,7 @@ def get_correlations_by_channel(
     in {speak, observe} AND request_data.channel_id == channel_id (older
     than ``before`` when given), in ascending timestamp order (oldest
     first) to match legacy behavior. Served from _ChannelHistoryIndex.
+    What was written with somebody who has been forgotten since is left out.
     """
     before_dt: Optional[datetime] = None
     if before is not None:
@@ -900,7 +976,11 @@ def get_correlations_by_channel(
         matched: List[ServiceCorrelation] = []
         if before_dt is not None and before_dt.tzinfo is None:
             before_dt = before_dt.replace(tzinfo=timezone.utc)
+        forgotten = _ForgottenChat()
+        own_since = forgotten.shown_from(channel_id[len(_OWN_CHANNEL) :]) if channel_id.startswith(_OWN_CHANNEL) else None
         for correlation_id, ts in ordered:
+            if own_since is not None and ts is not None and ts < own_since:
+                break  # newest first: all the rest is older
             if before_dt is not None and ts is not None and ts >= before_dt:
                 continue
             raw = engine.correlation_get(correlation_id)
@@ -908,6 +988,8 @@ def get_correlations_by_channel(
             if not isinstance(row, dict):
                 with index.lock:  # deleted since indexed
                     index.by_channel.get(channel_id, {}).pop(correlation_id, None)
+                continue
+            if forgotten.hides(row):
                 continue
             corr = _row_to_service_correlation(row)
             if corr is not None:
@@ -1003,9 +1085,10 @@ def get_active_channels_by_adapter(
         rows = []
 
     aggregates: Dict[str, Dict[str, Any]] = {}
+    forgotten = _ForgottenChat()
     for row in rows:
         action = _row_action_type(row)
-        if action not in ("speak", "observe"):
+        if action not in ("speak", "observe") or forgotten.hides(row):
             continue
         cid = _row_channel_id(row)
         if cid is None or not cid.startswith(f"{adapter_type}_"):

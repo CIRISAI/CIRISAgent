@@ -1,0 +1,4 @@
+rootProject.name = "soundcheck"
+
+pluginManagement { repositories { google(); gradlePluginPortal(); mavenCentral() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }

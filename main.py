@@ -185,6 +185,37 @@ def setup_signal_handlers(runtime: CIRISRuntime) -> None:
             signal.signal(sig, signal_handler)
 
 
+async def _start(runtime: CIRISRuntime) -> None:
+    """Start the agent. Told to stop before it runs, it gives the start up, as at Ctrl-C, and stops its node on the way out.
+
+    By default these signals end the process where it stands, with the node in the middle of its own stop. The desktop
+    app sends one when its window is closed, `docker stop` does too. Once the agent runs, `setup_signal_handlers` answers.
+    """
+    loop, start = asyncio.get_running_loop(), asyncio.current_task()
+    told: list[str] = []
+
+    def give_up(signum: int, frame: Any) -> None:
+        # Not by an exception from here: it can come up inside the node or a log call, and is lost there.
+        _shutdown_reason_logged["value"] = True
+        logger.critical(f"[SIGNAL] {signal.Signals(signum).name} received while starting (PID={os.getpid()}), stopping")
+        if not told and start is not None:
+            loop.call_soon_threadsafe(start.cancel)
+        told.append(signal.Signals(signum).name)
+
+    for name in ("SIGTERM", "SIGHUP"):
+        sig = getattr(signal, name, None)
+        if sig is not None and signal.getsignal(sig) == signal.SIG_DFL:  # `nohup` has it ignored: so it stays
+            signal.signal(sig, give_up)
+    try:
+        await runtime.initialize()
+    except (asyncio.CancelledError, Exception) as exc:
+        if not told:
+            raise
+        logger.info(f"The start ended with {type(exc).__name__}, after it was told to stop")
+    if told:  # also where something in the start has swallowed the cancel
+        raise KeyboardInterrupt(f"{told[0]} while starting")
+
+
 def setup_global_exception_handler() -> None:
     """Setup global exception handler to catch all uncaught exceptions."""
 
@@ -943,7 +974,7 @@ def main(
             identity_update=identity_update,
             template_name=template,  # Always pass template so CLI takes priority over env vars
         )
-        await runtime.initialize()
+        await _start(runtime)
         setup_signal_handlers(runtime)
 
         # Store preload tasks

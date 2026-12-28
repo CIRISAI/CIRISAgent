@@ -79,7 +79,7 @@ android {
                 // installs the Android-bundled Python raises ModuleNotFound
                 // on `from ciris_persist import …` / `import ciris_edge` at
                 // boot, and `/v1/federation/identity` 503s the UI.
-                install "ciris-server==0.7.9"  // ONE substrate wheel — #979/#984 refloat (2026-08-02): mint_location_proof (CIRISServer#341, §0.8.1 rough-only bound enforced at mint) + sign_object/verify_object (detached artifact signing, label sealed in the envelope). EXACT pin, lockstep with requirements.txt (tools/update_substrate_libs.py --lib server). Android wheels sha256-verified in client/androidApp/wheels/.
+                install "ciris-server==0.7.10"  // ONE substrate wheel — #979/#984 refloat (2026-08-02): mint_location_proof (CIRISServer#341, §0.8.1 rough-only bound enforced at mint) + sign_object/verify_object (detached artifact signing, label sealed in the envelope). EXACT pin, lockstep with requirements.txt (tools/update_substrate_libs.py --lib server). Android wheels sha256-verified in client/androidApp/wheels/.
                 // The client the server wheel pulls in, pinned to the .aar this APK links. ciris-server 0.7.5
                 // widens its client bound to allow 0.7.0; unpinned, pip here would take the newest while the
                 // app links the requirements.txt pin.
@@ -97,23 +97,22 @@ android {
                 install "fastapi==0.115.0"
                 install "uvicorn==0.30.0"
                 install "httpx==0.27.0"
+                install "certifi==2026.11.20"  // whom every connection trusts (trusted_issuers.py); the iPhone has the same
                 install "aiosqlite==0.20.0"
                 install "aiofiles==23.2.1"
                 install "pyyaml==6.0.3"
                 install "python-dotenv==1.0.1"
                 install "cryptography==42.0.8"
                 install "bcrypt==3.1.7"  // Pinned: only 3.1.7 has ARM32 (armeabi-v7a) wheels
-                install "PyJWT==2.8.0"
-                install "python-jose==3.3.0"
-                install "passlib==1.7.4"
-                install "python-multipart==0.0.9"
+                install "PyJWT==2.15.1"
+                install "python-multipart==0.0.32"  // the last one for Python 3.10
                 install "openai==1.12.0"
                 // NOTE: anthropic and google-generativeai SDKs are NOT included on mobile
                 // because they have native Rust dependencies (jiter, tokenizers) without Android wheels.
                 // Mobile uses OpenAI-compatible mode for all providers via OpenRouter/proxy services.
                 // The native SDKs are used on desktop/server only.
                 install "instructor==1.2.6"
-                install "pypdf==6.0.0"  // CVE FlateDecode RAM exhaustion fixed in 6.0.0
+                install "pypdf==6.21.4"  // as on computers and the iPhone (apps/ios/pure_packages.txt)
                 install "docx2txt==0.9"
                 install "python-dateutil==2.8.2"
                 install "zeroconf==0.39.4"
@@ -560,6 +559,9 @@ dependencies {
     implementation compose.material3
     implementation compose.preview
     debugImplementation compose.uiTooling
+    // From client 0.8.0 on: it decodes a chat's pictures with it (ChatPictures.kt). Without it R8 refuses the
+    // release build, and a debug build would end at the first picture a node serves (NoClassDefFoundError).
+    implementation compose.components.resources
 
     // ViewModel & Lifecycle
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5"

@@ -22,6 +22,12 @@ from ciris_engine.schemas.runtime.api import APIRole
 class TestPasswordChangeDependencyFix:
     """Test password change dependency injection fixes."""
 
+    @pytest.fixture(autouse=True)
+    def _no_node(self):
+        """What a new password ends is test_sign_ins_end.py's; here no node is asked."""
+        with patch("ciris_engine.logic.adapters.api.routes.users.end_sign_ins", AsyncMock(return_value=True)):
+            yield
+
     @pytest.fixture
     def auth_context_admin(self):
         """Auth context for admin user."""
@@ -61,14 +67,18 @@ class TestPasswordChangeDependencyFix:
 
         # This should NOT raise AttributeError anymore
         result = await change_password(
-            user_id="other_user", request=request, auth=auth_context_admin, auth_service=mock_auth_service
+            user_id="other_user",
+            request=request,
+            asked=Mock(headers={}),
+            auth=auth_context_admin,
+            auth_service=mock_auth_service,
         )
 
         # Verify the service was called correctly
         mock_auth_service.change_password.assert_called_once_with(
             user_id="other_user", new_password="new_secure_password", skip_current_check=True
         )
-        assert "message" in result
+        assert result.message == "Password changed successfully"
 
     @pytest.mark.asyncio
     async def test_change_password_user_changing_own(self, auth_context_user, mock_auth_service):
@@ -78,6 +88,7 @@ class TestPasswordChangeDependencyFix:
         result = await change_password(
             user_id="user123",  # Same as auth_context_user.user_id
             request=request,
+            asked=Mock(headers={}),
             auth=auth_context_user,
             auth_service=mock_auth_service,
         )
@@ -86,7 +97,7 @@ class TestPasswordChangeDependencyFix:
         mock_auth_service.change_password.assert_called_once_with(
             user_id="user123", new_password="new_secure_password", current_password="current_password"
         )
-        assert "message" in result
+        assert result.message == "Password changed successfully"
 
     @pytest.mark.asyncio
     async def test_list_user_api_keys_permission_check(self, auth_context_user, mock_auth_service):
@@ -119,6 +130,7 @@ class TestPasswordChangeDependencyFix:
             await change_password(
                 user_id="other_user",  # Different user, requires users.write permission
                 request=request,
+                asked=Mock(headers={}),
                 auth=auth_context_user,
                 auth_service=mock_auth_service,
             )

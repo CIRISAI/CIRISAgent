@@ -357,6 +357,7 @@ import gc  # noqa: E402
 from tests.fixtures.agent_records import records_engine  # noqa: E402, F401
 from tests.fixtures.api import random_api_port  # noqa: E402
 from tests.fixtures.database import _release_persist_engine, clean_db, test_db  # noqa: E402
+from tests.fixtures.dead_worker import pytest_testnodedown  # noqa: E402, F401
 from tests.fixtures.llm_mode import mock_llm_mode, real_llm_mode  # noqa: E402, F401
 from tests.fixtures.mocks import MockRuntime  # noqa: E402
 from tests.fixtures.persist_engine import persist_engine  # noqa: E402, F401
@@ -366,6 +367,7 @@ from tests.fixtures.runtime_control import (  # noqa: E402
     mock_step_result_perform_dmas,
     single_step_control_response,
 )
+from tests.fixtures.settings_file import nobodys_settings_change, own_home  # noqa: E402, F401
 
 
 @pytest.fixture
@@ -445,12 +447,6 @@ def pytest_runtest_setup(item):  # noqa: ARG001
     (CIRISPersist#88), which un-pins the singleton handle-free — so even
     an orphan engine (global nulled without close) is recovered.
     """
-    _release_persist_engine()
-
-
-@pytest.hookimpl(trylast=True)
-def pytest_runtest_teardown(item):  # noqa: ARG001
-    """Release the persist Engine after every test (mirror of setup)."""
     _release_persist_engine()
 
 

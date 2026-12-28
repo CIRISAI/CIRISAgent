@@ -284,18 +284,14 @@ async def test_a_non_owner_first_interact_still_gets_temporary_and_the_notice(
     result = await _first_interact("wa-root-someone-else-node-xyz")
     stream, notice = result.split("|", 1)
     assert stream == ConsentStream.TEMPORARY.value
-    assert notice.startswith(f"\n\n{_NOTICE}: We forget about you in 14 days")
+    assert notice.startswith(f"\n\n{_NOTICE}: We forget about you 14 days after your last message")
 
 
 def test_the_notice_is_ascii() -> None:
     """Windows cp1252 consoles cannot encode emoji; runtime output stays ASCII."""
-    import inspect
+    from ciris_engine.logic.adapters.api.routes.agent import _PRIVACY_NOTICE
 
-    from ciris_engine.logic.adapters.api.routes import agent
-
-    source = inspect.getsource(agent._handle_consent_for_user)
-    line = next(ln for ln in source.splitlines() if _NOTICE in ln)
-    line.encode("ascii")
+    assert _NOTICE in _PRIVACY_NOTICE and _PRIVACY_NOTICE.isascii()
 
 
 # --------------------------------------------------------------------------- one id per OAuth user

@@ -22,6 +22,7 @@ Localization:
   ``build_py`` override is no longer needed.
 """
 
+import zlib
 from pathlib import Path
 
 from setuptools import find_packages, setup
@@ -92,6 +93,16 @@ if _bdist_wheel is not None:
             if self._detected_platform:
                 return "py3", "none", self._detected_platform
             return super().get_tag()
+
+        def run(self):
+            """Pack as tight as zip can. PyPI takes 100 MiB per file, and with the desktop app the Mac wheel is at that:
+            the default level made 3.1.4's 0.24 MiB larger. Nothing in the wheel can say this; zipfile reads the constant.
+            """
+            usual, zlib.Z_DEFAULT_COMPRESSION = zlib.Z_DEFAULT_COMPRESSION, zlib.Z_BEST_COMPRESSION
+            try:
+                super().run()
+            finally:
+                zlib.Z_DEFAULT_COMPRESSION = usual
 
     _cmdclass = {"bdist_wheel": _PlatformBdistWheel}
 else:

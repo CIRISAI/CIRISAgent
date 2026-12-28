@@ -310,6 +310,10 @@ class ConsentStatusResponse(BaseModel):
     granted_at: Optional[str] = Field(None, description="When consent was granted (ISO format)")
     expires_at: Optional[str] = Field(None, description="When consent expires (ISO format)")
     message: Optional[str] = Field(None, description="Additional message if no consent")
+    being_forgotten: bool = Field(
+        False, description="What the agent kept of them until their consent ended is being deleted, or tried again"
+    )
+    forgotten_at: Optional[str] = Field(None, description="When the last of that was gone (ISO format)")
 
 
 class ConsentRecordResponse(BaseModel):
@@ -357,6 +361,9 @@ class ConsentStreamsResponse(BaseModel):
 
     streams: dict[str, StreamMetadata] = Field(..., description="Available consent streams")
     default: str = Field(..., description="Default stream value")
+    withdrawal_forgets: bool = Field(
+        False, description="POST /v1/consent/revoke deletes what the agent keeps of the person, at once and for good"
+    )
 
 
 class CategoryMetadata(BaseModel):

@@ -18,6 +18,7 @@ from ciris_engine.schemas.services.authority_core import OAuthIdentityLink, WARo
 from ciris_engine.schemas.types import JSONDict
 
 from ..dependencies.auth import check_permissions, get_auth_context, get_auth_service
+from ..forwarded import BY_THE_NODE, from_whom
 from ..services.auth_service import (
     PERMISSION_MANAGE_USER_PERMISSIONS,
     PERMISSION_USERS_DELETE,
@@ -26,6 +27,7 @@ from ..services.auth_service import (
     APIAuthService,
     User,
 )
+from ..sign_ins import end_sign_ins
 from ._common import (
     RESPONSES_400_404_500,
     RESPONSES_403,
@@ -281,6 +283,13 @@ class ChangePasswordRequest(BaseModel):
 
     current_password: str
     new_password: str
+
+
+class PasswordChanged(BaseModel):
+    """The new password holds. Whether the account's other sign-ins have ended is said apart."""
+
+    message: str
+    others_ended: bool = Field(description="Every other sign-in of the account has ended")
 
 
 class LinkOAuthAccountRequest(BaseModel):
@@ -668,7 +677,7 @@ async def update_my_settings(
                 id=f"user/{auth.user_id}",
                 type=NodeType.USER,
                 scope=GraphScope.LOCAL,
-                attributes=attrs_to_update,
+                attributes={**attrs_to_update, "created_by": "UserSettings"},
             )
 
             # Save the new node
@@ -757,6 +766,8 @@ async def update_user(
 
     if not user:
         raise HTTPException(status_code=404, detail=ERROR_USER_NOT_FOUND)
+    if user_id != auth.user_id and (request.api_role is not None or request.is_active is False):
+        await end_sign_ins(user_id)  # they were given for the role before
 
     # Return updated user details
     return await get_user(user_id, auth, auth_service, None)
@@ -766,11 +777,12 @@ async def update_user(
 async def change_password(
     user_id: str,
     request: ChangePasswordRequest,
+    asked: Request,
     auth: AuthDep,
     auth_service: AuthServiceDep,
-) -> Dict[str, str]:
+) -> PasswordChanged:
     """
-    Change user password.
+    Change user password. Every other sign-in of the account ends.
 
     Users can change their own password.
     SYSTEM_ADMIN can change any password without knowing current.
@@ -792,7 +804,17 @@ async def change_password(
     if not success:
         raise HTTPException(status_code=400, detail=ERROR_CHANGE_PASSWORD_FAILED)
 
-    return {"message": "Password changed successfully"}
+    ended = await end_sign_ins(user_id, keep=_asked_with(asked) if user_id == auth.user_id else None)
+    return PasswordChanged(message="Password changed successfully", others_ended=ended)
+
+
+def _asked_with(asked: Request) -> Optional[Dict[str, str]]:
+    """What the node is asked with for this person: their sign-in, and where they are."""
+    kind, _, token = asked.headers.get("authorization", "").partition(" ")
+    if kind.lower() != "bearer" or not token.strip():
+        return None
+    taken = ("authorization", "x-forwarded-for", BY_THE_NODE)
+    return from_whom({name: value for name, value in asked.headers.items() if name.lower() in taken}, asked.client)
 
 
 @router.post("/{user_id}/oauth-links", responses=RESPONSES_404_500)
@@ -830,6 +852,7 @@ async def unlink_oauth_account(
     user_id: str,
     provider: str,
     external_id: str,
+    asked: Request,
     auth: AuthDep,
     auth_service: AuthServiceDep,
 ) -> UserDetail:
@@ -846,6 +869,8 @@ async def unlink_oauth_account(
     user = await auth_service.unlink_user_oauth(user_id, provider, external_id)
     if not user:
         raise HTTPException(status_code=404, detail=ERROR_USER_NOT_FOUND)
+    # Whoever came in by it must not stay in.
+    await end_sign_ins(user_id, keep=_asked_with(asked) if user_id == auth.user_id else None)
 
     return _build_user_detail(user_id, user, auth_service)
 
@@ -870,6 +895,7 @@ async def deactivate_user(
 
     if not success:
         raise HTTPException(status_code=404, detail=ERROR_USER_NOT_FOUND)
+    await end_sign_ins(user_id)
 
     return DeactivateUserResponse(message="User deactivated successfully")
 
@@ -927,6 +953,8 @@ async def update_user_permissions(
 
     if not user:
         raise HTTPException(status_code=404, detail=ERROR_USER_NOT_FOUND)
+    if user_id != auth.user_id:
+        await end_sign_ins(user_id)
 
     # Return updated user details
     return await get_user(user_id, auth, auth_service, None)

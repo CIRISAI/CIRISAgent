@@ -12,6 +12,7 @@ Organized by logical function groups:
 8. User Management
 """
 
+import asyncio
 import inspect
 import json
 import logging
@@ -23,6 +24,7 @@ from pydantic import BaseModel
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.persistence.models.agreements import is_over
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.memory_service import LocalGraphMemoryService
 from ciris_engine.logic.utils.jsondict_helpers import get_list
@@ -268,8 +270,10 @@ def collect_memorized_attributes(attrs: JSONDict, known_fields: Set[str]) -> Dic
     """
     import json
 
+    from ciris_engine.logic.context.room_audience import shown_attributes
+
     memorized_attributes = {}
-    for key, value in attrs.items():
+    for key, value in shown_attributes(attrs).items():
         if key not in known_fields:
             # Convert value to string for type safety
             if value is None:
@@ -1911,6 +1915,10 @@ async def _enrich_single_user_profile(
 
             return profile
 
+        # Somebody whose agreement has ended is not noted again because an old message of theirs is still in a room.
+        if await asyncio.to_thread(is_over, user_id, datetime.now(timezone.utc)):
+            return None
+
         # No user node exists - create one automatically
         logger.info(f"[USER EXTRACTION] No node found for user/{user_id}, creating new user node with defaults")
         new_user_node = await _create_default_user_node(user_id, memory_service, channel_id, wa_cert)
@@ -2271,7 +2279,7 @@ async def _collect_connected_nodes(
             connected_results = await memory_service.recall(connected_query)
             if connected_results:
                 connected_node = connected_results[0]
-                from ciris_engine.logic.context.room_audience import visible_in
+                from ciris_engine.logic.context.room_audience import shown_attributes, visible_in
 
                 if not visible_in(connected_node, channel_id):
                     continue  # learned in another room (CC 1.13.3.4)
@@ -2283,7 +2291,7 @@ async def _collect_connected_nodes(
                     node_id=connected_node.id,
                     node_type=connected_node.type,
                     relationship=edge.relationship,
-                    attributes=connected_attrs or {},
+                    attributes=shown_attributes(connected_attrs or {}),
                 )
                 connected_nodes_info.append(connected_info)
     except Exception as e:

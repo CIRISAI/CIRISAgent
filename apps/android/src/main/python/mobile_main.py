@@ -14,6 +14,7 @@ Architecture:
 """
 
 import asyncio
+import importlib.util
 import logging
 import os
 import re
@@ -53,6 +54,15 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+# Before anything that opens a connection is imported: see the module. Only on Android, where `java` is Chaquopy's.
+if importlib.util.find_spec("java") is not None:
+    try:
+        import trusted_issuers
+
+        logger.info("TLS: %s", trusted_issuers.use_certifis())
+    except Exception as e:  # noqa: BLE001 - the app starts all the same, on Chaquopy's own list
+        logger.error("TLS: Chaquopy's own list of certificate issuers stays in use: %s: %s", type(e).__name__, e)
 
 
 # =============================================================================

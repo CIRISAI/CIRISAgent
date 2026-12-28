@@ -14,7 +14,7 @@
 5. [Data Categories](#data-categories)
 6. [Core Operations](#core-operations)
 7. [Partnership: a data-management record](#partnership-a-data-management-record)
-8. [Decay Protocol](#decay-protocol)
+8. [Forgetting](#forgetting)
 9. [API Endpoints](#api-endpoints)
 10. [Tool Interface](#tool-interface)
 11. [Metrics & Monitoring](#metrics--monitoring)
@@ -63,9 +63,9 @@ graph TD
     C --> B[TEMPORARY - Immediate]
     C --> D[ANONYMOUS - Immediate]
     D --> B[TEMPORARY - Creates new identity]
-    B --> E[EXPIRED - Auto cleanup]
-    C --> F[DECAY PROTOCOL - 90 days]
-    D --> F[DECAY PROTOCOL - 90 days]
+    B --> E[ENDED - forgotten]
+    C --> F[WITHDRAWN - forgotten]
+    D --> F[WITHDRAWN - forgotten]
 ```
 
 ## Architecture
@@ -97,7 +97,8 @@ ConsentService
 ConsentStatus       # Current user consent state
 ConsentRequest      # Request for consent changes
 ConsentAuditEntry   # Immutable audit trail
-ConsentDecayStatus  # 90-day deletion tracking
+ConsentDecayStatus  # The record of a withdrawal
+Agreement           # What a record says about forgetting its person (schemas/consent/agreement.py)
 ConsentImpactReport # User contribution metrics (Commons Credits Report)
 ```
 
@@ -223,7 +224,7 @@ async def grant_consent(
     """
 ```
 
-### Revoke Consent (Start Decay)
+### Revoke Consent
 ```python
 async def revoke_consent(
     self,
@@ -231,7 +232,7 @@ async def revoke_consent(
     reason: Optional[str] = None
 ) -> ConsentDecayStatus:
     """
-    Initiates 90-day decay protocol with immediate identity severance.
+    Records the withdrawal and forgets the person (see Forgetting).
     """
 ```
 
@@ -285,39 +286,38 @@ status = await consent_service.get_partnership_request_status(user_id)
 Nothing. The record is a graph node of the agent and its audit entry. Since 3.0 the agent
 writes no consent row of its own on the network: a person's consent stays where it was given.
 
-## Decay Protocol
+## Forgetting
 
-When consent is revoked, the system initiates a 90-day decay protocol:
+`forgetting.py` is the one place that knows what the agent keeps of a person, and the only one that deletes it. Two ways
+lead there: a TEMPORARY consent that ran out, 14 days after the last message of its person, and a withdrawal
+(`/revoke`, or a deletion request).
 
-### Decay Phases
+- **Who is due** is read from the records (`consent/<person>`) by the hourly housekeeping, which runs for the first time a
+  minute after a start. A withdrawal does not wait for it. Every message on every adapter begins the 14 days anew
+  (`BaseObserver`). The agent's owner is only forgotten when they chose it themselves (`owner.py`).
+- **Who cannot run out of time**: a name that is no one person's (`NO_ONE_PERSON`: the engine's own tasks, the command
+  line, programs), the agent itself, and somebody it was only told about: a note `user/Maria` is of whoever spoke of her.
+  Their agreement has no end.
+- **What goes**: `user/<person>` and `preferences/<person>`, the notes made from their words (`from:<person>` and
+  `room:api_<person>` in the tags), their tasks and thoughts, archived thoughts, their entry in the filter, keys they
+  wrote into a message.
+- **What stays**: the record and its history, the audit trail, moderation, tickets, traces, their account, what they
+  planned for later. A question that waits for a Wise Authority stays until it is answered. Whatever names several
+  people, was said by somebody else or was approved as the agent's own identity stays as well, and so does the node of a
+  room or of somebody else who is here, whatever they said about it.
+- **The old chat** is shown to nobody from that moment on. Its rows are deleted with a store that can
+  (`correlation_delete_many`, ciris-persist 63.7.0); until then the record says `chat_rows_owed`.
+- **A stop in the middle**: `forget_before` is written into the agreement first, and `forgotten_at` last, into a record
+  beside it (`consent_forgetting/<person>`). What is broken off is taken up again.
+- **Several processes of one agent** on one store: `forget_before` holds for all of them, so none shows the old chat. Each
+  has an archive, keys and a filter of its own and forgets what it has, so each has a record of its own
+  (`consent_forgetting@<occurrence>/<person>`).
+- **SQLite's side log** keeps deleted texts for a while. Emptying it writes the database anew, so with a database of 256 MB
+  or more that is only done for somebody who asked to be forgotten; otherwise the next writes overwrite it.
+- **Whoever comes back** later starts from nothing, also when the agent was switched off in between.
 
-1. **Identity Severance** (Immediate)
-   - User ID disconnected from all patterns
-   - Identity->Data links broken immediately
-   - Consent status set to expired
-
-2. **Pattern Anonymization** (0-90 days)
-   - Gradual conversion of patterns to anonymous form
-   - Safety patterns may be retained (anonymized)
-   - Behavioral patterns converted to statistical aggregates
-
-3. **Decay Completion** (90 days)
-   - All user-linked data removed or fully anonymized
-   - Only safety-critical patterns retained (fully anonymous)
-   - Audit trail of decay process maintained
-
-### Decay Tracking
-
-```python
-decay_status = ConsentDecayStatus(
-    user_id=user_id,
-    decay_started=now,
-    identity_severed=True,           # Immediate
-    patterns_anonymized=False,       # Over 90 days
-    decay_complete_at=now + timedelta(days=90),
-    safety_patterns_retained=0       # Count of safety patterns kept
-)
-```
+The withdrawal's own record (`consent_decay/<person>`, `ConsentDecayStatus`) still names a day 90 days on when it is made.
+That is the latest date; it is set to the day everything was gone.
 
 ## API Endpoints
 
@@ -329,7 +329,7 @@ The service exposes RESTful endpoints through `/consent/` prefix:
 |----------|--------|---------|------|
 | `/status` | GET | Get current consent status | User |
 | `/grant` | POST | Grant or update consent | User |
-| `/revoke` | POST | Start decay protocol | User |
+| `/revoke` | POST | Withdraw, and be forgotten | User |
 | `/impact` | GET | Get contribution report | User |
 | `/audit` | GET | Get consent change history | User |
 
@@ -345,7 +345,7 @@ The service exposes RESTful endpoints through `/consent/` prefix:
 
 | Endpoint | Method | Purpose | Auth |
 |----------|--------|---------|------|
-| `/cleanup` | POST | Clean expired consents | Observer+ |
+| `/cleanup` | POST | Forget everybody whose consent has ended, now | Admin |
 | `/query` | GET | Query consent records | Admin |
 
 ### Example API Usage
@@ -452,9 +452,7 @@ The Consent Service implements comprehensive GDPR compliance:
 - **Audit Trail**: All changes tracked with timestamps and reasons
 
 ### Right to Erasure (Article 17)
-- **Decay Protocol**: 90-day deletion process
-- **Identity Severance**: Immediate disconnection of identity from data
-- **Right to be Forgotten**: Complete data removal or anonymization
+- **Right to be Forgotten**: a withdrawal or a deletion request deletes what the agent keeps (see Forgetting)
 
 ### Right to Restrict Processing (Article 18)
 - **Anonymous Stream**: Statistical processing only
@@ -555,7 +553,8 @@ ciris_engine/logic/services/governance/consent/
 ├── service.py            # Main ConsentService class
 ├── exceptions.py         # ConsentNotFoundError, ConsentValidationError
 ├── partnership.py        # PARTNERED-request deferral to the steward (WBD)
-├── decay.py             # Decay protocol implementation
+├── forgetting.py        # Deletes what the agent keeps of somebody whose consent has ended
+├── decay.py             # The record of a withdrawal
 ├── metrics.py           # Metrics collection
 └── utils.py             # Helper functions
 ```
@@ -565,7 +564,7 @@ ciris_engine/logic/services/governance/consent/
 - **Unit Tests**: Complete coverage of all consent operations
 - **Integration Tests**: End-to-end consent flow testing
 - **Partnership Tests**: WBD route (deferral, steward approve/refuse, steward self-request)
-- **Decay Tests**: 90-day deletion protocol verification
+- **Forgetting Tests**: what goes, what stays, a stop in the middle (`tests/.../consent/test_forgetting.py`)
 - **GDPR Compliance Tests**: Regulatory requirement validation
 - **Performance Tests**: Large-scale consent management
 - **Security Tests**: Authorization and data protection
@@ -585,7 +584,6 @@ from ciris_engine.logic.buses.tool_bus import ToolBus
 # Service configuration
 CONSENT_CONFIG = {
     "temporary_duration_days": 14,
-    "decay_duration_days": 90,
     "partnership_task_priority": 5,
     "cleanup_interval_hours": 24,
     "cache_expiry_minutes": 30,
@@ -614,7 +612,7 @@ CONSENT_CONFIG = {
 - **Rate Limiting**: Protection against abuse and DoS attacks
 
 ### Privacy Protection
-- **Identity Severance**: Immediate disconnection in decay protocol
+- **Forgetting**: 14 days after the last message with a TEMPORARY consent, at once with a withdrawal
 - **Anonymous Processing**: Statistical data fully de-identified
 - **Audit Security**: Immutable audit trail prevents tampering
 - **Minimal Data**: Only necessary data collected and retained

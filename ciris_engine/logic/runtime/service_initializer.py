@@ -989,8 +989,13 @@ This directory contains critical cryptographic keys for the CIRIS system.
             # A non-steward PARTNERED request is deferred to the steward through
             # the existing WBD path (CIRISAgent#1251)...
             wise_bus=self.bus_manager.wise,
+            # What else holds something about a person, so that it is forgotten with them.
+            filter_service=self.adaptive_filter_service,
+            secrets_service=self.secrets_service,
+            archive_dir=archive_path,
         )
         await self.consent_service.start()
+        self.bus_manager.consent_service = self.consent_service
         if self.memory_service is not None:
             self.memory_service.agent_graph.add_listener(self.consent_service.on_agent_graph_changes)
         # ...and the steward's answer comes back through WiseAuthorityService.resolve_deferral.

@@ -54,13 +54,16 @@ router = APIRouter(
 )
 
 # Stream metadata definitions - eliminate duplication
+# The app shows them to people as facts, so they say what the agent does today: TEMPORARY is forgotten when it runs out
+# (consent/forgetting.py), the assistant notes what it is told in every stream, and ANONYMOUS changes nothing in the app's
+# chat. Whoever builds that sets its flag: `learning_enabled` (False: it does not learn), `identity_removed`.
 STREAM_METADATA: Dict[ConsentStream, Dict[str, Any]] = {
     ConsentStream.TEMPORARY: {
         "name": "Temporary",
-        "description": "We forget about you in 14 days unless you say otherwise",
+        "description": "We forget about you 14 days after your last message, unless you say otherwise",
         "duration_days": 14,
         "auto_forget": True,
-        "learning_enabled": False,
+        "learning_enabled": True,
     },
     ConsentStream.PARTNERED: {
         "name": "Partnered",
@@ -72,11 +75,14 @@ STREAM_METADATA: Dict[ConsentStream, Dict[str, Any]] = {
     },
     ConsentStream.ANONYMOUS: {
         "name": "Anonymous",
-        "description": "Statistics only, no identity retained",
+        "description": (
+            "Meant for statistics without who you are. For now, the assistant stores the same as otherwise, "
+            "and doesn't forget you by itself"
+        ),
         "duration_days": None,
         "auto_forget": False,
         "learning_enabled": True,
-        "identity_removed": True,
+        "identity_removed": False,
     },
 }
 
@@ -174,11 +180,12 @@ async def get_consent_status(
     """
     Get current consent status for authenticated user.
 
-    Returns None if no consent exists (user has not interacted yet).
+    Returns None if no consent exists (user has not interacted yet). To look at it is no message, so it renews nothing.
     """
     user_id = auth.user_id  # Use user_id from auth context
+    being_forgotten, forgotten_at = await manager.how_far_forgotten(user_id)
     try:
-        consent = await manager.get_consent(user_id)
+        consent = await manager.get_consent(user_id, extend_expiry=False)
         return ConsentStatusResponse(
             has_consent=True,
             user_id=user_id,
@@ -187,6 +194,8 @@ async def get_consent_status(
             expires_at=(
                 consent.expires_at.isoformat() if hasattr(consent, "expires_at") and consent.expires_at else None
             ),
+            being_forgotten=being_forgotten,
+            forgotten_at=forgotten_at,
         )
     except ConsentNotFoundError:
         # No consent exists yet - user hasn't interacted
@@ -194,6 +203,8 @@ async def get_consent_status(
             has_consent=False,
             user_id=user_id,
             message="No consent record found. Consent will be created on first interaction.",
+            being_forgotten=being_forgotten,
+            forgotten_at=forgotten_at,
         )
 
 
@@ -224,7 +235,7 @@ async def query_consents(
 
     # Get user's consent status
     try:
-        consent_status = await manager.get_consent(user_id)
+        consent_status = await manager.get_consent(user_id, extend_expiry=False)
         # TEMPORARY and PARTNERED are the active streams
         is_active = consent_status.stream in [ConsentStream.TEMPORARY, ConsentStream.PARTNERED]
 
@@ -292,11 +303,9 @@ async def revoke_consent(
     reason: Optional[str] = None,
 ) -> ConsentDecayStatus:
     """
-    Revoke consent and start decay protocol.
+    Withdraw consent. The agent forgets this person at once, and that can't be undone.
 
-    - Immediate identity severance
-    - 90-day pattern decay
-    - Safety patterns may be retained (anonymized)
+    What goes and what stays: `consent/forgetting.py`. The record of the withdrawal and the history stay.
     """
     user_id = auth.user_id
     try:
@@ -399,6 +408,7 @@ async def get_consent_streams() -> ConsentStreamsResponse:
     return ConsentStreamsResponse(
         streams=streams_dict,
         default=ConsentStream.TEMPORARY.value,
+        withdrawal_forgets=True,  # an app offers "forget me now" only where this stands (consent/forgetting.py)
     )
 
 
@@ -436,7 +446,7 @@ async def check_partnership_status(
 
     # Get current consent status
     try:
-        current_consent = await manager.get_consent(user_id)
+        current_consent = await manager.get_consent(user_id, extend_expiry=False)
         current_stream = current_consent.stream
     except ConsentNotFoundError:
         current_stream = ConsentStream.TEMPORARY
@@ -458,10 +468,9 @@ async def cleanup_expired(
     manager: ConsentManagerDep,
 ) -> ConsentCleanupResponse:
     """
-    Clean up expired TEMPORARY consents (admin only).
+    Forget everybody whose consent has ended, now instead of with the hourly housekeeping (admin only).
 
-    HARD DELETE after 14 days - NO GRACE PERIOD.
-    Requires ADMIN role - maintenance operation.
+    What the agent keeps of them is deleted; the consent record and its history stay. Answers how many people.
     """
     count = await manager.cleanup_expired()
     return ConsentCleanupResponse(
@@ -482,7 +491,7 @@ async def _get_consent_export_data(manager: ConsentService, user_id: str) -> Opt
         Consent data dictionary or None if not found
     """
     try:
-        consent = await manager.get_consent(user_id)
+        consent = await manager.get_consent(user_id, extend_expiry=False)
         return {
             "user_id": user_id,
             "stream": consent.stream.value if hasattr(consent.stream, "value") else str(consent.stream),

@@ -198,6 +198,7 @@ mechanism) and carries:
 - `kind` (`planned | emergency`), `reason`, `effective_at`, `decided_by`;
 - `successor_steward?` (a CC 7.5.7 custodial transfer), `closing_dialogue?`;
 - `handover_target`, `seal_mode`, `wa_recipients?`, `escrow_holder?`;
+- `objection_window_seconds?` (planned only; more than 300, never less);
 - `legal_holds?`, `law_or_contract_period?`, and the computed `preserve_until`.
 
 ---
@@ -240,7 +241,7 @@ Either is enough for the boot guard.
 
 | Step | What happens |
 |---|---|
-| **Objection** (planned only) | Composes ShutdownProcessor. The task carries `reason = "retirement: …"`. The agent may accept, reject or ask to postpone within `SHUTDOWN_NEGOTIATION_TIMEOUT_SECONDS = 300` (`shutdown_processor.py:52`). A rejection is recorded; the decider then confirms under their own name or cancels. `determine_shutdown_consent_status` (`runtime/shutdown_continuity.py:17`) is copied into the order. Emergency or halted: no window, `agent_response = not_asked:{emergency\|halted}`. |
+| **Objection** (planned only) | Composes ShutdownProcessor. The task carries `reason = "retirement: …"`. The agent may accept, reject or ask to postpone within `SHUTDOWN_NEGOTIATION_TIMEOUT_SECONDS = 300` (`shutdown_processor.py:52`), or within the longer window the order names (Eric, 2026-12-26: 300 s, not CC 4.5.13's three days). Asking to postpone moves no deadline: the decider may grant one postponement per proposal, which opens the window again, and otherwise decides when the window has run (CC 7.5.5). No answer when the window ends is `no_response`, and the decider may sign. A rejection is recorded; the decider then confirms under their own name or cancels. `determine_shutdown_consent_status` (`runtime/shutdown_continuity.py:17`) is copied into the order. Emergency or halted: no window, `agent_response = not_asked:{emergency\|halted}`. |
 | **DECIDED** | For a planned retirement, the **advance notice** goes out (§9). |
 | **FROZEN** | Intake stops; interact returns 423 "retiring"; the in-flight round finishes. One `retention_hold` flag is set, and every scheduled eraser checks it (log cleanup, incident cleanup, TSDB prune, `database_maintenance`, any `cleanup_old_entries` caller, `run_retention`, consent decay). The hold never suspends a person's own deletion request. On embedded runtimes the process is never ended: record the flag, stop the adapters and :8080, return. |
 | *(deletions_executed)*, internal | Every pending consent deletion is executed through the existing consent and DSAR paths: due and not-yet-due decays, withdrawals in progress, open DSAR deletions. Each is recorded (`retirement.deletion_executed`). A `legal_hold` pauses a subject's deletion, recorded as `deletion_paused:<hold_id>`, executed through §8 on lift. **All TEMPORARY-stream content is deleted here and never sealed**; the record keeps only a count under basis `temporary_stream`. |
@@ -627,7 +628,7 @@ families) as `CLM-retirement-rows`. These are the only names the workflow emits.
 
 | Family | Emitted by | Content |
 |---|---|---|
-| `retirement:{state}:v1` | the agent up to `retired`; after it, only the custodian key the `retired` row lists | `{state}` closed: `decided \| frozen \| secrets_destroyed \| handed_over \| notified \| custodian_minted \| retired` (§5). Carries `retirement_id`, reason, kind, `decided_by`, manifest digest, seal mode, `preserve_until`; the `retired` row names the custodian key |
+| `retirement:{state}:v1` | the agent up to `retired`; after it, only the custodian key the `retired` row lists | `{state}` closed: `decided \| frozen \| secrets_destroyed \| handed_over \| notified \| custodian_minted \| retired` (§5). Carries `retirement_id`, reason, kind, `decided_by`, manifest digest, seal mode, `preserve_until`; the `decided` row also names the agent's answer (CC 7.5.5): agreed, objected and why, asked to postpone, no answer within the window, not asked (emergency or halt), or the agent's own decision (CC's welfare route, which this design does not have yet). A `decided` row that does not name an objection its signer held concludes nothing; the `retired` row names the custodian key |
 | `preserve_request:v1` | the agent, then the listed custodian for revisions | `retirement_id`, manifest digest, `preserve_until` and its inputs, hold ids, seal mode, release conditions, deletion instructions, and the copy rule in the signed bytes (§8.1). Score +1.0 only |
 | `preserve_response:v1` | the operator (the key the request named) | `accepted` (+1.0) \| `declined` (−1.0), optional statement, the request id |
 | `archive_release:{basis}:v1` | a WA only | basis `wa_approval \| lawful_order`; scope `whole \| subject`; requester key; purpose. A key grant on a sealed archive must cite it (CIRISPersist#1083) |
@@ -686,7 +687,7 @@ Each runs on a fixture where `runs_for_others()` is true.
 |---|---|
 | E-1 | End to end on SQLite and PG: every B1–B6 item handed over; digests re-verify; `audit_verify_chain` passes on the copy; counts match; live `<home>` unchanged |
 | E-2 | Emergency: no objection task; package and after-hand-over notice still produced |
-| E-3 | Objection: on REJECT nothing proceeds until the steward confirms, under their name |
+| E-3 | Objection: on REJECT nothing proceeds until the steward confirms, under their name; a `decided` row that leaves out an objection its signer held is refused; one postponement opens the window again, a second is refused; the row names no answer as no answer, never as agreement |
 | E-4 | Boot after RETIRED: no WAKEUP; `/v1/retirement/*` served; interact 423; either marker alone refuses the wake |
 | E-5 | Embedded: `os._exit`, `execv`, `sys.exit` patched to raise; the workflow returns and :8080 stops |
 | E-6 | `preserve_request:v1` signed, shutdown + 5 y, the copy rule present in the signed bytes; hold → indefinite; 7 y contract → + 7 y; decline and no-answer recorded and RETIRED completes; forged response rejected |

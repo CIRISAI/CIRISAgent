@@ -12,7 +12,7 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Collection, Dict, List, Optional, Tuple
 
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_dict
@@ -653,6 +653,34 @@ class AdaptiveFilterService(BaseService, AdaptiveFilterServiceProtocol):
         logger.info(
             f"User profile anonymized: {user_id} -> {anon_id}, trust score preserved: {anon_profile.trust_score:.2f}"
         )
+
+    def _profiles_of(self, user_ids: Collection[str]) -> List[str]:
+        """The names under which these people have a profile, also the one from while they were anonymous.
+
+        That one is a digest of their id, so whoever knows the id knows the name.
+        """
+        if self._config is None:
+            return []
+        hashes = {self._hash_user_id(user_id) for user_id in user_ids}
+        profiles = self._config.user_profiles
+        return [name for name, p in profiles.items() if name in user_ids or p.user_hash in hashes]
+
+    def knows(self, user_id: str) -> bool:
+        """Whether they ever wrote: their first message makes a profile."""
+        return bool(self._profiles_of([user_id]))
+
+    async def forget_people(self, user_ids: Collection[str]) -> int:
+        """Delete what is kept of these people."""
+        if self._init_task is not None and not self._init_task.done():
+            await asyncio.wait({self._init_task})
+        if self._config is None:
+            return 0
+        theirs = self._profiles_of(user_ids)
+        for name in theirs:
+            del self._config.user_profiles[name]
+        if theirs:
+            await self._save_config(f"{len(theirs)} profile(s) deleted")
+        return len(theirs)
 
     def get_filter_decision_for_anonymous(self, user_id: str) -> FilterPriority:
         """

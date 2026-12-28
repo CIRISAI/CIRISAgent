@@ -127,7 +127,7 @@ def test_a_close_from_the_app_reaches_the_node_as_a_close(node: FakeNode, client
         ws.send_text("ping")
         assert ws.receive_text() == "ping"
         ws.close(code=1000)
-    for _ in range(50):
+    for _ in range(300):  # 15 s: with several builds beside it, 2.5 were too few once (2026-12-28)
         if node.closes:
             break
         threading.Event().wait(0.05)

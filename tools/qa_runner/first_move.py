@@ -167,6 +167,7 @@ class Move(Story):
         time.sleep(60)
         self.check("a second start moves nothing again", not self.put_lines(one), str(self.put_lines(one))[:300])
         self.say(f"in the first {time.monotonic() - began:.0f} s of the second start: {self.slow.used() - self.at_start:.1f} s of processor")
+        self.say(f"at rest after that: {self.idle(60):.3f} cores, with {self.rows(one).get('local_agent_records', 0):.0f} records")
         errors = [line for line in one.said("ERROR") if "registry" not in line and "trust-root" not in line]
         self.say(f"{len(errors)} errors in the log of the last start; written down: {self.written_down(one)}")
         for line in errors[:6]:

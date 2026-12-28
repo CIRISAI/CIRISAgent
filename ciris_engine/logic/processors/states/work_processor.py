@@ -3,6 +3,7 @@ Work processor handling normal task and thought processing.
 Enhanced with proper context building and service passing.
 """
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
@@ -792,7 +793,8 @@ class WorkProcessor(BaseProcessor):
         from ciris_engine.logic.persistence.models.tickets import list_tickets
 
         tasks_created = 0
-        pending_tickets = list_tickets(status="pending")
+        # Beside the event loop, here and below: every round looks, and a busy store answers late (12-25: 35 s).
+        pending_tickets = await asyncio.to_thread(list_tickets, status="pending")
 
         for ticket in pending_tickets:
             # Attempt to claim the ticket
@@ -817,8 +819,8 @@ class WorkProcessor(BaseProcessor):
         from ciris_engine.logic.persistence.models.tickets import list_tickets
 
         tasks_created = 0
-        assigned_tickets = list_tickets(status="assigned")
-        in_progress_tickets = list_tickets(status="in_progress")
+        assigned_tickets = await asyncio.to_thread(list_tickets, status="assigned")
+        in_progress_tickets = await asyncio.to_thread(list_tickets, status="in_progress")
         active_tickets = assigned_tickets + in_progress_tickets
 
         for ticket in active_tickets:

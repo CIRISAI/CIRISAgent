@@ -5,10 +5,12 @@ including JWT handling, key management, encryption/decryption, and edge cases.
 Target coverage: 90% for this security-critical service.
 """
 
+import asyncio
 import base64
 import os
 import shutil
 import tempfile
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -866,6 +868,29 @@ class TestAuthenticationServiceErrorHandling:
 
         # Should report unhealthy when stopped
         assert await auth_service.is_healthy() is False
+
+    @pytest.mark.asyncio
+    async def test_a_busy_store_does_not_hold_the_loop_up_in_the_health_answer(self, auth_service, monkeypatch):
+        """12-24: the store was locked, the health answer waited for it on the loop, and nothing else ran for 27 s."""
+        from ciris_engine.logic.persistence.stores import authentication_store
+
+        asked_in = []
+        release = threading.Event()
+
+        def busy() -> bool:
+            asked_in.append(threading.current_thread())
+            return release.wait(10)
+
+        monkeypatch.setattr(authentication_store, "check_database_health", busy)
+        asking = asyncio.create_task(auth_service.is_healthy())
+        for _ in range(200):
+            if asked_in:
+                break
+            await asyncio.sleep(0.01)  # the loop runs on while the store is busy
+        assert asked_in and asked_in[0] is not threading.main_thread()
+        assert not asking.done()
+        release.set()
+        assert await asking is True
 
 class TestAuthenticationServicePerformance:
     """Performance and async operation tests."""

@@ -15,7 +15,7 @@ For everybody, with ciris-server 0.7.10 and ciris-client 0.8.2: 3.1.3 came out f
 - **Photos in chats are shown as pictures.** Before you send one, the app tells you whether it holds the place, the time, the camera or a name, and sends it with or without. Photos and files also go into Notes to self.
 - **Who wants to connect with you** is said on every page and stands first on People.
 - **Me › Privacy shows your ways to sign in on this device.** There you add or remove one, set or change your password and end your other sign-ins.
-- **Arabic, Persian and Urdu run from right to left** when you choose them in the app. The new texts are there in all 29 languages; no native speaker has read them yet.
+- **Arabic, Persian and Urdu run from right to left** when you choose them in the app, whatever the device is set to. The numbers you compare when you add a device stand the right way round. We have tried this on a computer, not on a phone. The new texts are there in all 29 languages; no native speaker has read them yet.
 
 ### Fixed
 - **The assistant now forgets people.** If you haven't agreed to more, it forgets you 14 days after your last message: it deletes its notes, tasks and thoughts about you. The app already promised the 14 days, but until now nothing did it. If your 14 days were already over before this update, you get 14 more. Notes that also come from someone else stay. Your old chat messages are no longer shown or used, and a later version will delete them. If you withdraw your consent, all this happens at once; the app has no button for that yet.
@@ -46,7 +46,10 @@ For everybody, with ciris-server 0.7.10 and ciris-client 0.8.2: 3.1.3 came out f
 - **When somebody joins a call for the first time, one of the others can lose a voice for up to five seconds, once.**
 - **On a device you have just added, a contact can be shown without a name for a while.** The name comes with the next message or after a restart of the app.
 - **A call that is running is shown to people outside it for the first minute only.** Pressing Call takes you into it.
-- The other limits of 3.1.3 below hold here as well, except the one about three or four people joining a call.
+- **If a phone changes between Wi-Fi and mobile data during a call,** sound and picture can be away for up to a minute. The call goes on by itself.
+- **Two people whose chat came apart in 3.1.1 can stay apart after the update.** If that is so for you, let us know (CIRISServer#1118).
+- **In 3.1.3, a shared screen full of small text could stand still for a while.** We've mended what we found to be the cause, but haven't tried it again in a real call.
+- The other limits of 3.1.3 below are gone.
 
 ### For apps
 - `GET /v1/consent/streams` says `withdrawal_forgets`, and `GET /v1/consent/status` says `being_forgotten` and `forgotten_at`.

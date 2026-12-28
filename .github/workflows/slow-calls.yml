@@ -21,11 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: stands-still-impatient, story: slow_call, options: '--cores 1.5 --wait 15 --how impatient --hang 12 --seconds 90 --rounds 3'}
-          - {name: stands-still-caller-first, story: slow_call, options: '--cores 1.5 --wait 15 --how patient --hang 12 --seconds 90 --rounds 3 --caller-first'}
-          - {name: backlog-impatient, story: slow_call, options: '--people 4 --rooms 4 --backlog 300 --cores 1.0 --wait 20 --how impatient --seconds 180 --rounds 1 --messages'}
-          - {name: backlog-patient, story: slow_call, options: '--people 4 --rooms 4 --backlog 300 --cores 1.0 --wait 20 --how patient --seconds 180 --rounds 1 --messages'}
-          - {name: work-per-message, story: gathers_per_message, options: '--people 4 --rooms 1 4'}
+          - {name: stands-still-a, story: slow_call, options: '--cores 1.5 --wait 12 --how impatient --hang 12 --seconds 40 --rounds 10'}
+          - {name: stands-still-b, story: slow_call, options: '--cores 1.5 --wait 12 --how impatient --hang 12 --seconds 40 --rounds 10'}
+          - {name: stands-still-c, story: slow_call, options: '--cores 1.5 --wait 12 --how impatient --hang 12 --seconds 40 --rounds 10'}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -50,12 +48,16 @@ jobs:
           export SITE=$(python -c 'import site; print(site.getsitepackages()[0])')
           rm -rf "$SITE/ciris_server" "$SITE"/ciris_server-*.dist-info "$SITE/ciris_server.libs"
           export PYTHONPATH="$PWD/srvnew:$SITE"
+          sudo apt-get install -yq gdb > /dev/null 2>&1; sudo mkdir -p /tmp/cores; sudo chmod 777 /tmp/cores
+          sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p
+          sudo prlimit --pid $$ --core=unlimited:unlimited
           sudo env "PATH=$PATH" "PYTHONPATH=$PYTHONPATH" "SITE=$SITE" CIRIS_MOCK_LLM=true CIRIS_TRACE_RUN_KIND=qa \
             CIRIS_NODE_IDENTITY_TTL_S=86400 CIRIS_API_RATE_LIMIT_ENABLED=false CIRIS_API_RATE_LIMIT_PER_MINUTE=100000 \
             PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 RUST_MIN_STACK=8388608 \
             "$(which python)" -m tools.qa_runner.${{ matrix.story }} \
             --out "$RUNNER_TEMP/out" --new "$PWD" "$PWD/srvnew" ${{ matrix.options }} 2>&1 | tee story.txt
           rc=${PIPESTATUS[0]}
+          for c in $(sudo ls /tmp/cores); do echo "##### $c"; sudo gdb -batch -ex "info threads" -ex "bt 40" -ex "info registers rip" "$(readlink -f "$(which python)")" "/tmp/cores/$c" 2>&1 | grep -v "^\[New LWP\|^warning" | tail -130; done | cut -c1-260 | tee cores.txt
           { echo '```'; grep -E 'PASS|FAIL|per message|checks passed|crosses' story.txt | cut -c1-330; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           sudo chmod -R a+rX "$RUNNER_TEMP/out" || true
           exit "$rc"
@@ -65,6 +67,7 @@ jobs:
           name: slow-calls-${{ matrix.name }}
           path: |
             story.txt
+            cores.txt
             ${{ runner.temp }}/out/*/agent-*.txt
             ${{ runner.temp }}/out/*/logs/*.log
             ${{ runner.temp }}/out/results.json

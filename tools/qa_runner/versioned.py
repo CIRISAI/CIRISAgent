@@ -35,6 +35,7 @@ class Versioned(Place):
             CIRIS_DISABLE_TASK_APPEND="1",
             CIRIS_TRACE_RUN_KIND="qa",
             PYTHONUNBUFFERED="1",
+            PYTHONFAULTHANDLER="1",
             PLACE_LISTEN=f"{self.address}:4242",
             PLACE_DIALS=self.dials,
             PYTHONPATH=f"{server}:{SITE}",

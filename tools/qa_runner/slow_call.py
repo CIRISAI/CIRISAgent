@@ -503,6 +503,12 @@ class SlowCall(Pair):
                     a.press("ring", "call again")
             elif how == "impatient" and not a.in_call and now - a.pressed[-1] > 5:
                 a.press("ring", "call again")
+        for p in self.people:
+            how_it_ended = p.process.poll() if p.process is not None else None
+            if how_it_ended is not None:
+                self.check(f"{name}: the process of {p.name} is alive", False, f"it ended with {how_it_ended}, see {p.output}")
+                for line in p.output.read_text(encoding="utf-8", errors="replace").splitlines()[-45:]:
+                    print("        | " + re.sub(r"\x1b\[[0-9;]*m", "", line)[:260], flush=True)
         took = connected_at - t0 if connected_at else 0.0
         ok = good_since > 0
         after = f", {connected_at - answered:.1f} s after the answer" if answered and connected_at else ""

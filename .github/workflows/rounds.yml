@@ -1,0 +1,94 @@
+name: Rounds on a test build
+
+# People and their devices on this branch's agent and the ciris-server of a test run, against the released version where a
+# story needs one: an update, two versions beside each other, devices and people added by code, one agent in two places.
+# Networks with one cable each, and to nothing else. By a push to a branch named rounds/<anything>.
+
+on:
+  push:
+    branches: ['rounds/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  round:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: update, story: up_and_back, both: true, env: 'ONE_WAY=1', options: ['']}
+          - {name: two-versions-1, story: mixed, both: true, options: ['--part together --newer 1 --minutes 6', '--part adding --newer 1 --minutes 6']}
+          - {name: two-versions-2, story: mixed, both: true, options: ['--part together --newer 2 --minutes 6', '--part adding --newer 2 --minutes 6']}
+          - {name: added-devices, story: mixed, both: true, options: ['--part new --newer 1', '--part new --newer 1', '--part new --newer 1', '--part new --newer 1']}
+          - {name: private-people, story: private_pair, both: true, options: ['--again --choose', '--again --choose --both', '--again --choose --people 4', '--people 4', '--people 4 --both']}
+          - {name: private-people-two-versions, story: private_pair, both: true, options: ['--choose --old-is 1', '--choose --old-is 2', '--choose --both --old-is 1', '--again --choose --old-is 1', '--again --choose --old-is 2']}
+          - {name: two-places, story: two_places, both: false, options: ['']}
+          - {name: two-places-from-the-released, story: two_places, both: false, options: ['--first-with RELEASED']}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: v3.1.4-stable
+          path: released
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Both versions
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libtss2-esys-3.0.2-0t64 libtss2-tctildr0t64
+          pip install -q -r requirements.txt
+          read -r run name < .server-run
+          mkdir -p wheel srvold srvnew
+          gh run download "$run" -R CIRISAI/CIRISServer -n "$name" -D wheel
+          unzip -q wheel/*x86_64.whl -d srvnew
+          pip download -q --no-deps --only-binary=:all: -d wheelold "$(grep -oE '^ciris-server==[0-9.]+' released/requirements.txt)"
+          unzip -q wheelold/*.whl -d srvold
+          if [ "${{ matrix.both }}" = false ]; then
+            pip install -q --no-deps --force-reinstall wheel/*x86_64.whl
+            python -m venv "$RUNNER_TEMP/released" && "$RUNNER_TEMP/released/bin/pip" install -q -r released/requirements.txt
+          fi
+          ls -l wheel wheelold
+      - name: The stories
+        env:
+          OPTIONS: ${{ toJSON(matrix.options) }}
+          BOTH: ${{ matrix.both }}
+        run: |
+          set +e -uo pipefail
+          USUAL="CIRIS_MOCK_LLM=true CIRIS_TRACE_RUN_KIND=qa CIRIS_NODE_IDENTITY_TTL_S=86400 CIRIS_API_RATE_LIMIT_ENABLED=false CIRIS_API_RATE_LIMIT_PER_MINUTE=100000 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 RUST_MIN_STACK=8388608 ${{ matrix.env }}"
+          PY=$(which python); worst=0; n=0
+          if [ "$BOTH" = true ]; then
+            export SITE=$(python -c 'import site; print(site.getsitepackages()[0])')
+            rm -rf "$SITE/ciris_server" "$SITE"/ciris_server-*.dist-info "$SITE/ciris_server.libs"
+          fi
+          while IFS= read -r options; do
+            n=$((n+1)); echo "##### $n: ${{ matrix.story }} $options"
+            if [ "$BOTH" = true ]; then
+              sudo env "PATH=$PATH" "SITE=$SITE" "PYTHONPATH=$PWD/srvold:$SITE" $USUAL "$PY" -m tools.qa_runner.${{ matrix.story }} --out "$RUNNER_TEMP/out/$n" \
+                --old "$PWD/released" "$PWD/srvold" --new "$PWD" "$PWD/srvnew" $options < /dev/null 2>&1 | tee "story-$n.txt"
+            else
+              sudo env "PATH=$PATH" $USUAL "$PY" -m tools.qa_runner.${{ matrix.story }} --out "$RUNNER_TEMP/out/$n" \
+                ${options/RELEASED/$PWD/released $RUNNER_TEMP/released/bin/python} < /dev/null 2>&1 | tee "story-$n.txt"
+            fi
+            rc=${PIPESTATUS[0]}; [ "$rc" = 0 ] || worst=$rc
+            { echo "**$options** rc $rc"; echo '```'; grep -E 'PASS|FAIL|checks passed' "story-$n.txt" | cut -c1-330; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.[]' <<<"$OPTIONS")
+          sudo chmod -R a+rX "$RUNNER_TEMP/out" || true
+          exit "$worst"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rounds-${{ matrix.name }}
+          path: |
+            story-*.txt
+            ${{ runner.temp }}/out/*/*/agent-*.txt
+            ${{ runner.temp }}/out/*/*/logs/*.log
+          retention-days: 5

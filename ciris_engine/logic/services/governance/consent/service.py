@@ -529,7 +529,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         self._consent_cache[new_status.user_id] = new_status
 
         # The record is the agent's own (the graph node and its audit entry above). No consent row is written for the
-        # person: that is theirs to sign. The agent's other places get the node, sealed to the agent (CIRISAgent#840).
+        # person: that is theirs to sign. The agent's other places get the node, sealed to it and its owner (#840).
 
     async def _defer_partnership_to_steward(
         self, request: ConsentRequest, previous_status: Optional[ConsentStatus], channel_id: Optional[str]
@@ -803,8 +803,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             del self._consent_cache[user_id]
 
         # The opt-out is the agent's note that this person told it to stop (CC ruling 2026-12-04), not a consent row of
-        # theirs. The decay manager records it in the agent's own graph, and nobody but the agent reads it: the record
-        # that takes it to the agent's other places is sealed to the agent's own keys (CIRISAgent#840).
+        # theirs. The decay manager records it in the agent's own graph. The record that takes it to the agent's other
+        # places is sealed to the agent and its owner (CIRISAgent#840).
         # What was noted about them goes now, not over the 90 days.
         try:
             await self.forgetting.let_go(user_id)

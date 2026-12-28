@@ -349,7 +349,8 @@ async def public_verification_page(
             <h2>What Gets Deleted?</h2>
             <p>Multi-source deletion includes:</p>
             <ul>
-                <li><strong>CIRIS Internal:</strong> 90-day decay protocol (identity severed immediately)</li>
+                <li><strong>CIRIS Internal:</strong> what the assistant has noted about you. Your old chat messages are no longer
+                shown or used; a later version deletes them</li>
                 <li><strong>SQL Databases:</strong> User records deleted and verified</li>
                 <li><strong>External APIs:</strong> Deletion requests forwarded</li>
             </ul>

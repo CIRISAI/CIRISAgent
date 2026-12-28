@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 _spec = importlib.util.spec_from_file_location(
     "check_client_strings", Path(__file__).resolve().parents[2] / "tools" / "dev" / "check_client_strings.py"
 )
@@ -106,3 +108,26 @@ def test_the_integrity_gate_loads_after_the_lane_copy_of_the_sync_module(monkeyp
     assert not hasattr(lane, "PRIMARY_BUNDLE"), "premise: the lane copy is a different module"
     monkeypatch.setitem(sys.modules, "check_localization_sync", lane)
     assert _integrity().PRIMARY_BUNDLE
+
+
+def test_a_phones_copy_that_is_not_the_bundles_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """In any language, and a copy that isn't there at all: the phones read these files, not the bundle."""
+    bundle, android, ios = (tmp_path / name for name in ("bundle", "android", "ios"))
+    for folder in (bundle, android, ios):
+        folder.mkdir()
+        for language in ("en", "sw", "zh"):
+            (folder / f"{language}.json").write_text('{"mobile": {"a": "1", "b": "2"}}\n', encoding="utf-8")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    monkeypatch.setattr(gate, "BUNDLE", bundle)
+    monkeypatch.setattr(gate, "MIRRORS", [android, ios])
+    names = ["en.json", "sw.json", "zh.json"]
+    assert gate.copies_that_differ(names) == []
+    (android / "sw.json").write_text('{"mobile": {"a": "1"}}\n', encoding="utf-8")
+    (ios / "zh.json").unlink()
+    assert gate.copies_that_differ(names) == ["android/sw.json", "ios/zh.json"]
+
+
+def test_todays_copies_are_the_bundles() -> None:
+    names = [path.name for path in (gate.ROOT / "apps/ios/iosApp/localization").glob("*.json")]
+    assert len(names) >= 29
+    assert gate.copies_that_differ(names) == []

@@ -158,15 +158,15 @@ class TestTransparencyEndpoint:
         data = response.json()
 
         # Check required fields
-        assert data["version"] == "1.0"
-        assert data["retention_days"] == 14  # Pilot phase retention
+        assert data["version"] == "1.1"
+        assert data["retention_days"] is None  # it depends on what somebody has agreed to
         assert isinstance(data["commitments"], list)
         assert len(data["commitments"]) > 0
 
         # Check commitments content
         commitments_str = " ".join(data["commitments"]).lower()
         assert "not train" in commitments_str
-        assert "14 days" in commitments_str
+        assert "14 days after their last message" in commitments_str
         assert "defer" in commitments_str
 
         # Check links

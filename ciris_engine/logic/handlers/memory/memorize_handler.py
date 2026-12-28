@@ -2,8 +2,9 @@
 Memorize handler - clean implementation using BusManager
 """
 
+import asyncio
 import logging
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.handlers.base_handler import BaseActionHandler
@@ -15,6 +16,7 @@ from ciris_engine.logic.infrastructure.handlers.shared_helpers import (
     as_identity_amendment,
     check_managed_attributes,
     create_config_node,
+    expired_consent_block,
     extract_user_id_from_node,
     handle_user_consent,
     has_model_supplied_amendment_provenance,
@@ -26,6 +28,8 @@ from ciris_engine.logic.infrastructure.handlers.shared_helpers import (
     serialize_attributes_to_json,
     validate_config_node,
 )
+from ciris_engine.logic.persistence.models.agreements import is_over
+from ciris_engine.logic.persistence.models.graph import get_graph_node, get_persist_engine
 from ciris_engine.logic.services.governance.consent import ConsentService
 from ciris_engine.logic.services.governance.wise_authority.deferral_rows import (
     DeferralRowRefused,
@@ -69,6 +73,31 @@ def _dispatch_channel_id(dispatch_context: DispatchContext) -> Optional[str]:
     channel = getattr(dispatch_context, "channel_context", None)
     channel_id = getattr(channel, "channel_id", None)
     return channel_id if isinstance(channel_id, str) and channel_id else None
+
+
+def _dispatch_person(dispatch_context: DispatchContext) -> Optional[str]:
+    """Whose message this act answers, or ``None`` when it answers nobody's: a task of the engine's own ("system")."""
+    person = getattr(dispatch_context, "author_id", None)
+    return person if isinstance(person, str) and person not in ("", "unknown", "system") else None
+
+
+def _whose_words_are_in_it(node: GraphNode) -> List[str]:
+    """Whose words are in the stored node already. An update is merged into it, so it goes on being theirs as well.
+
+    A node that names nobody was made by the engine or by the agent itself, or before notes said whose they are. Whoever
+    adds something to it does not make the rest theirs. Only one made in somebody's own chat with the agent is that
+    person's.
+    """
+    if get_persist_engine() is None:
+        return []
+    from ciris_engine.logic.context.room_audience import UNKNOWN_PERSON, node_people, node_room
+
+    stored = get_graph_node(node.id, node.scope)
+    if stored is None:
+        return []
+    room = node_room(stored) or ""
+    own_chat = room[len("api_") :] if room.startswith("api_") else ""
+    return node_people(stored) or [own_chat or UNKNOWN_PERSON]
 
 
 class MemorizeHandler(BaseActionHandler):
@@ -483,10 +512,34 @@ class MemorizeHandler(BaseActionHandler):
         """Execute the memorize operation through the bus."""
         thought_id = thought.thought_id
         if not is_identity_node(node) and not is_config_node(node):
+            person = _dispatch_person(dispatch_context)
+            try:
+                ended = person is not None and await asyncio.to_thread(is_over, person, self.time_service.now())
+                in_it = await asyncio.to_thread(_whose_words_are_in_it, node)
+            except Exception as e:  # noqa: BLE001 - without an answer from the store nothing is written into it
+                logger.warning(f"MEMORIZE failed, the store could not be read: {type(e).__name__}: {e}")
+                return self.complete_thought_and_create_followup(
+                    thought=thought,
+                    follow_up_content=f"Failed to memorize node '{node.id}': {type(e).__name__}: {e}",
+                    action_result=result,
+                    status=ThoughtStatus.FAILED,
+                )
+            # Nothing is noted from somebody whose agreement has ended: the answer to an old question of theirs can
+            # still come after that. What they write themselves has begun a new agreement before it gets here.
+            if person and ended:
+                logger.warning("Blocked memorize: the agreement of the person it comes from has ended")
+                return self.complete_thought_and_create_followup(
+                    thought=thought,
+                    follow_up_content=expired_consent_block(person, None),
+                    action_result=result,
+                    status=ThoughtStatus.FAILED,
+                )
             # The room it was learned in, stamped by the engine, never the draft (CC 1.13.3.4): recalled only there.
+            # And whose words it was made from: it is forgotten with them.
             from ciris_engine.logic.context.room_audience import stamp_room
 
-            node = stamp_room(node, _dispatch_channel_id(dispatch_context))
+            people = list(dict.fromkeys(([person] if person else []) + in_it))
+            node = stamp_room(node, _dispatch_channel_id(dispatch_context), people)
 
         try:
             memory_result = await self.bus_manager.memory.memorize(node=node, handler_name=self.__class__.__name__)

@@ -19,7 +19,7 @@ import pytest
 from pydantic import ValidationError
 
 from ciris_engine.logic.buses.bus_manager import BusManager
-from ciris_engine.logic.context.room_audience import node_room, stamp_room
+from ciris_engine.logic.context.room_audience import node_people, node_room, stamp_room
 from ciris_engine.logic.handlers.memory.forget_handler import ForgetHandler
 from ciris_engine.logic.handlers.memory.memorize_handler import MemorizeHandler
 from ciris_engine.logic.handlers.memory.recall_handler import RecallHandler
@@ -232,7 +232,7 @@ class TestMemorizeHandler:
         assert follow_up_id is not None
         assert mock_memory_bus.memorize.called
         stored = mock_memory_bus.memorize.call_args.kwargs["node"]
-        assert node_room(stored) and stored == stamp_room(node, node_room(stored))  # stamped with its room
+        assert node_room(stored) and stored == stamp_room(node, node_room(stored), node_people(stored))  # stamped with its room
         assert mock_memory_bus.memorize.call_args.kwargs["handler_name"] == "MemorizeHandler"
 
         # Verify thought status updated

@@ -828,14 +828,15 @@ async def handle_user_consent(
     from ciris_engine.schemas.consent.core import ConsentRequest, ConsentStream
 
     # #1357 (Eric, 2026-11-13): an expired TEMPORARY consent blocks the write and
-    # is NOT renewed here, and no decay is started here; the expiry cleanup still
-    # removes the record, and the person can choose consent again in settings. A
-    # consent read that fails (not "not found") refuses the write: no consent
-    # answer means no memory about that person.
+    # is NOT renewed here, and nothing is deleted here (consent/forgetting.py does
+    # that); the person can choose consent again in settings. A consent read that
+    # fails (not "not found") refuses the write: no consent answer means no memory
+    # about that person.
+    # Only a message of theirs begins their 14 days anew, not what the agent notes about them.
     try:
-        consent_status = await consent_service.get_consent(user_id)
+        consent_status = await consent_service.get_consent(user_id, extend_expiry=False)
     except ConsentExpiredError:
-        return _expired_consent_block(user_id, None), False
+        return expired_consent_block(user_id, None), False
     except ConsentNotFoundError:
         # Never seen: default TEMPORARY consent on first interaction.
         try:
@@ -869,14 +870,14 @@ async def handle_user_consent(
     # anyway (a stale cache, another implementation) is blocked the same way.
     if consent_status.stream == ConsentStream.TEMPORARY:
         if consent_status.expires_at and time_service.now() > consent_status.expires_at:
-            return _expired_consent_block(user_id, consent_status.expires_at), False
+            return expired_consent_block(user_id, consent_status.expires_at), False
 
     # Add consent metadata to node attributes
     _add_consent_metadata_to_node(node, consent_status)
     return None, True
 
 
-def _expired_consent_block(user_id: str, expired_on: Optional[datetime]) -> str:
+def expired_consent_block(user_id: str, expired_on: Optional[datetime]) -> str:
     when = f" on {expired_on.isoformat()}" if expired_on else ""
     return (
         f"MEMORIZE BLOCKED: User consent expired. "
@@ -903,7 +904,7 @@ def _add_default_consent_metadata(node: GraphNode, now: datetime) -> None:
         node.attributes["consent_stream"] = ConsentStream.TEMPORARY
         node.attributes["consent_expires_at"] = (now + timedelta(days=14)).isoformat()
         node.attributes["consent_granted_at"] = now.isoformat()
-        node.attributes["consent_notice"] = "We forget about you in 14 days unless you say otherwise"
+        node.attributes["consent_notice"] = "We forget about you 14 days after your last message, unless you say otherwise"
 
 
 # =============================================================================
@@ -1007,7 +1008,9 @@ def build_recalled_node_info(node: GraphNode) -> RecalledNodeInfo:
     Returns:
         RecalledNodeInfo with serialized attributes
     """
-    attributes = serialize_attributes_to_json(node.attributes)
+    from ciris_engine.logic.context.room_audience import shown_attributes
+
+    attributes = shown_attributes(serialize_attributes_to_json(node.attributes))
     return RecalledNodeInfo(type=node.type, scope=node.scope, attributes=attributes)
 
 
@@ -1049,11 +1052,11 @@ async def fetch_connected_nodes(
                 )
                 if connected_results:
                     connected_node = connected_results[0]
-                    from ciris_engine.logic.context.room_audience import visible_in
+                    from ciris_engine.logic.context.room_audience import shown_attributes, visible_in
 
                     if not visible_in(connected_node, channel_id):
                         continue
-                    connected_attrs = serialize_attributes_to_json(connected_node.attributes)
+                    connected_attrs = shown_attributes(serialize_attributes_to_json(connected_node.attributes))
 
                     connected_node_info = ConnectedNodeInfo(
                         node_id=connected_node.id,

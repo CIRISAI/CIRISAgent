@@ -479,7 +479,7 @@ class TestConsentHelpers:
 
         assert error is None
         assert metadata_added is True
-        mock_consent_service.get_consent.assert_called_once_with("test_user")
+        mock_consent_service.get_consent.assert_called_once_with("test_user", extend_expiry=False)
 
     @pytest.mark.asyncio
     async def test_handle_user_consent_expired_temporary(self, user_node, mock_consent_service, mock_time_service):

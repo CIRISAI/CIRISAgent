@@ -25,11 +25,10 @@ pytest==9.1.1
 pytest-asyncio>=1.0.0,<2.0.0  # 1.x required for pytest 9.x compatibility
 pytest-cov>=4.1.0,<5.0.0
 pytest-timeout==2.4.0
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0  # Not 3.8.0: with --dist=loadgroup one dead worker left the whole run standing still
+# (pytest-xdist#1323, #1327). That was the "intermittent shard hang". Held by tests/workflows/test_a_dead_worker_ends_the_run.py.
 pytest-rerunfailures==16.4
-execnet==2.1.2  # xdist's transport — pinned for the same reason; the shard
-# hang is a controller/worker handshake deadlock inside this library, so its
-# version must not drift silently while we are still characterising it.
+execnet==2.1.2  # xdist's transport — pinned for the same reason.
 pytest-mock>=3.12.0,<4.0.0  # For mocker fixture
 hypothesis>=6.0.0,<7.0.0
 

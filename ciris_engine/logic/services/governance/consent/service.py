@@ -10,23 +10,30 @@ REFACTORED: Now uses modular architecture with separate modules for:
 - metrics: Metrics collection
 - partnership: PARTNERED-request deferral to the steward (WBD)
 - decay: Decay protocol
+- forgetting: Deletes what the agent keeps of somebody whose agreement has ended
+- owner: The agent's owner and their agreement
 """
 
+import asyncio
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
 from ciris_engine.logic.buses.memory_bus import MemoryBus
 from ciris_engine.logic.buses.wise_bus import WiseBus
 from ciris_engine.logic.persistence import add_graph_node, get_graph_node
+from ciris_engine.logic.persistence.models.agreements import agreement_of
+from ciris_engine.logic.persistence.models.graph import get_persist_engine
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_float, get_list, get_str, get_str_optional
 from ciris_engine.protocols.consent import ConsentManagerProtocol
 from ciris_engine.protocols.services import ToolService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolExecutionResult, ToolExecutionStatus, ToolInfo, ToolParameterSchema
+from ciris_engine.schemas.consent.agreement import NO_ONE_PERSON
 from ciris_engine.schemas.consent.core import (
     ConsentAuditEntry,
     ConsentCategory,
@@ -53,7 +60,9 @@ from .exceptions import (
     ConsentValidationError,
     StewardDeferralUnavailableError,
 )
+from .forgetting import Forgetting
 from .metrics import ConsentMetricsCollector
+from .owner import DEFAULT_TEMPORARY_REASON, found_owner_partnership, is_node_owner, owner_chose_consent
 from .partnership import (
     asks_the_same,
     build_partnership_deferral_context,
@@ -62,7 +71,21 @@ from .partnership import (
     find_open_partnership_task,
 )
 
+if TYPE_CHECKING:
+    from ciris_engine.logic.secrets.service import SecretsService
+    from ciris_engine.logic.services.governance.adaptive_filter import AdaptiveFilterService
+
 logger = logging.getLogger(__name__)
+
+#: Whoever comes back after their agreement had ended wrote the message that says so within this time.
+_COMING_BACK = timedelta(minutes=1)
+
+
+def _first_agreement(user_id: str) -> ConsentRequest:
+    """What everybody begins with until they choose."""
+    return ConsentRequest(
+        user_id=user_id, stream=ConsentStream.TEMPORARY, categories=[], reason=DEFAULT_TEMPORARY_REASON
+    )
 
 
 def _sanitize_for_log(value: Any, max_length: int = 64) -> str:
@@ -95,6 +118,9 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         memory_bus: Optional[MemoryBus] = None,
         db_path: Optional[str] = None,
         wise_bus: Optional[WiseBus] = None,
+        filter_service: Optional["AdaptiveFilterService"] = None,
+        secrets_service: Optional["SecretsService"] = None,
+        archive_dir: Optional[Path] = None,
     ):
         super().__init__(time_service=time_service, service_name="ConsentService")
         self._time_service = time_service
@@ -115,6 +141,16 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
 
         # Cache for active consents (NOT source of truth)
         self._consent_cache: Dict[str, ConsentStatus] = {}
+
+        self.forgetting = Forgetting(
+            time_service,
+            is_kept=self._is_kept,
+            drop_from_memory=self._drop_from_memory,
+            on_forgotten=self._decay_manager.complete,
+            filter_service=filter_service,
+            secrets_service=secrets_service,
+            archive_dir=archive_dir,
+        )
 
         # Core Metrics (real, no fake data)
         self._consent_checks = 0
@@ -731,6 +767,11 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
 
         # The opt-out is recorded in the agent's own store by the decay manager and stays on this node (CC ruling
         # 2026-12-04): it is the agent's note that this person told it to stop, not a row any other node reads.
+        # What was noted about them goes now, not over the 90 days.
+        try:
+            await self.forgetting.let_go(user_id)
+        except Exception as e:  # noqa: BLE001 - the withdrawal stands in the record, and the hourly sweep reads it
+            logger.warning("Forgetting somebody who withdrew is left to the next sweep: %s: %s", type(e).__name__, e)
         return decay
 
     async def check_expiry(self, user_id: str) -> bool:
@@ -745,7 +786,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         Raises:
             ConsentNotFoundError: User has no consent record (FAIL FAST)
         """
-        status = await self.get_consent(user_id)  # Let it raise - fail fast!
+        status = await self.get_consent(user_id, extend_expiry=False)  # Let it raise - fail fast!
         if status.stream == ConsentStream.TEMPORARY and status.expires_at:
             return self._now() > status.expires_at
         return False
@@ -755,7 +796,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         Generate impact report - REAL DATA ONLY.
         """
         # Get consent status first
-        status = await self.get_consent(user_id)
+        status = await self.get_consent(user_id, extend_expiry=False)
 
         # Query REAL data from TSDB summaries - NO FALLBACKS
         if not self._memory_bus:
@@ -843,11 +884,11 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
                         node_type=NodeType.AUDIT_ENTRY.value,
                         scope=GraphScope.IDENTITY.value,
                         attribute_values={"user_id": user_id, "service": "consent"},
+                        limit=limit,
                     ),
                 )
 
-                # Convert nodes to audit entries (limit by parameter)
-                for node in audit_nodes[:limit]:
+                for node in audit_nodes:
                     if node.attributes:
                         attrs = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
                         entry = ConsentAuditEntry(
@@ -919,169 +960,108 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
 
     async def cleanup_expired(self) -> int:
         """
-        Clean up all expired TEMPORARY consents.
-        HARD DELETE after 14 days - removes from both cache AND graph storage.
+        Forget everybody whose agreement has ended: it ran out, or they withdrew it.
+
+        Runs with the hourly housekeeping (``forgetting.py`` says what goes and what stays). Returns how many people.
         """
         self._expired_cleanups += 1
-        current_time = self._now()
+        return (await self.forgetting.sweep()).people
 
-        # Get expired nodes from graph (with full node data for deletion)
-        expired_nodes, expired_user_ids = await self._find_expired_nodes(current_time)
+    async def they_wrote(self, user_id: str) -> None:
+        """Somebody wrote to the agent, on whichever adapter: their 14 days begin again.
 
-        # Delete from graph storage via memory bus
-        graph_deleted = await self._delete_expired_from_graph(expired_nodes)
-
-        # Delete from local cache
-        cache_deleted = self._delete_expired_from_cache(expired_user_ids)
-
-        total_deleted = graph_deleted + cache_deleted
-        if total_deleted > 0:
-            logger.info(f"Consent cleanup: deleted {graph_deleted} graph nodes, {cache_deleted} cache entries")
-
-        return total_deleted
-
-    async def _find_expired_nodes(self, current_time: datetime) -> tuple[List[GraphNode], List[str]]:
-        """Find all expired temporary consent nodes and their user IDs.
-
-        Returns:
-            Tuple of (list of expired GraphNodes, list of user IDs)
+        Somebody new gets their agreement, and somebody who was away for longer than theirs starts from nothing.
         """
-        expired_nodes: List[GraphNode] = []
-        expired_user_ids: List[str] = []
-
-        if self._memory_bus:
-            expired_nodes, expired_user_ids = await self._find_expired_from_graph(current_time)
-
-        # Also check cache for any entries not in graph
-        cache_expired = self._find_expired_from_cache(current_time)
-        for user_id in cache_expired:
-            if user_id not in expired_user_ids:
-                expired_user_ids.append(user_id)
-
-        return expired_nodes, expired_user_ids
-
-    async def _find_expired_from_graph(self, current_time: datetime) -> tuple[List[GraphNode], List[str]]:
-        """Find expired consents from memory graph nodes.
-
-        Returns:
-            Tuple of (list of expired GraphNodes, list of user IDs)
-        """
-        expired_nodes: List[GraphNode] = []
-        expired_user_ids: List[str] = []
-
-        if self._memory_bus is None:
-            return expired_nodes, expired_user_ids
-
         try:
-            consent_nodes = await self._memory_bus.search(
-                query="",
-                filters=MemorySearchFilter(
-                    node_type=NodeType.CONCEPT.value,
-                    scope=GraphScope.IDENTITY.value,
-                    attribute_values={"service": "consent"},
-                ),
-            )
+            await self.get_consent(user_id)  # renews a temporary one, written at most once an hour
+        except ConsentExpiredError:
+            await self.start_over(user_id)
+        except ConsentNotFoundError:
+            await self.grant_consent(_first_agreement(user_id))
 
-            for node in consent_nodes:
-                user_id = self._extract_expired_user_from_node(node, current_time)
-                if user_id:
-                    expired_nodes.append(node)
-                    expired_user_ids.append(user_id)
+    async def start_over(self, user_id: str) -> bool:
+        """They are back after their agreement had ended. What was before is forgotten, and a new one begins.
 
-            logger.debug(f"Found {len(expired_nodes)} expired consent nodes in graph")
-
-        except Exception as e:
-            logger.warning(f"Failed to query consent nodes for expiry cleanup: {e}")
-
-        return expired_nodes, expired_user_ids
-
-    def _extract_expired_user_from_node(self, node: Any, current_time: datetime) -> Optional[str]:
-        """Extract user ID if the consent node represents an expired temporary consent."""
-        if not node.attributes:
-            return None
-
-        attrs = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
-        stream = attrs.get("stream")
-        expires_at_str = attrs.get("expires_at")
-        user_id = attrs.get("user_id")
-
-        # Check if this is a temporary consent with expiry data
-        if not (stream == ConsentStream.TEMPORARY.value and expires_at_str and user_id):
-            return None
-
-        # Parse and check expiry
-        try:
-            expires_at = datetime.fromisoformat(expires_at_str)
-            if current_time > expires_at:
-                return str(user_id)
-        except Exception as e:
-            logger.warning(f"Failed to parse expiry date for {user_id}: {e}")
-
-        return None
-
-    def _find_expired_from_cache(self, current_time: datetime) -> List[str]:
-        """Find expired consents from local cache as fallback."""
-        expired = []
-
-        for user_id, status in self._consent_cache.items():
-            if self._is_cache_entry_expired(status, current_time):
-                expired.append(user_id)
-
-        return expired
-
-    def _is_cache_entry_expired(self, status: ConsentStatus, current_time: datetime) -> bool:
-        """Check if a cached consent status is expired."""
-        return (
-            status.stream == ConsentStream.TEMPORARY
-            and status.expires_at is not None
-            and current_time > status.expires_at
-        )
-
-    async def _delete_expired_from_graph(self, expired_nodes: List[GraphNode]) -> int:
-        """Delete expired consent nodes from graph storage via memory bus.
-
-        Args:
-            expired_nodes: List of GraphNode objects to delete
-
-        Returns:
-            Number of nodes successfully deleted
+        False when there is no new one, because theirs has not ended after all: they wrote within the term, or they are
+        the agent's owner, who never chose an agreement that ends.
         """
-        from ciris_engine.schemas.services.operations import MemoryOpStatus
+        await self.forgetting.begin()
+        self.invalidate_cached(user_id)
+        now = self._now()
+        before = now - _COMING_BACK  # the message that brought them back is already stored on some adapters
+        agreement = await asyncio.to_thread(agreement_of, user_id)
+        stays = False
+        if agreement is not None and agreement.over(now) and not agreement.withdrawn():
+            stays = await self.forgetting.was_here(user_id, before) or await self._is_kept(user_id)
+            agreement = await asyncio.to_thread(agreement_of, user_id)
+        if agreement is not None and not agreement.over(now):
+            await self.get_consent(user_id)
+            return False
+        if agreement is not None and not stays and not agreement.forgotten() and not agreement.broken_off():
+            await self.forgetting.let_go(user_id, before=before)
+        await self.grant_consent(_first_agreement(user_id))
+        return True
 
-        if not self._memory_bus or not expired_nodes:
-            return 0
-
-        deleted_count = 0
-        for node in expired_nodes:
-            try:
-                result = await self._memory_bus.forget(node)
-                if result.status == MemoryOpStatus.OK:
-                    deleted_count += 1
-                    logger.debug(f"Deleted expired consent node: {node.id}")
-                else:
-                    logger.warning(f"Failed to delete consent node {node.id}: {result.error}")
-            except Exception as e:
-                logger.warning(f"Error deleting consent node {node.id}: {e}")
-
-        return deleted_count
-
-    def _delete_expired_from_cache(self, expired_user_ids: List[str]) -> int:
-        """Remove expired consents from local cache.
-
-        Args:
-            expired_user_ids: List of user IDs to remove
-
-        Returns:
-            Number of cache entries removed
+    async def how_far_forgotten(self, user_id: str) -> Tuple[bool, Optional[str]]:
+        """Whether what the agent kept of them until their consent ended is being deleted right now (or is tried again
+        after a failure), and when the last of it was gone.
         """
-        count = 0
-        for user_id in expired_user_ids:
-            if user_id in self._consent_cache:
-                del self._consent_cache[user_id]
-                count += 1
-                logger.debug(f"Removed expired consent from cache for user {user_id}")
+        if get_persist_engine() is None:
+            return False, None
+        agreement = await asyncio.to_thread(agreement_of, user_id)
+        if agreement is None or agreement.forget_before is None:
+            return False, None
+        if agreement.broken_off() or agreement.forgotten_at is None:
+            return True, None
+        return False, agreement.forgotten_at.isoformat()
 
-        return count
+    async def not_told_yet(self, user_id: str) -> bool:
+        """True once for somebody whose agreement was made without a word to them."""
+        agreement = await asyncio.to_thread(agreement_of, user_id)
+        if agreement is None or agreement.told:
+            return False
+        await asyncio.to_thread(self.forgetting.note, user_id, {"told": True})
+        return True
+
+    async def _is_kept(self, user_id: str) -> bool:
+        """The agent's owner, unless they chose an agreement that ends. A record that only says "temporary" because
+        nobody asked them is made the partnership it should have been. Who cannot be told apart from the owner is kept,
+        and so is a name that is no one person's.
+        """
+        if user_id in NO_ONE_PERSON:
+            await self.forgetting.without_an_end(user_id)
+            return True
+        owner = await is_node_owner(user_id)
+        if owner is False:
+            return False
+        if owner is None:
+            logger.warning("Nobody could say whose agent this is, so somebody whose agreement ran out is not forgotten")
+            return True
+        if await owner_chose_consent(self, user_id):
+            return False
+        await found_owner_partnership(self, user_id, "had a TEMPORARY consent that ran out")
+        return True
+
+    async def this_is_the_agent(self, name: str) -> None:
+        """An adapter says by which id the agent itself goes there.
+
+        A message can name it, and then it has a user node and an agreement like everybody who is named. Nothing of it is
+        to be forgotten.
+        """
+        await self.forgetting.without_an_end(name)
+
+    def _drop_from_memory(self, user_id: str) -> None:
+        self.invalidate_cached(user_id)
+        self._air_manager.forget(user_id)
+
+    async def _on_start(self) -> None:
+        await super()._on_start()
+        self.forgetting.start()
+        await self.forgetting.begin()
+
+    async def _on_stop(self) -> None:
+        await self.forgetting.stop()
+        await super()._on_stop()
 
     def get_service_type(self) -> ServiceType:
         """Get service type."""
@@ -1153,8 +1133,9 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         metrics.update(partnership_metrics)
 
         # Get decay metrics from manager
-        active_decays = self._decay_manager.get_active_decays()
-        decay_metrics = self._metrics_collector.collect_decay_metrics(len(active_decays), 0, len(active_decays))
+        decays = self._decay_manager.get_active_decays().values()
+        completed = sum(decay.patterns_anonymized for decay in decays)
+        decay_metrics = self._metrics_collector.collect_decay_metrics(len(decays), completed, len(decays) - completed)
         metrics.update(decay_metrics)
 
         # Operational metrics

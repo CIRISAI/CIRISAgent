@@ -11,9 +11,11 @@ One scratch home, four starts:
 After each start it reads `GET /v1/identity` on the node and compares every key id with the first reading. It fails
 on a changed or missing key id. Public keys that differ are printed as a warning: not all of them promise to be fixed.
 
-It also fails when a start of this checkout does not end by itself within 90 s of being told to, or a thread of the
-node panicked on the way: what the node does last is lost then, and nothing else says so. And when this system's node
-was built without the sign-in with Google: it then answers with a refusal instead of sending the browser to Google.
+It also fails when a start of this checkout does not end by itself within 90 s of being told to, when a thread of the
+node panicked on the way, or when the node did not get to the end of its stop, which its own mark in the home says. What
+the node does last is lost then, and nothing else says so. This checkout is told to stop as soon as its node answers,
+while the agent around it is still starting. And it fails when this system's node was built without the sign-in with
+Google: it then answers with a refusal instead of sending the browser to Google.
 
 NOT covered: Android and iOS, and switching AI on or off in an existing home.
 
@@ -172,6 +174,15 @@ def sign_in_with_google() -> List[str]:
     return [f"the sign-in with Google answers {answer.status_code}, to {to.split('?')[0] or 'nowhere'}"]
 
 
+def cut_off(home: Path) -> List[str]:
+    """Did the node get to the end of its stop? It lays its mark down when it serves and takes it away as it stops."""
+    mark = home / "data" / "serving.json"
+    if not mark.exists():
+        return []
+    mark.unlink()  # the next start is judged by its own
+    return ["the node was cut off in the middle of its stop: its mark is still there"]
+
+
 def panics(*places: Path) -> int:
     """How often a thread of the node panicked, by the log files in these places. No answer of the API says so."""
     files = [f for place in places for f in (place.rglob("*log*") if place.is_dir() else [place]) if f.is_file()]
@@ -255,6 +266,7 @@ def check(work: Path, from_version: str, server_wheel: Optional[Path] = None) ->
         wrong = agent.stop()
         if fresh := panics(home / "logs", agent.log) - told:
             wrong.append(f"the node panicked, {fresh} time(s) in the logs")
+        wrong += cut_off(home)
         for what in wrong:
             if argv is new:
                 problems.append(f"{name}: {what}")

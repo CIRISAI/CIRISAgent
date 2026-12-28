@@ -3,6 +3,7 @@
 import os
 import tempfile
 from datetime import datetime, timezone
+from unittest.mock import Mock
 
 import pytest
 
@@ -98,6 +99,7 @@ async def test_link_and_unlink_oauth_account_route():
             user_id=wa.wa_id,
             provider="google",
             external_id="google-foo",
+            asked=Mock(headers={}),
             auth=auth_context,
             auth_service=api_auth_service,
         )

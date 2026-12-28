@@ -24,19 +24,20 @@ SQLAlchemy>=2.0.0,<3.0.0  # SQL toolkit and ORM for external data sources
 # Async and HTTP
 aiohttp>=3.13.4,<4.0.0  # Floor bumped from 3.9.0 to 3.13.4 (2026-06-05) to exclude the CVE-2026-345xx batch — CIRISAgent#853 (filed under the "aiohttp" body, mistitled as cryptography). Today's pip resolve lands on 3.14.0 which is well past the fix line; the floor just prevents a downstream consumer from pinning back into the vulnerable window.
 httpx>=0.25.0,<1.0.0
+certifi>=2026.10.19  # The certificate issuers httpx trusts. Named here because pip keeps an older one that is installed already.
 anyio>=4.0.0,<5.0.0
 
 # Discord Integration
 discord.py>=2.3.0,<3.0.0
 
 # Document Processing (Security-First)
-pypdf>=6.0.0,<7.0.0  # PDF text extraction - CVE-2024-XXXXX (FlateDecode RAM exhaustion) fixed in 6.0.0
+pypdf>=6.21.4,<7.0.0  # PDF text extraction. Floor raised from 6.0.0 (2026-12-26).
 docx2txt>=0.8,<1.0.0  # Pure Python DOCX text extraction
 
 # Security and Cryptography
 cryptography>=46.0.7,<47.0.0  # Floor bumped from 41.0.0 to 46.0.7 (2026-06-05) to exclude PYSEC-2026-35/36 + CVE-2026-26007 (fix versions 46.0.5/46.0.6/46.0.7) — CIRISAgent#854 (filed under the "cryptography" body, mistitled as python-multipart). Used on every authentication and signing surface so we want the floor explicit, not "whatever pip picks today." The <47 cap is unchanged for now; revisit when CIRISVerify's libtss2 hardware-path probe is exercised on cryptography 47/48 in CI.
 pycryptodome>=3.20.0,<4.0.0  # Keccak-256 for EVM address checksums (EIP-55)
-PyJWT[crypto]>=2.8.0,<3.0.0
+PyJWT[crypto]>=2.15.0,<3.0.0  # Floor raised from 2.8.0 (2026-12-26).
 bcrypt>=4.0.0,<5.0.0
 PyNaCl>=1.5.0,<2.0.0
 # EXACT PIN FOR THE 2.9.7 TAG (2026-08-02). Was `>=0.5.151,<0.6.0`.
@@ -62,8 +63,8 @@ PyNaCl>=1.5.0,<2.0.0
 # 2.9.8 SHOULD re-float and adopt 0.5.152 deliberately — verify the H3 clamp,
 # confirm resolution is read from consent_disclosure(), then update that test.
 # Do not simply widen this pin to make a red shard green.
-ciris-server==0.7.9  # 0.7.9 (tag on 991ba05e; persist v63.4.2, edge v47.8.0, verify v26.1.0): a node stops without a panic; after a relay was restarted people reach each other again within seconds; a call rings a phone that comes back while it still rings; every door meant for this device asks Host and Origin, and who may set the sign-in providers. The eight files are the ones tested as test-0.7.9-991ba05e. No store migration after 0.7.7 (V317).
-ciris-client==0.8.0  # 0.8.0 (tag efc8ebc0): new pages for chats and calls, blocking a person; after the update it may ask once to sign in. Its texts are merged into the bundle (tools/dev/check_client_strings.py --since 0.7.2).
+ciris-server==0.7.10  # 0.7.10 (tag on 1c4d8b28): every member of a group can invite, calls start quickly however often you have called, "Only people I add" works
+ciris-client==0.8.2  # 0.8.2 (tag on 7e5b6a2c): calls with video for up to four, photos in chats, the ways to sign in on one page, the way back from a call is one tap
 # ciris-verify: DROPPED 2026-08-20 in 2.9.29 (CIRISAgent#917) — the substrate is now the only verify in the tree. The 2026-07-16 restore comment named three consumers of the standalone Python API; re-auditing all three against the real 0.5.184 wheel found only ONE still real. (a) verify_tree/TreeVerifyRequest: already migrated — attestation/tree_verify.py ctypes-binds ciris_verify_tree through ciris_server.verify_ffi_path() (2.9.7 DRY purge); the comment was stale. (b) CIRISVerify/LicenseStatus/setup_logging/AttestationInProgressError: never standalone imports at all — those lines are DOCSTRING text; the real imports are relative (.client / .exceptions / .types) into the vendored ciris_adapters/ciris_verify/ffi_bindings. (c) jcs_canonicalize @ 3 producer call sites: the one genuine dependency, now rewired to the in-repo vendored _jcs.py, whose _candidate_paths() tries ciris_server.verify_ffi_path() FIRST. ciris_server exposes only 4 Python names (main/import_traces/verify_ffi_path/__version__) and NO Python jcs_canonicalize — but _native.abi3.so exports 88 ciris_verify_* C symbols including ciris_verify_jcs_canonicalize + ciris_verify_free, so the binding is over ctypes, exactly as tree_verify.py does. Net effect is what the JCS cutover wanted: the producer's signing bytes come from the SAME verify the Rust verifiers recompute with, so skew is impossible by construction instead of by pin discipline. Verified post-rewire: sorted keys, literal-UTF-8 non-ASCII (not \uXXXX — the ensure_ascii bug), 1.0->1 number normalization. GUARD: _jcs.py is now in update_ciris_verify.py::AGENT_MANAGED — the upstream copy searches the standalone wheel ONLY, so re-vendoring it on a bump would silently restore a hard ciris-verify dependency at the signing path. Do NOT re-add this pin without first checking that guard is intact.
 # ciris-lens-core: re-hosted in the ciris-server one wheel (#896). Dropped as a standalone dep — it Requires ciris-persist, which reinstalls a SECOND persist wheel alongside ciris-server (dual-registry cohabitation → lens seal verify_unknown_key). LensClient now imports from ciris_server.
 

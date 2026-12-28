@@ -3,7 +3,7 @@ Data Subject Access Request (DSAR) endpoint for GDPR/privacy compliance.
 Handles data access, deletion, and export requests.
 
 INTEGRATED WITH CONSENSUAL EVOLUTION PROTOCOL v0.2:
-- Delete requests trigger decay protocol (90-day anonymization)
+- Delete requests withdraw the consent, and the agent forgets the person at once (consent/forgetting.py)
 - Access requests include consent status
 - Export includes consent history
 """
@@ -310,7 +310,7 @@ async def _handle_export_request(
 async def _handle_delete_request(
     consent_manager: ConsentService, user_identifier: str, ticket_id: str
 ) -> Optional[ConsentDecayStatus]:
-    """Handle delete request via decay protocol.
+    """Withdraw the person's consent, with which the agent forgets them.
 
     Args:
         consent_manager: Consent service
@@ -398,8 +398,8 @@ def _build_response_message(
         )
     elif request_type == "delete" and decay_status:
         message += (
-            "Decay protocol initiated: identity severed immediately, "
-            f"patterns will be anonymized over 90 days (complete by {decay_status.decay_complete_at.strftime('%Y-%m-%d')}). "
+            "Your consent is withdrawn from now on, and the assistant deletes what it has noted about you. "
+            "Your old chat messages are no longer shown or used. A later version deletes them. "
         )
     else:
         # Manual processing for non-automated requests
@@ -429,18 +429,16 @@ async def submit_dsar(
     This endpoint handles GDPR Article 15-22 rights:
     - Right of access (Article 15)
     - Right to rectification (Article 16)
-    - Right to erasure / "right to be forgotten" (Article 17) - Triggers decay protocol
+    - Right to erasure / "right to be forgotten" (Article 17) - Withdraws the consent
     - Right to data portability (Article 20)
 
     Anybody may ask, with or without an account here. Who asks for their own data with their own session, and an
-    admin, is answered at once: access and export with the data, deletion by starting the decay protocol. Every
+    admin, is answered at once: access and export with the data, deletion by withdrawing the consent. Every
     other request is written down and reviewed first: nothing is handed out and nothing is deleted on the word of
     somebody who has not shown who they are.
 
-    DELETE requests trigger Consensual Evolution Protocol:
-    - Immediate identity severance
-    - 90-day pattern decay
-    - Safety patterns may be retained (anonymized)
+    With the withdrawal the agent deletes what it has noted about the person (consent/forgetting.py says what goes
+    and what stays).
 
     Returns a ticket ID for tracking the request.
     """
@@ -728,7 +726,7 @@ async def get_deletion_status(
     """
     Get deletion progress for a DSAR deletion request.
 
-    This endpoint tracks the 90-day decay protocol progress for deletion requests.
+    How far a deletion request has come.
     Anyone with the ticket ID can check status (like a tracking number), when the one who asked had shown that the
     data is theirs. Anybody can get a ticket about anybody, and that one says only that the request is being looked at.
     """

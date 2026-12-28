@@ -1,0 +1,75 @@
+name: Android sound
+
+# Do calls and the ring have sound? Measured behind the loudspeaker of an emulator whose sound is a real PulseAudio
+# (tools/qa_runner/android_sound). In test mode the client replaces the microphone and all the platform does with it,
+# which hid that calls on an iPhone had no sound at all. For every pull request that changes the client, by hand, or by
+# a push to a branch named android-sound/<anything>.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['android-sound/**']
+  pull_request:
+    paths:
+      - requirements.txt
+      - 'tools/qa_runner/android_sound/**'
+      - '.github/workflows/android-sound.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sound:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DISPLAY: ':99'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch the published CIRISClient AAR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/fetch_client_artifacts.py --platform android
+
+      - name: Build the sound check
+        run: apps/gradlew -p tools/qa_runner/android_sound/app :assembleDebug
+
+      - name: A sound server with a microphone and a loudspeaker for the phone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pulseaudio pulseaudio-utils xvfb libxcb-cursor0
+          bash tools/qa_runner/android_sound/sound_server.sh
+
+      - name: Listen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -gpu swiftshader_indirect -no-boot-anim -no-snapshot -audio pa -allow-host-audio
+          script: python3 tools/qa_runner/android_sound/sound_check.py --apk tools/qa_runner/android_sound/app/build/outputs/apk/debug/soundcheck-debug.apk --out out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-sound
+          path: out/

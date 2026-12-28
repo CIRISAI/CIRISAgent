@@ -62,7 +62,9 @@ class TransparencyPolicy(BaseModel):
 
     version: str = Field(..., description="Policy version")
     last_updated: datetime = Field(..., description="Last update time")
-    retention_days: int = Field(..., description="Data retention period")
+    retention_days: Optional[int] = Field(
+        None, description="After how many days all content is deleted; None: it depends on what somebody has agreed to"
+    )
 
     commitments: List[str] = Field(..., description="Our transparency commitments")
 
@@ -249,12 +251,11 @@ async def get_transparency_policy() -> TransparencyPolicy:
     Public endpoint describing our transparency commitments.
     """
     return TransparencyPolicy(
-        version="1.0",
-        last_updated=datetime(2025, 8, 7),
-        retention_days=14,  # Pilot phase retention
+        version="1.1",
+        last_updated=datetime(2026, 12, 27),
         commitments=[
             "We do not train on your content",
-            "We retain message content for 14 days only (pilot)",
+            "We forget people 14 days after their last message, unless they agree to more",
             "We provide anonymized statistics publicly",
             "We defer to human judgment when uncertain",
             "We log all actions for audit purposes",

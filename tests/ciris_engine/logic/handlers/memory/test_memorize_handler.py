@@ -269,7 +269,7 @@ class TestMemorizeHandler:
             assert memorize_call.kwargs["node"].type == NodeType.OBSERVATION
             assert memorize_call.kwargs["node"].scope == GraphScope.LOCAL
             assert memorize_call.kwargs["node"].attributes["content"] == "User prefers detailed explanations"
-            assert [t for t in memorize_call.kwargs["node"].attributes["tags"] if not t.startswith("room:")] == ["user_preference", "communication_style"]
+            assert [t for t in memorize_call.kwargs["node"].attributes["tags"] if not t.startswith(("room:", "from:"))] == ["user_preference", "communication_style"]
             assert memorize_call.kwargs["handler_name"] == "MemorizeHandler"
 
             # Verify thought status was updated (in base handler)
@@ -449,7 +449,7 @@ class TestMemorizeHandler:
 
                 # Verify tags were passed correctly
                 memorize_call = mock_memory_bus.memorize.call_args
-                assert [t for t in memorize_call.kwargs["node"].attributes["tags"] if not t.startswith("room:")] == tags
+                assert [t for t in memorize_call.kwargs["node"].attributes["tags"] if not t.startswith(("room:", "from:"))] == tags
 
     @pytest.mark.asyncio
     async def test_empty_content_handling(

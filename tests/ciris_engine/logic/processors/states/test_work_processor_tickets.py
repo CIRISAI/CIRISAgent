@@ -12,6 +12,7 @@ Tests cover:
 
 import os
 import tempfile
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -679,3 +680,30 @@ class TestWorkProcessorTwoPhaseIntegration:
 
         # Should return 0 and not crash
         assert tasks_created == 0
+
+    @pytest.mark.asyncio
+    async def test_the_look_for_tickets_leaves_the_loop_free(self, temp_db_path):
+        """Every round looks for tickets. 12-25: a busy store held the loop up for 35 s here."""
+        config = Mock()
+        config.db_path = temp_db_path
+        config.agent_occurrence_id = "occurrence-1"
+        mock_services = Mock()
+        mock_services.time_service = Mock()
+        mock_services.time_service.now.return_value = datetime(2025, 11, 7, 12, 0, 0, tzinfo=timezone.utc)
+        processor = WorkProcessor(
+            config_accessor=config,
+            thought_processor=Mock(),
+            action_dispatcher=Mock(),
+            services=mock_services,
+            agent_occurrence_id="occurrence-1",
+        )
+        looked = []
+
+        def look(status: str):
+            looked.append((status, threading.current_thread() is threading.main_thread()))
+            return []
+
+        with patch("ciris_engine.logic.persistence.models.tickets.list_tickets", side_effect=look):
+            assert await processor._discover_incomplete_tickets() == 0
+
+        assert looked == [("pending", False), ("assigned", False), ("in_progress", False)]

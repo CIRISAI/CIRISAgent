@@ -24,9 +24,11 @@ persist's cirisgraph_edges table).
 
 import json
 import logging
-from datetime import datetime, timedelta, timezone
-from typing import Any, List, Optional
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator, List, Mapping, Optional, Tuple, Union
 
+from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
 from ciris_engine.logic.persistence._substrate import Engine, NotFound  # one-wheel seam (#896)
 
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
@@ -41,6 +43,12 @@ from ciris_engine.logic.persistence.db.paging import next_page_cursor
 from ciris_engine.logic.persistence.store_writes import store_writes
 
 logger = logging.getLogger(__name__)
+
+#: The node of a person is named after them.
+_PERSON_PREFIX = "user/"
+
+#: What a node's attributes have to hold, as in `MemorySearchFilter.attribute_values`.
+AttributeValues = Mapping[str, Union[str, int, float, bool]]
 
 
 # ---------------------------------------------------------------------------
@@ -91,6 +99,19 @@ def get_persist_engine() -> Optional[Engine]:
     cleanly before the engine is wired (e.g., during early boot).
     """
     return _engine
+
+
+def on_postgres() -> bool:
+    """Whether the wired store is a PostgreSQL one."""
+    from ciris_engine.logic.persistence.db.core import _is_postgres_dsn
+
+    return _is_postgres_dsn(str(_engine_dsn or ""))
+
+
+def store_file() -> Optional[Path]:
+    """The database file of the wired SQLite store."""
+    _, scheme, path = str(_engine_dsn or "").partition("sqlite:///")
+    return Path(path) if scheme and path else None
 
 
 # ---------------------------------------------------------------------------
@@ -249,9 +270,9 @@ def add_graph_node(
     via `expected_version` — if the row exists we pass its current
     version; otherwise 0.
 
-    Preserves the legacy USER-node side effect: when a new USER node is
-    inserted, a 14-day TEMPORARY consent node is created (recursively
-    through this same function).
+    When a new USER node is inserted for somebody who has no agreement yet,
+    their TEMPORARY one is created with it (recursively through this same
+    function), so that nobody is remembered without an end.
     """
     engine = _get_engine()
     scope_str = _to_persist_scope(node.scope)
@@ -346,36 +367,26 @@ def add_graph_node(
         raise
     store_writes.taken()
 
-    # Legacy side effect: new USER nodes trigger 14-day TEMPORARY consent.
-    # Preserved verbatim from pre-2.9.0 — see CIRISAgent#756 consent matrix.
     if not existing_node and node.type == NodeType.USER:
-        logger.info("New USER node created: %s — creating TEMPORARY consent.", node.id)
-        try:
-            from ciris_engine.schemas.consent.core import ConsentStream
-
-            consent_node = GraphNode(
-                id=f"consent_{node.id}",
-                type=NodeType.CONSENT,
-                scope=GraphScope.LOCAL,
-                attributes={
-                    "user_id": node.id,
-                    "stream": ConsentStream.TEMPORARY.value,
-                    "granted_at": time_service.now().isoformat(),
-                    "expires_at": (time_service.now() + timedelta(days=14)).isoformat(),
-                    "reason": "Default TEMPORARY consent on user creation",
-                    "categories": [],
-                    "impact_score": 0.0,
-                    "attribution_count": 0,
-                },
-                updated_by="system_user_creation",
-                updated_at=time_service.now(),
-            )
-            add_graph_node(consent_node, time_service=time_service)
-            logger.info("Created TEMPORARY consent for new user %s", node.id)
-        except Exception as e:
-            logger.warning("Could not create consent for user %s: %s", node.id, e)
+        _give_new_person_an_agreement(node, time_service)
 
     return node.id
+
+
+def _give_new_person_an_agreement(node: GraphNode, time_service: TimeServiceProtocol) -> None:
+    """The record the consent service reads, ``consent/<person>``, for somebody the agent has a USER node of."""
+    from ciris_engine.logic.persistence.models.agreements import begin_agreement
+    from ciris_engine.schemas.consent.agreement import TEMPORARY_TERM
+
+    person = node.id[len(_PERSON_PREFIX) :] if node.id.startswith(_PERSON_PREFIX) else ""
+    if not person:
+        return
+    try:
+        until = time_service.now() + TEMPORARY_TERM
+        if begin_agreement(person, until, "Default TEMPORARY consent on user creation", time_service):
+            logger.info("A new person has a TEMPORARY agreement")
+    except Exception as e:
+        logger.warning("Could not create the agreement of a new person: %s", e)
 
 
 def get_graph_node(
@@ -524,9 +535,11 @@ def _query_nodes_paged(
     persist_scope: str,
     node_type: Optional[str],
     limit: int,
+    attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Walk persist's cursor-paged node listing until we have `limit`
-    rows or exhaust the page chain."""
+    rows or exhaust the page chain. The store itself leaves out nodes
+    without these `attributes`, so `limit` counts nodes that have them."""
     engine = _get_engine()
     out: List[GraphNode] = []
     cursor: Optional[str] = None  # persist's ListCursor, JSON-encoded
@@ -535,6 +548,8 @@ def _query_nodes_paged(
         filt: dict[str, Any] = {"scope": persist_scope}
         if node_type is not None:
             filt["node_type"] = node_type
+        if attributes:
+            filt["attributes_contains"] = dict(attributes)
         page_size = min(remaining, 100)
         blob = engine.cirisgraph_query_nodes(
             json.dumps(filt),
@@ -557,12 +572,39 @@ def _query_nodes_paged(
     return out
 
 
+def walk_nodes_with_age(scope: GraphScope, node_type: str) -> Iterator[Tuple[GraphNode, Optional[datetime]]]:
+    """Every node of a type in a scope, with the moment it was first stored (None where that cannot be read).
+
+    An update merges new attributes into the old ones, so a node's age is that of the oldest thing in it."""
+    engine = _get_engine()
+    cursor: Optional[str] = None
+    while True:
+        blob = engine.cirisgraph_query_nodes(
+            json.dumps({"scope": _to_persist_scope(scope), "node_type": node_type}), cursor, 500)
+        page = json.loads(blob) if isinstance(blob, str) else blob
+        items = page.get("items", []) if isinstance(page, dict) else []
+        for item in items:
+            try:
+                node = _node_from_persist_json(item)
+            except Exception:
+                logger.exception("Failed to parse persist node row")
+                continue
+            try:
+                stored = datetime.fromisoformat(str(item.get("created_at")).replace("Z", UTC_TIMEZONE_SUFFIX))
+            except ValueError:
+                stored = None
+            yield node, stored
+        cursor = next_page_cursor(page)
+        if not items or not cursor:
+            return
+
+
 def get_all_graph_nodes(
     scope: Optional[GraphScope] = None,
     node_type: Optional[str] = None,
     limit: Optional[int] = None,
-    offset: Optional[int] = None
-
+    offset: Optional[int] = None,
+    attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Return all graph nodes matching the filter.
 
@@ -570,7 +612,8 @@ def get_all_graph_nodes(
     passes None, we walk all 4 scopes and merge. `offset` is honored via
     in-Python slicing because persist uses opaque cursors rather than
     integer offsets — callers that rely on heavy offsets should switch
-    to cursor pagination directly.
+    to cursor pagination directly. `attributes`: only nodes that have each
+    of these top-level attributes with this value.
     """
     effective_limit = limit if limit is not None else 1000
     scopes = [scope] if scope is not None else [
@@ -579,7 +622,7 @@ def get_all_graph_nodes(
     nodes: List[GraphNode] = []
     for s in scopes:
         try:
-            nodes.extend(_query_nodes_paged(_to_persist_scope(s), node_type, effective_limit))
+            nodes.extend(_query_nodes_paged(_to_persist_scope(s), node_type, effective_limit, attributes))
         except Exception:
             logger.exception("get_all_graph_nodes scope-walk failed for %s", s.value)
     if offset:
@@ -594,7 +637,8 @@ def get_nodes_by_type(
     scope: Optional[GraphScope] = None,
     limit: Optional[int] = None,
     offset: Optional[int] = None,
+    attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Return all nodes of a given type — thin wrapper over `get_all_graph_nodes`."""
     return get_all_graph_nodes(
-        scope=scope, node_type=node_type, limit=limit, offset=offset)
+        scope=scope, node_type=node_type, limit=limit, offset=offset, attributes=attributes)

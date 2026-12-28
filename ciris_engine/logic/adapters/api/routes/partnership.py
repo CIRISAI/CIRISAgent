@@ -69,8 +69,9 @@ async def get_partnership_options(
             "Report any concerning behaviors through proper channels",
         ],
         "revocation": (
-            "You can leave PARTNERED at any time. Revoking consent starts the 90-day decay protocol; "
-            "a data subject access request (DSAR) is available throughout."
+            "You can leave PARTNERED at any time. With TEMPORARY, the agent forgets you 14 days after your last "
+            "message; if you withdraw your consent, it does so at once. A data subject access request (DSAR) is "
+            "available throughout."
         ),
     }
 

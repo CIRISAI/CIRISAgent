@@ -5,6 +5,61 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.4] - 2026-12-28
+
+For everybody, with ciris-server 0.7.10 and ciris-client 0.8.2: 3.1.3 came out for Windows, macOS, Linux and servers, but not for `pip`, Android and the iPhone. If you come from 3.1.2, read 3.1.3 below as well. The server and the app have notes of their own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.10 and https://github.com/CIRISAI/CIRISClient/releases/tag/v0.8.2
+
+### Security
+- **On phones, CIRIS trusts the current list of certificate issuers.** The old one still included an issuer that others stopped trusting in October, because private keys below it had become known (CVE-2026-144304). Somebody who can change what goes over your network could have posed as your AI provider on an iPhone, and as our server for credits on both phones. We know of nobody who did.
+- **A PDF made for it can no longer keep CIRIS on a phone busy without end.**
+- **Your consent history and data export now show only your own entries.** Until now, anyone signed in to the same assistant could also see other people's consent changes there, including the reasons they gave.
+
+### New
+- **Video and screen sharing with up to four people** in a call, on phones and computers. Everybody in it needs this version; with somebody in a browser it stays at two. While somebody shares a screen, you can still give one person the big place. We have not tried four with Windows or with an old Android phone.
+- **The picture follows the line.** When it gets narrow, your camera or your shared screen gets smaller or pauses first, and the sound goes on. When there is room again, the picture comes back. We have not tried this on a slow line with real phones.
+- **Photos in chats are shown as pictures.** Before you send one, the app tells you whether it holds the place, the time, the camera or a name, and sends it with or without. Photos and files also go into Notes to self.
+- **Who wants to connect with you** is said on every page and stands first on People.
+- **Me › Privacy shows your ways to sign in on this device.** There you add or remove one, set or change your password and end your other sign-ins.
+- **Arabic, Persian and Urdu run from right to left** when you choose them in the app, whatever the device is set to. The numbers you compare when you add a device stand the right way round. We have tried this on a computer, not on a phone. The new texts are there in all 29 languages; no native speaker has read them yet.
+
+### Fixed
+- **The assistant now forgets people.** If you haven't agreed to more, it forgets you 14 days after your last message: it deletes its notes, tasks and thoughts about you. The app already promised the 14 days, but until now nothing did it. If your 14 days were already over before this update, you get 14 more. Notes that also come from someone else stay. Your old chat messages are no longer shown or used, and a later version will delete them. If you withdraw your consent, all this happens at once; the app has no button for that yet.
+- **The consent page now says what "Temporary" and "Anonymous" really do.** With "Temporary", the assistant does learn from your conversations. "Anonymous" doesn't hide who you are yet.
+- **Calls start quickly, however often you have called** (CIRISServer#1143). Each call made the next one in the same chat slower to join, without a limit: after about 40 calls it took 10 to 25 seconds, and at some point nobody got in. In our test of 200 calls in one chat, joining takes 0.7 seconds at the beginning and 2.9 at the end, and all 200 came about. Both of you need this version. A chat that had become slow is then quick again at once.
+- **On iPhones, calls had no sound in either direction and incoming calls didn't ring.** Both work again on the iPhone we tested.
+- **Your picture in video calls from a phone is clearer.**
+- **Groups: every member can invite, and several people can join at once** (CIRISServer#1124, CIRISServer#1142). Before, an invitation from anybody but the founder often got stuck, and when several people were invited together, some stayed outside or couldn't read each other.
+- **A device you add is no longer listed for everybody, unless you choose to be found.** Before, it always was, even if you had chosen "only people I add". Your own devices and your contacts still know it, because they have to reach it. It takes this version on both of your devices. Devices you added before stay listed.
+- **"Only people I add" works now.** Whoever had chosen it could often not be added by anybody: from the next start of the app on, their contact code led nowhere. Now others can add you with your code, you see who is asking, and until you say yes they see nothing of you, except that the device is yours. You need this version for it; the one who adds you may still have the last one. It works in groups, too, where not everybody knows each other.
+- **Two people who open their chat in the very same moment get one chat.** In about one of twenty tries they had stayed without a shared one. In 40 rounds with this version it did not happen.
+- **Somebody joins a call, and nobody falls silent any more.** Until now, those already in it could go unheard for as long as the call had lasted before.
+- **On iPhones, the app no longer freezes in a long video call.** In two of our test calls it had stood still after about ten minutes. Since the cure, calls of 30, 30 and 41 minutes ran through on the iPhone we tested.
+- **Leaving a video call no longer closes the app by itself.** It happened once in our tests, on an Android phone. The cure ran in tests and in the calls since; that very moment did not come again.
+- **The screen stays on during a call:** on Android while the call is open in front, on an iPhone while there is a picture.
+- **An app that stays open for days cleans up after itself.** With every look at its own device it left a little more open, and in the end that could stop it from connecting.
+- **The System page says who owns the device.** It had asked about the assistant's key, not the device's.
+- **On iPhones, the app could close by itself while you changed pages**, most often right after it was set up. In our test on one iPhone that no longer happened: 3 of 16 starts ended that way before, and none of 40 now. The bar at the bottom had its labels measured anew at every change of page, though nothing about them had changed. The same code draws the app on Android.
+- **`pip install ciris-agent` brings the new version.** Nothing of 3.1.3 went to PyPI, because its Mac package was 0.6 MiB over the 100 that PyPI takes per file. The desktop app carried one helper library for some 25 systems; each package brings only its own now, and is weighed where it is built.
+- **The signed Android app can be built again.** The library that the app decodes a chat's pictures with was missing in our project. No server sends such pictures yet, so nobody met it. A pull request on the app is now built the way the release is.
+- **A busy database no longer holds the whole assistant up in two more places:** when an app asks whether it is healthy, and when it looks for open tickets. On one computer under heavy load that had stopped everything for up to 35 seconds.
+- **CIRIS stops properly when you close it while it is still starting.** On macOS, on Linux and on servers, its node was cut off in the middle of its own stop then, and the next start noted a crash in the log. We know of nothing that was lost by it.
+- **One dead test worker costs one test, not the whole run.** pytest-xdist 3.8.0 stood still when a worker died; 3.9.0 goes on, and the log says how it ended.
+
+### Known limits
+- **On phones, a call ends when you go to another app or lock the phone.** The others are told. Keeping it alive is the next thing we build.
+- **With one older device in a call of three or four** nobody heard anybody in 3 of our 32 test calls. With this version everywhere it did not happen. While an older device is in a call, a computer's shared screen is not sent.
+- **When somebody joins a call for the first time, one of the others can lose a voice for up to five seconds, once.**
+- **On a device you have just added, a contact can be shown without a name for a while.** The name comes with the next message or after a restart of the app.
+- **A call that is running is shown to people outside it for the first minute only.** Pressing Call takes you into it.
+- **If a phone changes between Wi-Fi and mobile data during a call,** sound and picture can be away for up to a minute. The call goes on by itself.
+- **Two people whose chat came apart in 3.1.1 can stay apart after the update.** If that is so for you, let us know (CIRISServer#1118).
+- **In 3.1.3, a shared screen full of small text could stand still for a while.** We've mended what we found to be the cause, but haven't tried it again in a real call.
+- The other limits of 3.1.3 below are gone.
+
+### For apps
+- `GET /v1/consent/streams` says `withdrawal_forgets`, and `GET /v1/consent/status` says `being_forgotten` and `forgotten_at`.
+- `PUT /v1/users/{user_id}/password` answers `others_ended` beside `message`.
+
 ## [3.1.3] - 2026-12-26
 
 The agent on ciris-server 0.7.9 and ciris-client 0.8.0. After the update the app may ask you once to sign in; from then on it knows which device a sign-in belongs to.

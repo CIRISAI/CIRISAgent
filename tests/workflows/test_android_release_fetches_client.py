@@ -107,3 +107,44 @@ def test_the_fetch_step_can_authenticate() -> None:
     assert env & {"GH_TOKEN", "GITHUB_TOKEN"}, (
         "the AAR fetch step passes no token; `gh release view` will fail to authenticate"
     )
+
+
+# ── what the client needs, and the app's project has to bring ──────────────────
+
+
+def _pull_request_steps(needle: str) -> List[str]:
+    """The run text of every step that has `needle` in it, of the workflows a pull request starts by itself."""
+    found: List[str] = []
+    for path in sorted(WORKFLOW.parent.glob("*.yml")):
+        raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+        # YAML 1.1 reads the key `on` as true.
+        started_by = raw.get("on", raw.get(True)) or {}
+        if "pull_request" not in started_by:
+            continue
+        watched = (started_by["pull_request"] or {}).get("paths")
+        if watched is not None and not {"apps/android/**", "requirements.txt"} <= set(watched):
+            continue
+        for job in cast(Workflow, raw)["jobs"].values():
+            found += [str(step.get("run", "")) for step in job.get("steps") or [] if needle in str(step.get("run", ""))]
+    return found
+
+
+def test_a_pull_request_builds_the_app_like_the_release() -> None:
+    """A bare .aar can't say which libraries it needs, and a debug build doesn't ask: it ends on the phone, when the app
+    gets there. R8 asks. 3.1.3 was tagged without the library client 0.8.0 decodes a chat's pictures with, and no
+    signed app could be built from it."""
+    steps = _pull_request_steps("minifyShrunkWithR8")
+    assert steps, "no workflow that a pull request on the app or the client's pin starts runs R8"
+    assert all("check_r8_mapping.py" in step for step in steps), "R8 ran, and nobody looked at which names it took away"
+
+
+def test_the_shrunk_build_is_made_by_the_releases_rules() -> None:
+    gradle = (WORKFLOW.parents[2] / "apps" / "android" / "build.gradle").read_text(encoding="utf-8")
+    shrunk = gradle.split("        shrunk {", 1)[1].split("\n        }", 1)[0]
+    release = gradle.split("        release {", 2)[-1].split("\n        }", 1)[0]
+    for rule in (
+        "minifyEnabled true",
+        "shrinkResources true",
+        'proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+    ):
+        assert rule in release and rule in shrunk, rule

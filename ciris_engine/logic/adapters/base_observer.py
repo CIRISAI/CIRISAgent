@@ -1371,6 +1371,8 @@ class BaseObserver(Generic[MessageT], ABC):
                 channel_id=channel_id,
             )
 
+        await self._begin_their_term_anew(msg)
+
         # Apply adaptive filtering to determine message priority and processing
         filter_result = await self._apply_message_filtering(msg, self.origin_service)
         if not filter_result.should_process:
@@ -1432,6 +1434,21 @@ class BaseObserver(Generic[MessageT], ABC):
             task_priority=task_priority,
             existing_task_updated=obs_result.existing_task_updated if obs_result else False,
         )
+
+    async def _begin_their_term_anew(self, msg: MessageT) -> None:
+        """Somebody wrote, so the 14 days of their agreement begin again. Here for every adapter.
+
+        A message is answered all the same when the store refuses this: before anybody is forgotten, their last messages
+        are looked at once more (consent/forgetting.py).
+        """
+        writer = self._writer(msg)
+        consent = getattr(self.bus_manager, "consent_service", None)
+        if not writer or consent is None:
+            return
+        try:
+            await consent.they_wrote(writer)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"The agreement of somebody who wrote was not renewed: {type(e).__name__}: {e}")
 
     def _admission_monitor(self, msg: MessageT) -> Optional[ResourceMonitorServiceProtocol]:
         """The resource monitor that decides admission for this observer.

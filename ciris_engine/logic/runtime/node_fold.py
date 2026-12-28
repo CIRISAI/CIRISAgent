@@ -18,6 +18,7 @@ than limping without the node (per the single-boot-path contract).
 
 from __future__ import annotations
 
+import atexit
 import logging
 import os
 import socket
@@ -246,6 +247,13 @@ def _resolve_key_id() -> Optional[str]:
     return alias
 
 
+#: How long the node's thread may take to end once `shutdown_node` says that the node has stopped. It is milliseconds.
+NODE_LAST_STEPS_S = 3.0
+
+#: How long a process that ends by itself waits for its node. The desktop app gives the whole stop 15 s.
+AT_EXIT_S = 10.0
+
+
 def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
     """Stop the node this process started and wait until :4243 is bindable (#1102).
 
@@ -255,6 +263,10 @@ def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
     `serve_with_python_adapter` and does not return until the port is free
     (True), or times out (False). Idempotent; None when this process never
     started a node or the binding predates `shutdown_node`. Never raises.
+
+    The node's thread has a few steps left then, and writes them into our log,
+    for which it needs Python. A Python that ends takes the thread away in the
+    middle of them, so its end is waited for as well.
     """
     global _node_thread, _node_ready, _node_error, _node_stopping
     if _node_thread is None:
@@ -272,6 +284,8 @@ def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
     _node_stopping = True
     try:
         freed = bool(shutdown_node(timeout_secs=timeout_secs))
+        if freed and _node_thread is not threading.current_thread():
+            _node_thread.join(NODE_LAST_STEPS_S)
         logger.info("Node fold: shutdown_node() → :4243 bindable=%s", freed)
         return freed
     except (KeyboardInterrupt, SystemExit):
@@ -557,6 +571,10 @@ def start_node_fold(
     _node_error = None
     _node_thread = threading.Thread(target=_run, name="ciris-node-fold", daemon=True)
     _node_thread.start()
+    # The runtime stops the node at the end of its own stop. A start that is given up, or fails, never gets there, and
+    # Python would take the thread away in the middle of the node's stop. Once per process, however often it starts one.
+    atexit.unregister(stop_node_fold)
+    atexit.register(stop_node_fold, AT_EXIT_S)
 
     # node-fails ⇒ agent-fails: give the node time to compose + bind 4243;
     # if it died on startup, abort the whole boot.

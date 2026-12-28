@@ -2021,8 +2021,9 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         if not self._started:
             return False
 
-        # Check database connection via store
-        return authentication_store.check_database_health()
+        # Beside the event loop: a store that is busy answers late, and the app asks for this every half minute
+        # (12-24: the loop stood still for 27 s here).
+        return await asyncio.to_thread(authentication_store.check_database_health)
 
     # =========================================================================
     # CIRISVerify Singleton Management

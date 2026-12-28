@@ -43,6 +43,26 @@ cd apps
 `local.properties` is machine-specific and gitignored; create it with
 `sdk.dir=/path/to/Android/Sdk`.
 
+## The signed app for Google Play
+
+One command, from a clean checkout of the release's tag:
+
+```bash
+tools/build_release_aab.sh --check   # only look whether everything is here
+tools/build_release_aab.sh           # the .aab for Google Play; --apk builds the website's .apk with it
+```
+
+It looks for everything first and says all that is missing at once, with what to do about each: Java 17, Python 3.10,
+the Android SDK with its platform and NDK, room on the disk, and the signing key, whose password has to open it and which
+has to be the one Google knows. It fetches the client's library itself. The files are put into `dist/android/`.
+
+- **The key** lies in `~/ciris-release-key.jks` (or `CIRIS_KEYSTORE_PATH`), its password in `~/.keystore_pass` (or
+  `CIRIS_KEYSTORE_PASSWORD` and `CIRIS_KEY_PASSWORD`). Neither ever goes into the repository.
+- **Only files of the repository go into the app.** The build takes whatever lies in `ciris_engine` and
+  `ciris_adapters`, also files git ignores. The command refuses when it finds one: build from a fresh clone then.
+- **Google takes a build number once.** `versionCode` in `android/build.gradle` goes up with every release.
+- Keep the `mapping.txt` of the build you upload; without it nobody can read the app's crash reports.
+
 ## The dependency block you must not trim
 
 `android/build.gradle` names ~25 libraries — coroutines, ktor, yubikit, billing,

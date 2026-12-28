@@ -591,17 +591,21 @@ python3 -m tools.qa_runner.modules.mobile --build full_flow
 ### Build and Deploy
 
 ```bash
-# Build debug APK
-cd client && ./gradlew :androidApp:assembleDebug
+# Build debug APK (the client's library is fetched, not built here: apps/README.md)
+python3 tools/fetch_client_artifacts.py --platform android
+cd apps && ./gradlew :android:syncPythonSources && ./gradlew :android:assembleDebug
 
 # IMPORTANT: Kill the app before reinstalling (required for Python runtime to reload)
 ~/Android/Sdk/platform-tools/adb shell am force-stop ai.ciris.mobile.debug
 
 # Install to device
-~/Android/Sdk/platform-tools/adb install -r client/androidApp/build/outputs/apk/debug/androidApp-debug.apk
+~/Android/Sdk/platform-tools/adb install -r apps/android/build/outputs/apk/debug/android-debug.apk
 
 # Launch the app
 ~/Android/Sdk/platform-tools/adb shell am start -n ai.ciris.mobile.debug/ai.ciris.mobile.MainActivity
+
+# The signed app for Google Play, from a clean checkout of the tag; --check only looks whether everything is here
+tools/build_release_aab.sh
 ```
 
 ### Desktop UI Test Mode

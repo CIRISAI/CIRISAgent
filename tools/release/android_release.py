@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 APPS = ROOT / "apps"
@@ -44,6 +44,9 @@ CLIENT_REPO = "CIRISAI/CIRISClient"
 #: The kinds of processor the app is for, and how a library for each begins (ELF e_machine).
 PROCESSORS = {"arm64-v8a": 183, "armeabi-v7a": 40, "x86_64": 62}
 FREE_GB = 12
+#: The one the Android Gradle plugin of apps/build.gradle.kts asks for. Without it the libraries are packed as they are, and
+#: Google gets no symbols for crashes in them; Gradle says so in one line among thousands and goes on.
+NDK = "27.0.12077973"
 
 _PASSWORD_VARIABLE = "CIRIS_ANDROID_RELEASE_PASSWORD_FOR_KEYTOOL"
 
@@ -235,6 +238,38 @@ def _sha256(file: Path) -> str:
     return digest.hexdigest()
 
 
+def _tracked(*places: str) -> Set[str]:
+    return set(_run("git", "ls-files", "--", *places).stdout.splitlines())
+
+
+def strangers() -> List[Missing]:
+    """Files the app would take although they aren't in the repository, those git ignores among them.
+
+    The build takes every file that lies in our packages. From an old checkout a file with build keys of a wallet that is
+    gone went into a test build that way, and a .backup file (2026-12-28).
+    """
+    sys.path.insert(0, str(ROOT))
+    from tools.dev.stage_runtime import CANONICAL_RULES
+
+    roots = [root for root in CANONICAL_RULES.include_roots if (ROOT / root).is_dir()]
+    others = _run("git", "ls-files", "--others", "--", *roots).stdout.splitlines()
+    # Libraries for computers are taken out again by the build (syncPythonSources).
+    found = [n for n in others if not CANONICAL_RULES.is_exempt(Path(n)) and not n.endswith((".dylib", ".dll", ".so"))]
+    found += _run("git", "ls-files", "--others", "--", "apps/android/src").stdout.splitlines()
+    ours = ("ciris_server-", "ciris_client-")  # left_overs() compares these with the released ones
+    wheels = _run("git", "ls-files", "--others", "--", "apps/android/wheels").stdout.splitlines()
+    found += [name for name in wheels if not Path(name).name.startswith(ours)]
+    if not found:
+        return []
+    shown = ", ".join(found[:6]) + (f" and {len(found) - 6} more" if len(found) > 6 else "")
+    return [
+        Missing(
+            f"a checkout without files of its own: the app would carry {shown}",
+            "move them out of the checkout, or build from a fresh clone",
+        )
+    ]
+
+
 def left_overs(pins: Pins) -> List[Missing]:
     """Files of a test build that carry a released version's name. The build would take them without a word."""
     out: List[Missing] = []
@@ -286,10 +321,17 @@ def look(pins: Pins) -> Tuple[Optional[Tools], List[Missing]]:
                 f"'{sdk}/cmdline-tools/latest/bin/sdkmanager' 'platforms;android-{pins.sdk}'",
             )
         )
+    if sdk is not None and not (sdk / "ndk" / NDK).is_dir():
+        missing.append(
+            Missing(
+                f"Android's NDK {NDK} in {sdk}: the app would be built without it, but larger, and crashes in its libraries unreadable",
+                f"'{sdk}/cmdline-tools/latest/bin/sdkmanager' 'ndk;{NDK}'",
+            )
+        )
     free = shutil.disk_usage(ROOT).free / 1e9
     if free < FREE_GB:
         missing.append(Missing(f"room on the disk: {free:.0f} GB are free", f"the build needs about {FREE_GB}"))
-    missing += left_overs(pins)
+    missing += strangers() + left_overs(pins)
     if java is None or python is None or sdk is None:
         return None, missing
     return Tools(java, python, sdk), missing
@@ -328,6 +370,17 @@ def faults_of(bundle: Path, pins: Pins, java: Path) -> List[str]:
         engine = inside("app")
         if engine is None or "ciris_engine/constants.py" not in engine.namelist():
             faults.append("the assistant itself (ciris_engine) is not inside")
+        else:
+            known = _tracked("ciris_engine", "ciris_adapters", "ciris_sdk")
+            # The build itself adds empty __init__.py files where Chaquopy needs one.
+            added = [
+                n for n in engine.namelist() if n.startswith("ciris_") and not n.endswith(("/", ".pyc", "/__init__.py"))
+            ]
+            foreign = [n for n in added if n not in known]
+            if foreign:
+                faults.append(f"it carries files that are not in the repository: {', '.join(foreign[:6])}")
+        if not any(n.startswith("BUNDLE-METADATA/com.android.tools.build.debugsymbols/") for n in names):
+            faults.append("it holds no symbols of its libraries: was the NDK there?")
         common = inside("requirements-common")
         packages = set(common.namelist()) if common else set()
         for package, version in (("ciris_server", pins.server), ("ciris_client", pins.client)):

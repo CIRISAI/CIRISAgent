@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Dict, List, Optional
 
 import pytest
@@ -101,6 +102,7 @@ def test_everything_that_is_missing_is_said_at_once(monkeypatch: pytest.MonkeyPa
     for name in ("find_java", "find_python", "find_sdk"):
         monkeypatch.setattr(ar, name, lambda: None)
     monkeypatch.setattr(ar, "left_overs", lambda _pins: [])
+    monkeypatch.setattr(ar, "strangers", lambda: [])
     monkeypatch.setattr(ar, "checkout_state", lambda _pins: ("abc1234 a commit", ["apps/android/build.gradle"], []))
     monkeypatch.setattr(ar, "build", lambda *_: pytest.fail("nothing may be built"))
     assert ar.main([]) == 1
@@ -121,6 +123,51 @@ def test_a_test_build_with_a_released_name_is_not_taken(monkeypatch: pytest.Monk
     assert ar.left_overs(PINS) == []
 
 
+def test_a_file_git_does_not_know_is_named_before_it_travels_in_the_app(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Also one that git ignores: the build takes whatever lies in our packages."""
+    for name in (
+        "ciris_engine/constants.py",
+        "ciris_adapters/wallet/providers/_build_secrets.py",
+        "ciris_engine/gui_static/index.html",  # no part of the app
+        "ciris_engine/__pycache__/constants.pyc",
+        "ciris_adapters/ciris_verify/libciris_verify_ffi.dylib",  # taken out again by the build
+        "apps/android/wheels/pydantic_core-2.23.4-cp310-cp310-android_24_x86_64.whl",
+        "apps/android/wheels/ciris_server-0.7.10-cp310-abi3-android_24_x86_64.whl",  # looked at by its sum
+    ):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"")
+    (tmp_path / ".gitignore").write_text("_build_secrets.py\n__pycache__/\ngui_static/\n")
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=x", "-c", "user.email=x@example.org"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", ".gitignore", "ciris_engine/constants.py"], check=True)
+
+    def run(*command: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
+
+    monkeypatch.setattr(ar, "_run", run)
+    monkeypatch.setattr(ar, "ROOT", tmp_path)
+    (found,) = ar.strangers()
+    assert "ciris_adapters/wallet/providers/_build_secrets.py" in found.what and "pydantic_core-2.23.4" in found.what
+    assert not any(x in found.what for x in ("gui_static", "pycache", "constants.py", "dylib", "ciris_server"))
+
+
+def test_without_the_ndk_it_is_said(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The build goes on without it: the libraries stay larger, and Google gets no symbols for crashes in them."""
+    (tmp_path / "platforms" / "android-36").mkdir(parents=True)
+    for name, answer in (("find_sdk", tmp_path), ("find_java", tmp_path), ("find_python", tmp_path)):
+        monkeypatch.setattr(ar, name, lambda answer=answer: answer)
+    monkeypatch.setattr(ar, "key_problem", lambda _java: None)
+    monkeypatch.setattr(ar, "strangers", lambda: [])
+    monkeypatch.setattr(ar, "left_overs", lambda _pins: [])
+    monkeypatch.setattr(ar.shutil, "disk_usage", lambda _place: SimpleNamespace(free=10**12))
+    (said,) = ar.look(PINS)[1]
+    assert f"NDK {ar.NDK}" in said.what and f"ndk;{ar.NDK}" in said.then
+    (tmp_path / "ndk" / ar.NDK).mkdir(parents=True)
+    assert ar.look(PINS)[1] == []
+
+
 def test_the_pins_are_read_from_this_checkout() -> None:
     pins = ar.read_pins()
     assert pins.version.count(".") == 2 and int(pins.code) >= 250 and pins.sdk.isdigit()
@@ -131,7 +178,12 @@ def test_the_pins_are_read_from_this_checkout() -> None:
 
 
 def _bundle(
-    place: Path, version: str = "3.1.4", code: str = "250", without: str = "", machine: Optional[int] = None
+    place: Path,
+    version: str = "3.1.4",
+    code: str = "250",
+    without: str = "",
+    machine: Optional[int] = None,
+    extra: str = "ciris_engine/data/__init__.py",  # the build adds empty ones
 ) -> Path:
     def attribute(name: str, value: str) -> bytes:
         return b"\x12" + bytes([len(name)]) + name.encode() + b"\x1a" + bytes([len(value)]) + value.encode()
@@ -153,7 +205,9 @@ def _bundle(
             "base/manifest/AndroidManifest.xml",
             attribute("package", ar.PACKAGE) + attribute("versionCode", code) + attribute("versionName", version),
         )
-        z.writestr("base/assets/chaquopy/app.imy", packed({"ciris_engine/constants.py": b""}))
+        z.writestr("base/assets/chaquopy/app.imy", packed({"ciris_engine/constants.py": b"", extra: b""}))
+        if without != "symbols":
+            z.writestr("BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/libonnxruntime.so.sym", b"")
         dists = {f"{n}.dist-info/METADATA": b"" for n in ("ciris_server-0.7.10", "ciris_client-0.8.2")}
         z.writestr("base/assets/chaquopy/requirements-common.imy", packed(dists))
         for processor, kind in ar.PROCESSORS.items():
@@ -177,6 +231,8 @@ def test_a_good_file_has_no_faults(tmp_path: Path) -> None:
         ({"without": "ciris_server-0.7.10"}, f"SHA256: {FINGERPRINT}", "ciris_server 0.7.10 is not inside"),
         ({"without": "_native"}, f"SHA256: {FINGERPRINT}", "the node for arm64-v8a is not inside"),
         ({"machine": 3}, f"SHA256: {FINGERPRINT}", "one for another processor"),
+        ({"extra": "ciris_engine/left.py"}, f"SHA256: {FINGERPRINT}", "not in the repository: ciris_engine/left.py"),
+        ({"without": "symbols"}, f"SHA256: {FINGERPRINT}", "no symbols"),
     ],
 )
 def test_what_must_not_be_uploaded(tmp_path: Path, made: Dict[str, str], says: str, fault: str) -> None:

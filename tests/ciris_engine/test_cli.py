@@ -181,7 +181,9 @@ class TestRunWithoutAI:
         import ciris_engine.cli as cli
 
         monkeypatch.setattr(sys, "argv", ["ciris-agent", "--help"])
-        with patch("ciris_engine.node_only.node_only_config") as cfg, patch("ciris_engine.cli._run_server_mode") as server:
+        with patch("ciris_engine.node_only.node_only_config") as cfg, patch(
+            "ciris_engine.cli._run_server_mode"
+        ) as server:
             cli.main()
             cfg.assert_not_called()
             server.assert_called_once()
@@ -221,6 +223,7 @@ def test_the_desktop_start_waits_first_and_says_when_it_closes(monkeypatch, tmp_
     monkeypatch.setattr(upgrade, "mark_closing", note("closing"))
     monkeypatch.setattr(desktop_server, "DesktopServer", Server)
     monkeypatch.setattr(desktop_server, "end", note("the assistant is asked to stop"))
+    monkeypatch.setattr(cli, "_close_when_told", lambda _told: None)  # this process keeps its own answers to signals
     monkeypatch.setattr(cli, "_wait_for_server_health", lambda *_a, **_k: True)
     monkeypatch.setattr(desktop_launcher, "launch_desktop_app", note("the window", 0))
     monkeypatch.setattr("time.sleep", lambda _s: None)

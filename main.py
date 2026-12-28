@@ -109,10 +109,11 @@ import logging
 import os
 import signal
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import click
 
@@ -143,9 +144,22 @@ def _atexit_handler() -> None:
 atexit.register(_atexit_handler)
 
 
+#: A second signal this soon after the first is the same request. Ctrl-C reaches the agent and its launcher, which then ends
+#: the agent as well; under a service manager both are told at once. Taken for impatience it cut the agent's own stop short.
+SAME_REQUEST_SECS = 10.0
+
+#: What a signal does now. uvicorn puts the handler it found back when it ends, and in a person's first session it begins
+#: inside the start: so there is one handler for the whole life of the process, and what it does changes.
+_signal_answer: dict[str, Callable[[int, Any], None]] = {}
+
+
+def _on_signal(signum: int, frame: Any) -> None:
+    _signal_answer["now"](signum, frame)
+
+
 def setup_signal_handlers(runtime: CIRISRuntime) -> None:
     """Setup signal handlers for graceful shutdown."""
-    shutdown_initiated = {"value": False}  # Use dict to allow modification in nested function
+    first: list[tuple[int, float]] = []  # the signal that began the stop, and when
 
     # Map signal numbers to names for better logging. SIGHUP/SIGQUIT are
     # POSIX-only — Windows Python's signal module doesn't define them, so
@@ -162,12 +176,17 @@ def setup_signal_handlers(runtime: CIRISRuntime) -> None:
     def signal_handler(signum: int, frame: Any) -> None:
         sig_name = signal_names.get(signum, f"signal {signum}")
         _shutdown_reason_logged["value"] = True  # Mark that we logged a shutdown reason
-        if shutdown_initiated["value"]:
+        if first:
+            by, since = first[0]
+            twice_at_the_keyboard = signum == signal.SIGINT == by
+            if not twice_at_the_keyboard and time.monotonic() - since < SAME_REQUEST_SECS:
+                logger.info(f"[SIGNAL] {sig_name} received as well (PID={os.getpid()}); the stop goes on")
+                return
             logger.critical(f"[SIGNAL] {sig_name} received again (PID={os.getpid()}), forcing immediate exit")
             # Don't call sys.exit() in async context - just raise to let Python handle it
             raise KeyboardInterrupt("Forced shutdown")
 
-        shutdown_initiated["value"] = True
+        first.append((signum, time.monotonic()))
         logger.critical(f"[SIGNAL] {sig_name} received (PID={os.getpid()}), requesting graceful shutdown...")
 
         try:
@@ -177,12 +196,13 @@ def setup_signal_handlers(runtime: CIRISRuntime) -> None:
             # Don't call sys.exit() in async context - raise instead
             raise KeyboardInterrupt("Shutdown error") from e
 
-    signal.signal(signal.SIGTERM, signal_handler)
-    signal.signal(signal.SIGINT, signal_handler)
+    _signal_answer["now"] = signal_handler
+    signal.signal(signal.SIGTERM, _on_signal)
+    signal.signal(signal.SIGINT, _on_signal)
     for name in ("SIGHUP", "SIGQUIT"):
         sig = getattr(signal, name, None)
         if sig is not None:
-            signal.signal(sig, signal_handler)
+            signal.signal(sig, _on_signal)
 
 
 async def _start(runtime: CIRISRuntime) -> None:
@@ -202,10 +222,11 @@ async def _start(runtime: CIRISRuntime) -> None:
             loop.call_soon_threadsafe(start.cancel)
         told.append(signal.Signals(signum).name)
 
+    _signal_answer["now"] = give_up
     for name in ("SIGTERM", "SIGHUP"):
         sig = getattr(signal, name, None)
         if sig is not None and signal.getsignal(sig) == signal.SIG_DFL:  # `nohup` has it ignored: so it stays
-            signal.signal(sig, give_up)
+            signal.signal(sig, _on_signal)
     try:
         await runtime.initialize()
     except (asyncio.CancelledError, Exception) as exc:

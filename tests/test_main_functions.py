@@ -124,27 +124,72 @@ class TestSetupSignalHandlers:
         # Should have set the flag
         assert main._shutdown_reason_logged["value"] is True
 
-    @patch("main.signal.signal")
-    def test_second_signal_raises_keyboard_interrupt(self, mock_signal):
-        """Second signal should force immediate exit."""
-        from main import setup_signal_handlers
+    @staticmethod
+    def _told(monkeypatch, *signals):
+        """A running agent is told to stop by these (signal, seconds since the first); how often it was asked to stop."""
+        import main
 
-        mock_runtime = MockRuntime()
-        setup_signal_handlers(mock_runtime)
+        now = {"s": 1000.0}
+        monkeypatch.setattr(main.time, "monotonic", lambda: now["s"])
+        with patch("main.signal.signal"):
+            runtime = MockRuntime()
+            asked = []
+            runtime.request_shutdown = asked.append
+            main.setup_signal_handlers(runtime)
+        for signum, after in signals:
+            now["s"] = 1000.0 + after
+            main._on_signal(signum, None)
+        return asked
 
-        # Get the registered handler
-        signal_handler = None
-        for call in mock_signal.call_args_list:
-            if call[0][0] == signal.SIGTERM:
-                signal_handler = call[0][1]
-                break
-
-        # First signal
-        signal_handler(signal.SIGTERM, None)
-
-        # Second signal should raise
+    def test_ctrl_c_twice_ends_it_at_once(self, monkeypatch):
         with pytest.raises(KeyboardInterrupt, match="Forced shutdown"):
-            signal_handler(signal.SIGTERM, None)
+            self._told(monkeypatch, (signal.SIGINT, 0), (signal.SIGINT, 1))
+
+    @pytest.mark.parametrize(
+        "first, second",
+        [
+            (signal.SIGINT, signal.SIGTERM),  # Ctrl-C reaches the agent and its launcher, which then ends the agent
+            (signal.SIGTERM, signal.SIGTERM),  # a service manager tells both at once, and the launcher tells the agent
+            (signal.SIGTERM, signal.SIGINT),  # uvicorn hands on what it was told while it ran, the last first
+        ],
+    )
+    def test_a_second_signal_right_after_the_first_is_the_same_request(self, monkeypatch, first, second):
+        """It was taken for impatience: the agent's own stop ended 0.2 s after it began."""
+        assert self._told(monkeypatch, (first, 0), (second, 0.2), (second, 9)) == [
+            f"Signal {signal.Signals(first).name}"
+        ]
+
+    def test_who_asks_again_later_does_not_wait_any_longer(self, monkeypatch):
+        with pytest.raises(KeyboardInterrupt, match="Forced shutdown"):
+            self._told(monkeypatch, (signal.SIGTERM, 0), (signal.SIGTERM, 11))
+
+    @pytest.mark.asyncio
+    async def test_a_web_server_that_began_with_the_start_brings_no_old_answer_back(self, monkeypatch):
+        """In a person's first session uvicorn begins inside the start, and puts the handler it found back when it ends.
+
+        That was the answer "still starting", which gives the start up: it broke into the agent's own stop, and the log
+        ended with an uncaught exception and "please report this bug".
+        """
+        import main
+
+        handlers = {}
+        monkeypatch.setattr(main.signal, "signal", lambda sig, handler: handlers.update({sig: handler}))
+        monkeypatch.setattr(main.signal, "getsignal", lambda sig: handlers.get(sig, signal.SIG_DFL))
+        found = {}
+        runtime = MockRuntime()
+        asked = []
+        runtime.request_shutdown = asked.append
+
+        async def initialize():
+            found["by uvicorn"] = handlers[signal.SIGTERM]
+
+        runtime.initialize = initialize
+        await main._start(runtime)
+        main.setup_signal_handlers(runtime)
+        handlers[signal.SIGTERM] = found["by uvicorn"]  # it has ended
+        handlers[signal.SIGTERM](signal.SIGTERM, None)
+        await asyncio.sleep(0)  # an old answer would cancel this very task here
+        assert asked == ["Signal SIGTERM"]
 
     @patch("main.signal.signal")
     def test_signal_handler_with_exception(self, mock_signal):

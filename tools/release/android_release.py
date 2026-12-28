@@ -149,6 +149,16 @@ def find_sdk() -> Optional[Path]:
     return next((Path(place) for place in places if place and (Path(place) / "platforms").is_dir()), None)
 
 
+def _install(sdk: Path, part: str, in_the_studio: str) -> str:
+    """How to get a part of the SDK on this computer: by its command line tool, if it is there."""
+    places = [*sorted(sdk.glob("cmdline-tools/*/bin/sdkmanager")), sdk / "tools" / "bin" / "sdkmanager"]
+    on_path = shutil.which("sdkmanager")
+    tool = next((place for place in places if place.exists()), Path(on_path) if on_path else None)
+    if tool is not None:
+        return f"'{tool}' --sdk_root='{sdk}' '{part}'"
+    return f"in Android Studio: Settings, Languages & Frameworks, Android SDK, {in_the_studio} (show package details)"
+
+
 def password(variable: str, gradle_property: str) -> str:
     """The password where the build looks for it: the environment, Gradle's own settings, ~/.keystore_pass."""
     if os.environ.get(variable):
@@ -318,14 +328,14 @@ def look(pins: Pins) -> Tuple[Optional[Tools], List[Missing]]:
         missing.append(
             Missing(
                 f"Android's platform {pins.sdk} in {sdk}",
-                f"'{sdk}/cmdline-tools/latest/bin/sdkmanager' 'platforms;android-{pins.sdk}'",
+                _install(sdk, f"platforms;android-{pins.sdk}", f"SDK Platforms, API {pins.sdk}"),
             )
         )
     if sdk is not None and not (sdk / "ndk" / NDK).is_dir():
         missing.append(
             Missing(
                 f"Android's NDK {NDK} in {sdk}: the app would be built without it, but larger, and crashes in its libraries unreadable",
-                f"'{sdk}/cmdline-tools/latest/bin/sdkmanager' 'ndk;{NDK}'",
+                _install(sdk, f"ndk;{NDK}", f"SDK Tools, NDK (Side by side) {NDK}"),
             )
         )
     free = shutil.disk_usage(ROOT).free / 1e9

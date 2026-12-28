@@ -6,6 +6,7 @@ stands as a row signed by this repo's PIPELINE key. An installed agent asks `GET
 every file it runs; without a row that answers 404 and the agent cannot check its files.
 
     register_builds.py --version 3.0.11 --tree STAGED [--send]
+    register_builds.py --version 3.1.5 --server 0.7.11 --only-ask     may this version be registered at all?
 
 Without --send it stages nothing on any node: it signs, checks and prints. With --send, for EACH node (blobs do not
 travel between nodes until CIRISServer#1074):
@@ -45,6 +46,13 @@ from typing import Dict, List, Optional, Tuple
 PROJECT = "ciris-agent"
 TARGET = "python-source-tree"
 MIN_SERVER = (0, 7, 6)
+
+#: The file check of the server an install carries reads a registered hash right from here on (CIRISVerify 857af3f). Before,
+#: it held `sha256:<hex>` against the bare hex, so a row makes every file of that version's installs read as changed, on
+#: every one of them, and a row can't be taken back (CIRISAgent#1290). 3.0.11 stands since before this was known.
+READS_ROWS = (0, 7, 11)
+STANDS_ALREADY = (3, 0, 11)
+LAST_THAT_CANNOT = (3, 1, 4)
 
 #: One address per node. `registry.` and `api.registry.` spread over several and must not be used to write.
 NODES = (
@@ -112,6 +120,17 @@ def tree_hashes(tree: Path) -> Dict[str, str]:
 def tree_hash(files: Dict[str, str]) -> str:
     said = json.dumps({"files": dict(sorted(files.items()))}, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(said.encode("utf-8")).hexdigest()
+
+
+def check_installs(version: str, server: Optional[str] = None) -> None:
+    """Refuse a version whose installs would read their own row as a change of every file. `server`: what it pins."""
+    this = tuple(int(n) for n in version.split("."))
+    if this <= STANDS_ALREADY:
+        return
+    if this <= LAST_THAT_CANNOT or (server is not None and tuple(int(n) for n in server.split(".")) < READS_ROWS):
+        first = ".".join(map(str, READS_ROWS))
+        raise RegisterError(f"{version} is never registered: every install of it would show all its files as changed, and a row "
+                            f"can't be taken back (CIRISAgent#1290). The first server that reads a row right is {first}")  # fmt: skip
 
 
 def check_known(version: str, target: str, files: Dict[str, str]) -> None:
@@ -220,6 +239,7 @@ def check_rows(node: str, version: str, target: str, blob: Path) -> None:
 
 
 def register(version: str, target: str, tree: Path, nodes: List[str], send: bool) -> None:
+    check_installs(version)
     want = tree_hashes(tree)
     check_known(version, target, want)
     with tempfile.TemporaryDirectory() as tmp:
@@ -269,14 +289,21 @@ def register(version: str, target: str, tree: Path, nodes: List[str], send: bool
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", required=True, help="plain X.Y.Z, without a channel")
-    ap.add_argument("--tree", required=True, type=Path, help="the staged tree (tools/dev/stage_runtime.py)")
+    ap.add_argument("--tree", type=Path, help="the staged tree (tools/dev/stage_runtime.py)")
+    ap.add_argument("--server", help="the ciris-server this version pins")
+    ap.add_argument("--only-ask", action="store_true", help="say whether this version may be registered, and do nothing")
     ap.add_argument("--target", default=TARGET)
     ap.add_argument("--node", action="append", help="default: every registry node")
     ap.add_argument("--send", action="store_true", help="register; without it, sign and check only")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
         ap.error("--version is X.Y.Z")
+    if args.tree is None and not args.only_ask:
+        ap.error("--tree is missing")
     try:
+        check_installs(args.version, args.server)
+        if args.only_ask:
+            return 0
         register(args.version, args.target, args.tree, args.node or list(NODES), args.send)
     except RegisterError as e:
         print(f"::error::{e}", file=sys.stderr)

@@ -162,8 +162,14 @@ def test_without_the_ndk_it_is_said(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     monkeypatch.setattr(ar, "strangers", lambda: [])
     monkeypatch.setattr(ar, "left_overs", lambda _pins: [])
     monkeypatch.setattr(ar.shutil, "disk_usage", lambda _place: SimpleNamespace(free=10**12))
+    monkeypatch.setattr(ar.shutil, "which", lambda _name: None)
     (said,) = ar.look(PINS)[1]
-    assert f"NDK {ar.NDK}" in said.what and f"ndk;{ar.NDK}" in said.then
+    assert f"NDK {ar.NDK}" in said.what and "Android Studio" in said.then and ar.NDK in said.then
+    tool = tmp_path / "cmdline-tools" / "19.0" / "bin" / "sdkmanager"  # it isn't always called "latest"
+    tool.parent.mkdir(parents=True)
+    tool.touch()
+    (said,) = ar.look(PINS)[1]
+    assert said.then == f"'{tool}' --sdk_root='{tmp_path}' 'ndk;{ar.NDK}'"
     (tmp_path / "ndk" / ar.NDK).mkdir(parents=True)
     assert ar.look(PINS)[1] == []
 

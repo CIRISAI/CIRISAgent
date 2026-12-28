@@ -174,3 +174,35 @@ def test_our_own_blob_is_no_obstacle(nodes, tree):
 
 def test_no_address_that_spreads_over_nodes():
     assert not [n for n in rb.NODES if "//registry." in n or "//api.registry." in n]
+
+
+@pytest.mark.parametrize("version", ["3.0.12", "3.0.13", "3.1.0", "3.1.4"])
+@pytest.mark.parametrize("send", [True, False])
+def test_a_version_whose_installs_misread_a_row_is_never_registered(nodes, tree, version, send):
+    """Started for 3.1.4 on 2026-12-28 and stopped by word: each of its installs would have shown every file as changed."""
+    with pytest.raises(rb.RegisterError, match="never registered.*can't be taken back"):
+        rb.register(version, rb.TARGET, tree, list(rb.NODES), send)
+    assert nodes.sent == []
+
+
+@pytest.mark.parametrize(
+    "version, server, may",
+    [
+        ("3.0.11", "0.7.1", True),  # it stands already
+        ("2.18.0", None, True),
+        ("3.1.4", "0.7.11", False),  # whatever is said about its server
+        ("3.1.5", "0.7.10", False),
+        ("3.1.5", "0.7.11", True),
+        ("3.2.0", "0.8.0", True),
+    ],
+)
+def test_the_question_before_the_owner_is_asked(capsys, version, server, may):
+    asked = ["--version", version, "--only-ask", *(["--server", server] if server else [])]
+    assert rb.main(asked) == (0 if may else 1)
+    assert ("never registered" in capsys.readouterr().err) is not may
+
+
+def test_the_workflow_asks_it_before_the_approval():
+    text = (Path(__file__).resolve().parents[2] / ".github/workflows/register-builds.yml").read_text(encoding="utf-8")
+    stage = text[text.index("  stage:\n") : text.index("environment: build-registry")]
+    assert "--only-ask" in stage and stage.index("--only-ask") < stage.index("git worktree add")

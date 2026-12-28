@@ -150,6 +150,8 @@ modules/             40+ test modules (each inherits BaseTestModule)
 | `qa_api_test.py` | Legacy API test client |
 | `qa_test_sdk.py` | SDK-based test client |
 | `mcp_test_server.py` | Mock MCP server for MCP adapter tests |
+| `two_places.py` | One agent on two devices, for real: two agents with stores of their own in two linked networks (Linux, root). Run by itself: `python3 -m tools.qa_runner.two_places --out DIR` |
+| `two_places_from_one_database.py` | Two occurrences on one PostgreSQL, made with a released agent, move to a store of their own each. Same needs as `two_places.py`, and an empty database; see its docstring |
 
 ### Auto-Adapter Configuration
 

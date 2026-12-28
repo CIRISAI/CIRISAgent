@@ -10,11 +10,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from ciris_engine.logic import persistence
 from ciris_engine.logic.persistence.models import get_identity_for_context
 from ciris_engine.logic.processors.core.base_processor import BaseProcessor
+from ciris_engine.logic.processors.support.decided_once import DecidedOnce
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.utils.jsondict_helpers import get_int, get_list, get_str
 from ciris_engine.logic.utils.task_thought_factory import create_task
 from ciris_engine.logic.utils.thought_utils import generate_thought_id
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
+from ciris_engine.schemas.persistence.agent_records import Decider
 from ciris_engine.schemas.processors.results import WakeupResult
 from ciris_engine.schemas.processors.states import AgentState
 from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskOrigin, TaskStatus, ThoughtStatus, ThoughtType
@@ -192,6 +194,9 @@ class WakeupProcessor(BaseProcessor):
         self.startup_channel_id = startup_channel_id
         self.wakeup_tasks: List[Task] = []
         self.wakeup_complete = False
+        # A place with a store of its own can be waking the agent up (CIRISAgent#840).
+        self._question = DecidedOnce("wakeup", time_service)
+        self._waits_for: Optional[str] = None
 
     def get_supported_states(self) -> List[AgentState]:
         """Wakeup processor only handles WAKEUP state."""
@@ -240,7 +245,8 @@ class WakeupProcessor(BaseProcessor):
         processed = result.get("processed_thoughts", 0)
         # `result` is a JSONDict, so `processed` is a union; get_int narrows it
         # the way the rest of this module already does.
-        self._note_wakeup_progress(round_number, get_int(result, "processed_thoughts", 0))
+        if self._waits_for is None:
+            self._note_wakeup_progress(round_number, get_int(result, "processed_thoughts", 0))
 
         return WakeupResult(
             thoughts_processed=processed,
@@ -317,6 +323,16 @@ class WakeupProcessor(BaseProcessor):
         try:
             if not self.wakeup_tasks:
                 await self._create_wakeup_tasks()
+
+            if self._waits_for is not None:
+                return {
+                    "status": "in_progress",
+                    "wakeup_complete": False,
+                    "steps_status": [],
+                    "steps_completed": 0,
+                    "total_steps": len(wakeup_sequence),
+                    "processed_thoughts": False,
+                }
 
             if non_blocking:
                 processed_any = False
@@ -421,6 +437,7 @@ class WakeupProcessor(BaseProcessor):
                     # If any task failed or vanished, mark wakeup as failed
                     self.wakeup_complete = False
                     self._mark_root_task_failed()
+                    await self._question.answered(None)
                     broken_steps = ", ".join(
                         f"{s['type']} ({s['task_id']}: {s['status']})"
                         for s in steps_status
@@ -439,6 +456,7 @@ class WakeupProcessor(BaseProcessor):
                 elif all_complete:
                     self.wakeup_complete = True
                     self._mark_root_task_complete()
+                    await self._question.answered(TaskStatus.COMPLETED)
                     logger.info("[OK] Wakeup sequence completed successfully!")
 
                 return {
@@ -454,10 +472,12 @@ class WakeupProcessor(BaseProcessor):
                 if success:
                     self.wakeup_complete = True
                     self._mark_root_task_complete()
+                    await self._question.answered(TaskStatus.COMPLETED)
                     logger.info("Wakeup sequence completed successfully")
                     return {"status": "success", "wakeup_complete": True, "steps_completed": len(wakeup_sequence)}
                 else:
                     self._mark_root_task_failed()
+                    await self._question.answered(None)
                     logger.error("Wakeup sequence failed")
                     return {"status": "failed", "wakeup_complete": False, "error": "One or more wakeup steps failed"}
 
@@ -607,6 +627,10 @@ class WakeupProcessor(BaseProcessor):
 
         logger.info(f"Using default channel for wakeup: {default_channel}")
 
+        # A place with a store of its own may have woken the agent up within the last hour, or be at it.
+        if await self._woken_elsewhere():
+            return
+
         # Try to claim the shared wakeup task
         root_task, was_created = try_claim_shared_task(
             task_type="wakeup",
@@ -696,6 +720,21 @@ class WakeupProcessor(BaseProcessor):
             )
             await add_system_task(step_task, auth_service=self.auth_service)
             self.wakeup_tasks.append(step_task)
+
+    async def _woken_elsewhere(self) -> bool:
+        """Whether another place the agent runs in wakes it up, or has: there is nothing to do here then but to wait."""
+        who = await self._question.who()
+        if who.who is Decider.ELSEWHERE:
+            if self._waits_for != who.place:
+                logger.info(f"The agent is being woken up in another place it runs in ({who.place}); waiting for it")
+            self._waits_for = who.place
+            return True
+        self._waits_for = None
+        if who.who is Decider.DECIDED and who.outcome is TaskStatus.COMPLETED:
+            logger.info(f"The agent was woken up in another place it runs in ({who.place}); this one joins it")
+            self.wakeup_complete = True
+            return True
+        return False
 
     async def _process_wakeup_steps(self, round_number: int, non_blocking: bool = False) -> bool:
         """Process each wakeup step sequentially. If non_blocking, only queue thoughts and return immediately."""

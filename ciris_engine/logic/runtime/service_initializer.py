@@ -343,6 +343,7 @@ class ServiceInitializer:
             raise RuntimeError("TimeService must be initialized before GraphConfigService")
         self.config_service = GraphConfigService(self.memory_service, self.time_service)
         await self.config_service.start()
+        self.memory_service.agent_graph.add_listener(self.config_service.on_agent_graph_changes)
         self._services_started_count += 1
         _log_service_started(7, "ConfigService")
 
@@ -846,6 +847,8 @@ class ServiceInitializer:
         )
         await self.consent_service.start()
         self.bus_manager.consent_service = self.consent_service
+        if self.memory_service is not None:
+            self.memory_service.agent_graph.add_listener(self.consent_service.on_agent_graph_changes)
         # ...and the steward's answer comes back through WiseAuthorityService.resolve_deferral.
         if self.wa_auth_system is not None:
             self.wa_auth_system.attach_consent_service(self.consent_service)

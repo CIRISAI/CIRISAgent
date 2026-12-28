@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 from ciris_engine.schemas.types import JSONDict
 
 if TYPE_CHECKING:
+    from ciris_engine.schemas.persistence.agent_records import AgentGraphChanges
     from ciris_engine.schemas.runtime.bootstrap import RuntimeBootstrapConfig
 
 from ciris_engine.logic.infrastructure.handlers.action_dispatcher import ActionDispatcher
@@ -818,6 +819,8 @@ class CIRISRuntime(ServicePropertyMixin):
         """Initialize memory service early for identity storage."""
         config = self._ensure_config()
         await self.service_initializer.initialize_memory_service(config)
+        if self.service_initializer.memory_service:
+            self.service_initializer.memory_service.agent_graph.add_listener(self._follow_identity)
 
     async def _verify_memory_service(self) -> bool:
         """Verify memory service is operational."""
@@ -1059,6 +1062,19 @@ class CIRISRuntime(ServicePropertyMixin):
         logger.info(f"Services: {service_count} registered")
         logger.info("=" * 60)
         await self._check_identity_profile_at_boot()
+
+    async def _follow_identity(self, changes: "AgentGraphChanges") -> None:
+        """The agent's identity, or an amendment to it, was written in another place it runs in (CIRISAgent#840)."""
+        from ciris_engine.logic.context.identity_profile import refresh_identity_profile
+
+        named = any(n.node_id.startswith("agent/identity") for n in changes.nodes)
+        if named:
+            logger.info(
+                "The agent's identity was changed in another place. What it says of itself follows now; its prompt "
+                "overrides and permitted actions are read when it starts"
+            )
+        if named or changes.all:
+            await refresh_identity_profile()
 
     async def _check_identity_profile_at_boot(self) -> None:
         """Run the identity-profile check once at boot, so an unanchored profile asks for its base link now.

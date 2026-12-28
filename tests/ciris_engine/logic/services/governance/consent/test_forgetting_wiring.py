@@ -427,9 +427,11 @@ async def test_the_filter_forgets_them_under_every_name(clock: Clock) -> None:
     service._config.user_profiles[ANA] = profile(ANA, ANA)
     assert await service.forget_people([ANA]) == 2 and not service.knows(ANA)
     assert set(service._config.user_profiles) == {BEN, f"anon_{hashed(BEN)}"}
-    assert ANA not in str(config.set_config.await_args) and hashed(ANA) not in str(config.set_config.await_args)
+    saved = config.set_config.await_args_list
+    assert [call.kwargs["key"] for call in saved] == ["adaptive_filter.config", "adaptive_filter.profiles"]
+    assert ANA not in str(saved) and hashed(ANA) not in str(saved)
     assert await service.forget_people([ANA]) == 0
-    config.set_config.assert_awaited_once()
+    assert config.set_config.await_count == 2, "nothing to save"
 
 
 @pytest.mark.asyncio

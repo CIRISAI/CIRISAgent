@@ -88,7 +88,7 @@ class TestShutdownContinuity:
     @pytest.mark.asyncio
     async def test_what_was_changed_while_it_ran_is_not_undone(self) -> None:
         """The identity in memory is from the start. It was written back whole at every stop, over what an admin had
-        changed in the graph since."""
+        changed in the graph since, and over what the agent had changed in another place it runs in (#840)."""
         from ciris_engine.logic.runtime.shutdown_continuity import update_identity_with_shutdown_reference
 
         runtime = MagicMock()

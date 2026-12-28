@@ -100,8 +100,9 @@ async def update_identity_with_shutdown_reference(runtime: Any, shutdown_node_id
     if not runtime.agent_identity or not hasattr(runtime.agent_identity, "core_profile"):
         return
 
-    # The copy in memory is from the start of this process, and all of it is written: what an admin changed in the graph
-    # since would be undone. (What a Wise Authority approves is a node of its own and is not touched here.)
+    # The copy in memory is from the start of this process, and all of it is written: what was changed in the graph since,
+    # by an admin or in another place the agent runs in, would be undone (CIRISAgent#840). (What a Wise Authority approves
+    # is a node of its own and is not touched here.)
     from ciris_engine.logic.persistence.models.identity import retrieve_agent_identity
 
     runtime.agent_identity = retrieve_agent_identity() or runtime.agent_identity

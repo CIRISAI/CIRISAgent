@@ -1,8 +1,7 @@
 # FSD: What the agent keeps is signed records, the same in every place it runs in
 
-**Status:** built, not released (2026-12-27). The code is on the branches `feature/agent-occurrences` of this
-repository, CIRISServer (0.7.11), CIRISEdge (47.11.0) and CIRISPersist (63.8.0). The rule text is on the branch of
-the same name of CIRISConstitution. Tracks CIRISAgent#840.
+**Status:** part of 3.1.5 (2026-12-28), with CIRISServer 0.7.11, CIRISEdge 47.11.0 and CIRISPersist 63.9.0. The rule
+text is on the branch `feature/agent-occurrences` of CIRISConstitution. Tracks CIRISAgent#840.
 
 The June 2026 design that stood here (CEG 0.15, one table of unsigned local rows, a map from node types to
 dimensions) was never built. It is in this file's git history.
@@ -29,7 +28,7 @@ Two things follow from it:
 |---|---|
 | **place** | One running install of the agent: a home with its own store and its own key. The Constitution calls it an occurrence. |
 | **the agent** | Its first key is its identity. Further keys are added to it. |
-| **record** | A name with content, kept in every place. Each version of it is one signed row (`file:v1`), sealed to the agent's own keys. |
+| **record** | A name with content, kept in every place. Each version of it is one signed row (`file:v1`), sealed to the agent's own keys. The agent gives its owner's devices the key too, so its owner can read it and take it back. |
 | **kept** | Said of a node or an edge of the graph that has a record. |
 
 Processes that share one database (`AGENT_OCCURRENCE_ID`) go on working as before. Each has a home and so a key of its
@@ -88,9 +87,13 @@ other places changed (`AgentGraphWatch`, `ciris_server.agent_graph_changes`) and
 
 | Listener | What it does |
 |---|---|
-| Config service | Reads the settings again and tells whoever listens for one that changed, the adaptive filter among them |
-| Consent service | Reads consent again, takes up or drops a running decay |
+| Config service | Reads the settings again and tells whoever listens for one that changed, the adaptive filter among them. One that is gone is told as a value that holds nothing |
+| Consent service | Reads consent again, takes up or drops a running decay, forgets here whom another place has forgotten, and follows who owns the agent |
 | Runtime | Reads the identity again |
+
+**What is gone is not written again from memory.** The agent can forget something in another place, and its owner can take
+a record back. Whoever holds a copy lets go of it then. The adaptive filter begins anew, and a stop does not write an
+identity that the graph has no more.
 
 What is built once, at the start, follows at the next start: prompt overrides from the identity, the permitted
 actions, the behaviour in the cognitive states. The log says so.
@@ -106,6 +109,8 @@ actions, the behaviour in the cognitive states. The log says so.
 | A place was started over and its owner claimed it again with the same key | The same: what the agent says stands, what the place set up anew does not |
 | A place was ended, went on as an agent of its own, and was added again | The same |
 | An edge | Never changes once it is there |
+| Somebody withdrew their consent in one place, and another renewed it before it had heard of that | The withdrawal stands. An agreement says when its person last agreed, and a renewal changes only its end |
+| Somebody wrote in one place only, and their 14 days ran out by the records of the other | Nothing. Only the place where they wrote last lets their time run out (`governance/consent/forgetting.py`) |
 
 Every place comes to the same result, in whatever order the rows arrive.
 
@@ -137,9 +142,13 @@ later reads it. Where the agent runs in one place nothing is written at all.
 
 ## 9. Moving an existing agent
 
-There is no switch, no second write path and no separate migration run. At every start, and whenever the node names
-another agent than before, everything that is kept is put once more (`models/agent_graph.py`). What a record already
-says is not written again.
+There is no switch, no second write path and no separate migration run. Everything that is kept is put once more
+(`models/agent_graph.py`) when the node names an agent that it was not put as here, after an update of the agent, and
+after something has stayed out of the records. What a record already says is not written again. When it is through, that
+is written down, and the next start does not begin anew.
+
+It takes place beside everything else: first who the agent is and what people have agreed to, then its settings and whom
+it knows, then the rest. After each node it rests for as long as that took.
 
 So the same step
 
@@ -147,7 +156,7 @@ So the same step
 - records what was written while no record could be made,
 - and makes a home that was an agent of its own a place of the agent it was added to.
 
-**There is no way back on the same store.** The first start brings the store to the form of Persist 63.8.0, and an
+**There is no way back on the same store.** The first start brings the store to the form of Persist 63.9.0, and an
 earlier ciris-server refuses to open it. Whoever wants to be able to go back keeps a copy of the data folder, or of the
 database, from before the update.
 
@@ -176,6 +185,17 @@ Do steps 3 to 5 soon after step 2. On PostgreSQL a write of a kept node asks the
 the other, 290 with a second place, and every row that arrives about two thousand. With the database on the same
 machine that is not felt. On another machine every question costs a round trip.
 
+### Another owner
+
+Another owner is handed none of what the agent kept (CC 6.1.5.3). The node takes it out of the graph, in every place.
+What this place has beside the graph goes with it (`governance/consent/former_owner.py`): tasks, thoughts, chat rows, the
+archive, keys from messages, the services' notes. The place writes down who owns the agent, so that this is made good
+when the process ends in between. A name that reads otherwise deletes nothing.
+
+The changes to the agent's identity that a Wise Authority approved would go along to the new owner, each as a record of
+its own with the bytes that were approved. Those records are not written yet, so today the agent begins from its template
+there. No app offers to hand an agent on.
+
 ## 10. What it costs, and where it ends
 
 - One signed row for each write of a kept node, and one of about 5.5 KB for each further place. A day after a version
@@ -184,7 +204,6 @@ machine that is not felt. On another machine every question costs a round trip.
 - A node over 16 KB stays where it was written and can differ between places from then on. The adaptive filter keeps
   its profiles of people in a setting of their own for this reason; it reaches the limit at about twenty people.
 - A secret named in a node stays in the secrets store of the place that has it.
-- A consent withdrawn in one place while another, out of reach, extends it: of each attribute the later one stands.
 - The agent's first key cannot be ended alone. If it is revoked, every place ends with it.
 - A home restored from an older copy of its store is not given what it wrote after that copy was made, and its next
   write of such a node replaces it in every place. A home that is copied and then run twice is one place to the
@@ -242,8 +261,8 @@ Until a ciris-server with this in it is released, CI has these:
 
 1. **A run on a real database**, before a release: how many nodes are kept, how often they are written, how long the
    first start takes.
-2. **Who reads the agent's records.** They are sealed to the agent's own keys. Its owner's nodes carry them and cannot
-   open them. CC 4.4.3.19 had said that the person's app can. Giving the owner a key as well needs no new form.
+2. **A page for the owner.** Their devices can read what the agent keeps and take it back (Persist, `owner_agent_records`
+   and `owner_agent_record_withdraw`). No route of the node and no page of the app does it yet.
 3. **Tickets, secrets, the audit chain, certificates and token revocations** stay in their place for now.
 4. **Consent rows on the wire** (CIRISAgent#1038). A person's own consent row is signed with their key. What is kept here
    is the agent's note of what someone without a key agreed to.

@@ -1,0 +1,55 @@
+name: Suite on a test build
+
+# The whole test suite of this branch with the ciris-server of a test run, before that server is released. By a push to a
+# branch named suite/<anything>; .server-run names the run and its file.
+
+on:
+  push:
+    branches: ['suite/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  suite:
+    name: ${{ matrix.shard }}/6
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: The agent and the server
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libtss2-esys-3.0.2-0t64 libtss2-tctildr0t64
+          pip install -q -r requirements.txt && pip install -q -r requirements-dev.txt && pip install -q pytest-split
+          read -r run name < .server-run
+          mkdir -p "$RUNNER_TEMP/wheel"
+          gh run download "$run" -R CIRISAI/CIRISServer -n "$name" -D "$RUNNER_TEMP/wheel"
+          pip install -q --no-deps --force-reinstall "$RUNNER_TEMP"/wheel/*x86_64.whl
+          pip list 2>/dev/null | grep -i ciris
+      - name: The suite
+        env:
+          CI: true
+        run: |
+          set +e
+          timeout 3600 pytest tests/ -n 4 --dist=loadgroup --splits 6 --group ${{ matrix.shard }} --splitting-algorithm=least_duration \
+            --reruns=1 --timeout=300 -q -p no:cacheprovider --ignore=tests/safety > suite.txt 2>&1; rc=$?
+          grep -E '^(FAILED|ERROR) |^=+ .*(passed|failed)|RERUN' suite.txt | sort -u | cut -c1-260 | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suite-${{ matrix.shard }}
+          path: suite.txt
+          retention-days: 5

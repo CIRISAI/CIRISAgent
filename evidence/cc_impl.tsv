@@ -91,12 +91,35 @@ decimal_id	claim_id	repo	path#symbol	status
 4.4.1	CLM-frickerian	—	—	staged
 # 4.4.3.4.3 CLM-consent-stream-is-data-choice: the retention choice is the
 # user's data-handling choice and nothing else. Three streams (ConsentStream):
-# TEMPORARY (the default, forgotten after 14 days), PARTNERED (kept, under the
-# user's own data management since #1251 removed the bilateral approval flow),
-# and ANONYMOUS (statistics only, no identity). grant_consent records the
+# TEMPORARY (the default, forgotten 14 days after the last message: see
+# CLM-agent-forgetting), PARTNERED (kept, under the user's own data management
+# since #1251 removed the bilateral approval flow), and ANONYMOUS (meant for
+# statistics without a name; today the choice is recorded, forgets nobody and
+# hides nobody, and the consent page says so). grant_consent records the
 # choice and sets the 14-day expiry for TEMPORARY. Choosing a stream confers no
 # capability and no relationship beyond how the user's data is kept.
 4.4.3.19	CLM-consent-stream-is-data-choice	CIRISAgent	ciris_engine/logic/services/governance/consent/service.py#ConsentService.grant_consent	impl
+# 4.4.3.19 CLM-agent-forgetting (minted by CC for 3.1.4; the agent has it since
+# 3.1.4). Whoever is on TEMPORARY is forgotten 14 days after their last message:
+# the notes made from their words, their tasks and thoughts. A withdrawal does the
+# same at once. SCOPE, so that nobody reads more into it:
+#   * It is the store of the device that took the request. Another device of the
+#     same assistant forgets by its own 14 days.
+#   * A note that also comes from somebody else's words stays.
+#   * Old chat messages are no longer shown or used; a later version deletes them.
+#   * Whoever is PARTNERED or ANONYMOUS is not forgotten, nor is the owner, unless
+#     they chose TEMPORARY themselves, nor anybody while nobody can say who the
+#     owner is.
+#   * It waits while the agent is halted, and goes on when an attempt fails.
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	ciris_engine/logic/services/governance/consent/forgetting.py#Forgetting.sweep	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/ciris_engine/logic/services/governance/consent/test_forgetting.py#test_after_14_days_without_a_word_nothing_of_theirs_is_left	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/ciris_engine/logic/services/governance/consent/test_forgetting.py#test_a_message_begins_the_14_days_anew	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/ciris_engine/logic/services/governance/consent/test_forgetting.py#test_nobody_else_is_forgotten	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/ciris_engine/logic/services/governance/consent/test_forgetting.py#test_a_withdrawal_forgets_at_once	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/ciris_engine/logic/services/governance/consent/test_forgetting.py#test_each_process_forgets_what_it_has_itself	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/ciris_engine/logic/services/governance/consent/test_forgetting_wiring.py#test_a_message_on_any_adapter_begins_the_14_days_anew	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/ciris_engine/logic/services/governance/consent/test_forgetting_wiring.py#test_housekeeping_asks_every_time_but_not_during_a_halt	impl
+4.4.3.19	CLM-agent-forgetting	CIRISAgent	tests/adapters/api/test_what_is_said_about_forgetting.py#test_the_consent_page_claims_only_what_is_built	impl
 # 4.5.8.3 CLM-settled is "Settled in CIRISAgent, carried as-is" — staged against
 # CIRISServer#155 upstream, with no agent symbol of its own. It previously
 # carried the capacity pointer below, which was a misfile: the code is real but
@@ -461,13 +484,11 @@ decimal_id	claim_id	repo	path#symbol	status
 # by writing an ordinary memory node, with no human in the loop.
 8.8.5	CLM-await-managed-user-attrs-immutable	CIRISAgent	ciris_engine/logic/infrastructure/handlers/shared_helpers.py#check_managed_attributes	impl
 # A MEMORIZE against a user node whose TEMPORARY consent has EXPIRED is blocked:
-# consent is revoked, the 90-day decay protocol starts, the write is refused.
-# Without it the 14-day "we forget about you unless you say otherwise" promise made
-# at first contact is enforced nowhere in the write path, and expired-consent data
-# keeps accreting into the graph. SCOPE, stated rather than papered over: this
-# refuses ON EXPIRY. It does NOT require consent — the outer except tails
-# (shared_helpers.py:348-353) return (None, False), so an UNAVAILABLE consent
-# service permits the write. Read the row exactly as written.
+# nothing is written, nothing is renewed, and the person can choose anew in the
+# settings. What the agent has of them is deleted elsewhere (CLM-agent-forgetting).
+# A consent that can't be READ refuses the write as well (#1357). SCOPE: somebody
+# the agent has never met gets a TEMPORARY record and the write goes on, also when
+# that record can't be made.
 8.8.5	CLM-await-expired-consent-blocks-memorize	CIRISAgent	ciris_engine/logic/infrastructure/handlers/shared_helpers.py#handle_user_consent	impl
 # A deletion proof whose Ed25519 signature does not verify over the RFC-8785 (JCS)
 # canonical bytes of the deletion record is returned valid=False with a zeroed
@@ -956,3 +977,15 @@ decimal_id	claim_id	repo	path#symbol	status
 3.1.5	CLM-trace-schema-pinned	CIRISAgent	ciris_adapters/ciris_accord_metrics/services.py#AccordMetricsService._enforce_egress_schema	impl
 3.1.5	CLM-trace-schema-pinned	CIRISAgent	tests/ciris_adapters/ciris_accord_metrics/test_egress_schema.py#test_the_service_filters_before_the_substrate_sees_it	impl
 3.1.5	CLM-trace-schema-pinned	CIRISAgent	tests/ciris_adapters/ciris_accord_metrics/test_trace_format_declaration.py#test_a_declared_trace_validates_and_the_profile_is_closed	impl
+#
+# CLM-agent-resource-context (CC 7.5, minted by CC for 3.1.4). The last hour's
+# tokens, cost, energy and carbon stand in the text the agent decides on. Energy
+# and carbon are ESTIMATED from the tokens and a table per model, never measured.
+# Not in it: water, the figures of the day (computed, not shown there), and those
+# of a single act (they are in its trace). The first test is of the text with
+# made-up figures, the others of the estimate.
+7.5	CLM-agent-resource-context	CIRISAgent	ciris_engine/logic/formatters/system_snapshot.py#format_system_snapshot	impl
+7.5	CLM-agent-resource-context	CIRISAgent	ciris_engine/logic/services/runtime/llm_service/pricing_calculator.py#LLMPricingCalculator.calculate_cost_and_impact	impl
+7.5	CLM-agent-resource-context	CIRISAgent	tests/ciris_engine/logic/services/test_telemetry_summary.py#TestSystemSnapshotIntegration.test_system_snapshot_formatting_with_telemetry	impl
+7.5	CLM-agent-resource-context	CIRISAgent	tests/ciris_engine/logic/services/runtime/llm_service/test_pricing_calculator_coverage.py#TestLLMPricingCalculatorComprehensive.test_calculate_energy_consumption	impl
+7.5	CLM-agent-resource-context	CIRISAgent	tests/ciris_engine/logic/services/runtime/llm_service/test_pricing_calculator_coverage.py#TestLLMPricingCalculatorComprehensive.test_calculate_carbon_emissions_default_region	impl

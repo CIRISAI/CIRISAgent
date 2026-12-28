@@ -37,6 +37,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import shutil
 import zipfile
@@ -72,14 +73,28 @@ def resolve_version() -> str:
     return m.group(1)
 
 
+def public_url(tag: str, name: str) -> str:
+    """The file's public address, for a computer without `gh` or one where nobody has signed in to it."""
+    url = f"https://github.com/{REPO}/releases/download/{tag}/{name}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30):  # noqa: S310
+            return url
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(f"{REPO} {tag} has no public file named {name} (HTTP {exc.code})") from exc
+
+
 def asset_url(version: str, name: str) -> str:
     tag = os.environ.get("CIRIS_CLIENT_RELEASE_TAG", "").strip() or f"v{version}"
+    if shutil.which("gh") is None:
+        return public_url(tag, name)
     out = subprocess.run(
         ["gh", "release", "view", tag, "--repo", REPO, "--json", "assets"],
         capture_output=True,
         text=True,
         check=False,
     )
+    if out.returncode != 0 and "gh auth login" in out.stderr:
+        return public_url(tag, name)
     if out.returncode != 0:
         # PyPI and GitHub Releases are SEPARATE publications. The wheels can be
         # up (carrying the desktop jar) while the .aar and .xcframework, which

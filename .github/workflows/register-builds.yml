@@ -46,6 +46,9 @@ jobs:
           printf '| version | commit of its tag | committed | files |\n|---|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
           for v in $VERSIONS; do
             [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$v' is not X.Y.Z"; exit 1; }
+            # Before the owner is asked: a version whose installs can't read a row is refused here (#1290).
+            server=$(git show "v$v-stable:requirements.txt" | sed -nE 's/^ciris-server==([0-9.]+).*/\1/p')
+            python3 tools/release/register_builds.py --version "$v" ${server:+--server "$server"} --only-ask
             git worktree add --detach "$RUNNER_TEMP/src-$v" "v$v-stable"
             commit=$(git rev-parse "v$v-stable^{commit}"); when=$(git show -s --format=%cI "$commit")
             (cd "$RUNNER_TEMP/src-$v" && python3 -m tools.dev.stage_runtime "$RUNNER_TEMP/tree-$v" --quiet)

@@ -117,6 +117,22 @@ async def test_what_was_there_before_the_agent_had_records_is_put_once_for_each_
 
 
 @pytest.mark.asyncio
+async def test_what_stayed_out_meanwhile_is_made_good_within_the_hour(
+    node: Node, watch: AgentGraphWatch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A server runs for weeks, and what one write missed would be missing in the other places until its next start."""
+    node.says(agent="agent-1")
+    await watch.look()
+    node.note_put(None)  # as a write does that could not be recorded for a moment
+    await watch.look()
+    assert node.puts == 1
+    monkeypatch.setattr(agent_graph_watch, "SECONDS_TO_MAKE_GOOD", 0.0)
+    await watch.look()
+    await watch.look()
+    assert node.puts == 2
+
+
+@pytest.mark.asyncio
 async def test_a_start_puts_nothing_that_was_put_before(node: Node) -> None:
     """With a year of memory that would be minutes of work for a phone, at every start."""
     node.says(agent="agent-1")

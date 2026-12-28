@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 _AGREEMENT = "consent/"
 
 #: The second record of nobody: what this place is called. A person's id has no blank in it.
-_PLACE = "this place"
+THIS_PLACE = "this place"
 
 #: Far above any real install; the paged read stops at the last row.
 _ALL = 1_000_000
@@ -60,7 +60,7 @@ def this_place(time_service: TimeServiceProtocol) -> str:
     """A name for this home, or for this process where several share a store: whose agreements it renewed last itself.
 
     Made at the first question and kept in the store. No other place of the agent's is given it."""
-    note = f"{_forgetting()}{_PLACE}"
+    note = f"{_forgetting()}{THIS_PLACE}"
     named = _attributes(get_graph_node(note, GraphScope.LOCAL)).get("place")
     if isinstance(named, str) and named:
         return named
@@ -107,7 +107,7 @@ def all_agreements() -> List[Agreement]:
     for node in get_nodes_by_type(NodeType.CONSENT.value, GraphScope.LOCAL, limit=_ALL):
         if node.id.startswith(_AGREEMENT):
             agreements[node.id[len(_AGREEMENT) :]] = node
-        elif node.id.startswith(own) and node.id != f"{own}{_PLACE}":
+        elif node.id.startswith(own) and node.id != f"{own}{THIS_PLACE}":
             forgetting[node.id[len(own) :]] = node
     found = (_read(person, node, forgetting.get(person)) for person, node in agreements.items())
     return [agreement for agreement in found if agreement is not None]

@@ -34,6 +34,7 @@ from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.schemas.consent.core import ConsentCategory, ConsentRequest, ConsentStream
 from ciris_engine.schemas.runtime.enums import TaskOrigin, TaskStatus, ThoughtStatus, ThoughtType
 from ciris_engine.schemas.runtime.models import Task, TaskContext, Thought
+from ciris_engine.schemas.secrets.core import SecretReference
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 from ciris_engine.schemas.telemetry.core import (
     ServiceCorrelation,
@@ -77,10 +78,28 @@ class Filter:
 class Secrets:
     def __init__(self) -> None:
         self.asked: Set[str] = set()
+        self.stored: Dict[str, datetime] = {}
 
     async def forget_secrets_of(self, people: Collection[str], uuids: Collection[str]) -> int:
         self.asked |= set(uuids)
         return len(uuids)
+
+    async def list_all_secrets(self) -> List[SecretReference]:
+        return [
+            SecretReference(
+                uuid=name,
+                description="a key",
+                context_hint="",
+                sensitivity="HIGH",
+                detected_pattern="api_key",
+                auto_decapsulate_actions=[],
+                created_at=made,
+            )
+            for name, made in self.stored.items()
+        ]
+
+    async def forget_secret(self, secret_uuid: str, accessor: str = "agent") -> bool:
+        return self.stored.pop(secret_uuid, None) is not None
 
 
 class Home:
@@ -726,7 +745,7 @@ async def test_an_archive_file_in_use_does_not_stop_the_rest(
         thought = {"thought_id": "t", "source_task_id": "task-1", "channel_id": "discord_1", "content": "no sender"}
         file.write(json.dumps({**thought, "created_at": home.clock.now().isoformat()}) + "\n")
     emptied: List[int] = []
-    monkeypatch.setattr(forgetting_module, "_empty_the_side_log", lambda *_: emptied.append(1))
+    monkeypatch.setattr(forgetting_module, "empty_the_side_log", lambda *_: emptied.append(1))
     home.clock.forward(15)
     with monkeypatch.context() as broken:
         real_open, real_replace = open, os.replace
@@ -1081,7 +1100,7 @@ async def test_the_side_log_is_emptied_only_after_something_was_deleted(
     home: Home, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     emptied: List[int] = []
-    monkeypatch.setattr(forgetting_module, "_empty_the_side_log", lambda *_: emptied.append(1))
+    monkeypatch.setattr(forgetting_module, "empty_the_side_log", lambda *_: emptied.append(1))
     await home.talk(ANA)
     question = home.message(ANA, "is this allowed", status=TaskStatus.DEFERRED)
     await home.consent.cleanup_expired()
@@ -1104,7 +1123,7 @@ async def test_the_side_log_is_left_when_there_was_nothing_of_theirs(
 ) -> None:
     """Emptying it writes the whole database anew. A question that has to wait is no reason for that."""
     emptied: List[int] = []
-    monkeypatch.setattr(forgetting_module, "_empty_the_side_log", lambda *_: emptied.append(1))
+    monkeypatch.setattr(forgetting_module, "empty_the_side_log", lambda *_: emptied.append(1))
     await home.consent.they_wrote("wa-2026-12-27-CCCCCC")
     home.message("wa-2026-12-27-CCCCCC", "is this allowed", status=TaskStatus.DEFERRED)
     home.clock.forward(15)
@@ -1121,9 +1140,9 @@ async def test_a_stop_before_the_side_log_was_emptied_is_made_good(home: Home, m
     def stopped(asked_for: bool) -> None:
         raise forgetting_module._Stopped
 
-    monkeypatch.setattr(forgetting_module, "_empty_the_side_log", stopped)
+    monkeypatch.setattr(forgetting_module, "empty_the_side_log", stopped)
     assert await home.consent.cleanup_expired() == 0 and home.notes_of(ANA) == []
-    monkeypatch.setattr(forgetting_module, "_empty_the_side_log", lambda *_: emptied.append(1))
+    monkeypatch.setattr(forgetting_module, "empty_the_side_log", lambda *_: emptied.append(1))
     assert await home.consent.cleanup_expired() == 1 and emptied == [1]
 
 
@@ -1132,7 +1151,7 @@ async def test_an_error_before_the_side_log_was_emptied_is_made_good(
     home: Home, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     emptied: List[int] = []
-    monkeypatch.setattr(forgetting_module, "_empty_the_side_log", lambda *_: emptied.append(1))
+    monkeypatch.setattr(forgetting_module, "empty_the_side_log", lambda *_: emptied.append(1))
     await home.talk(BEN)
     home.clock.forward(15)
     assert await home.consent.cleanup_expired() == 1 and emptied == [1]
@@ -1190,10 +1209,10 @@ def test_postgres_is_left_to_its_own_vacuum(test_db: str, monkeypatch: pytest.Mo
     asked: List[object] = []
     monkeypatch.setattr(graph, "_engine", type("E", (), {"maintain": lambda self, force: asked.append(force)})())
     monkeypatch.setattr(graph, "_engine_dsn", "postgresql://u:p@h/db")
-    forgetting_module._empty_the_side_log(True)
+    forgetting_module.empty_the_side_log(True)
     assert asked == []
     monkeypatch.setattr(graph, "_engine_dsn", "sqlite:///x.db")
-    forgetting_module._empty_the_side_log(True)
+    forgetting_module.empty_the_side_log(True)
     assert asked == [True]
 
 

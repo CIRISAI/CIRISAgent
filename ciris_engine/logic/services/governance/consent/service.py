@@ -62,6 +62,7 @@ from .exceptions import (
     StewardDeferralUnavailableError,
 )
 from .forgetting import Forgetting
+from .former_owner import FormerOwner
 from .metrics import ConsentMetricsCollector
 from .owner import DEFAULT_TEMPORARY_REASON, found_owner_partnership, is_node_owner, owner_chose_consent
 from .partnership import (
@@ -153,6 +154,13 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             archive_dir=archive_dir,
         )
 
+        self.former_owner = FormerOwner(
+            time_service,
+            drop_from_memory=self._drop_everybody_from_memory,
+            secrets_service=secrets_service,
+            archive_dir=archive_dir,
+        )
+
         # Core Metrics (real, no fake data)
         self._consent_checks = 0
         self._consent_grants = 0
@@ -177,6 +185,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
 
     async def on_agent_graph_changes(self, changes: AgentGraphChanges) -> None:
         """What a person chose in another place the agent runs in counts here from now on (CIRISAgent#840)."""
+        await self.former_owner.heard(changes.owner, changes.of_another_owner)
         if changes.all:
             self._consent_cache.clear()
             await self._decay_manager.load()
@@ -1087,6 +1096,10 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
     def _drop_from_memory(self, user_id: str) -> None:
         self.invalidate_cached(user_id)
         self._air_manager.forget(user_id)
+
+    def _drop_everybody_from_memory(self) -> None:
+        self._consent_cache.clear()
+        self._air_manager.forget_everybody()
 
     async def _on_start(self) -> None:
         await super()._on_start()

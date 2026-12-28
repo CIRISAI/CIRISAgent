@@ -140,6 +140,10 @@ NODES: Dict[Tuple[str, str], Known] = {
         "consent_audit/1",
         NOTE,
     ),
+    # What of the agent's this place has put into records, and for whom the agent keeps all of it.
+    (ENGINE + "persistence/models/agent_graph.py", "_PUT"): (NodeType.CONFIG, "agent_records/put", NOTE),
+    (ENGINE + "services/governance/consent/former_owner.py", "_NOTE"): (NodeType.CONFIG, "agent_records/owner", NOTE),
+    (ENGINE + "services/governance/consent/former_owner.py", "_FOR_THEM"): (NodeType.CONFIG, "agent/owned", KEPT),
     # How far this place has come with forgetting somebody. The agreements go the same way, and are kept (below).
     (ENGINE + "persistence/models/agreements.py", "node_id"): (NodeType.CONSENT, "consent_forgetting/42", NOTE),
     (ENGINE + "services/governance/consent/forgetting.py", "node_id"): (

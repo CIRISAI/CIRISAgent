@@ -82,7 +82,7 @@ logger = logging.getLogger(__name__)
 
 #: Types whose nodes can hold something about a person. The others are measurements, settings, the agent's own identity,
 #: and what stays: agreements, the audit trail, moderation.
-_KINDS_OF_NOTES: Tuple[NodeType, ...] = (
+KINDS_OF_NOTES: Tuple[NodeType, ...] = (
     NodeType.USER,
     NodeType.CHANNEL,
     NodeType.CONCEPT,
@@ -517,7 +517,7 @@ class Forgetting:
             context = task.context
             if context is None or not context.user_id or context.origin not in _FROM_A_PERSON:
                 continue
-            made = _moment(task.created_at)
+            made = moment(task.created_at)
             if made is not None and since < made <= until:
                 wrote.setdefault(context.user_id, made)  # newest first
         return wrote
@@ -621,7 +621,7 @@ class Forgetting:
         for task in walk_tasks(created_before=max(due.values())):
             self._go_on()
             person = theirs.of_task(task)
-            made = _moment(task.created_at)
+            made = moment(task.created_at)
             if person is not None and made is not None and made < due[person]:
                 found.append((person, task))
         return found
@@ -636,7 +636,7 @@ class Forgetting:
 
     def _delete_notes(self, theirs: _Theirs, due: Dict[str, datetime], work: _Work) -> None:
         for scope in GraphScope:
-            for kind in _KINDS_OF_NOTES:
+            for kind in KINDS_OF_NOTES:
                 go: List[Tuple[str, GraphNode]] = []
                 for node, stored in walk_nodes_with_age(scope, kind.value):
                     self._go_on()
@@ -675,7 +675,7 @@ class Forgetting:
                     for line in lines:
                         thought = _json_object(line)
                         person = theirs.of_archived_thought(thought, person_of_task) if thought else None
-                        made = _moment(thought.get("created_at")) if thought and person else None
+                        made = moment(thought.get("created_at")) if thought and person else None
                         if person is not None and (made is None or made < due[person]):
                             in_it.append(person)
                             work.keys.update(_references(line))
@@ -750,7 +750,7 @@ class Forgetting:
         only when somebody asked to be forgotten. An agent with a large database writes enough by itself to overwrite the
         log within the hour.
         """
-        await asyncio.to_thread(_empty_the_side_log, asked_for)
+        await asyncio.to_thread(empty_the_side_log, asked_for)
         self._in_side_log = False
 
     # ------------------------------------------------------------------
@@ -867,7 +867,7 @@ def _still_waits(task_id: str) -> bool:
     return task is not None and task.status in _NOT_THROUGH
 
 
-def _moment(value: object) -> Optional[datetime]:
+def moment(value: object) -> Optional[datetime]:
     try:
         moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
@@ -893,7 +893,7 @@ def _store_size() -> int:
     return file.stat().st_size if file is not None and file.is_file() else 0
 
 
-def _empty_the_side_log(asked_for: bool) -> None:
+def empty_the_side_log(asked_for: bool) -> None:
     engine = get_persist_engine()
     if engine is None or on_postgres():
         return  # PostgreSQL takes deleted rows out by itself
@@ -913,4 +913,4 @@ def _empty_the_side_log(asked_for: bool) -> None:
         logger.info("The side log was not emptied (%s) and is overwritten later", outcome)
 
 
-__all__ = ["Forgetting", "Forgotten"]
+__all__ = ["KINDS_OF_NOTES", "Forgetting", "Forgotten", "empty_the_side_log", "moment"]

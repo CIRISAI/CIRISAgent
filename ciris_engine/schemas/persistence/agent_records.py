@@ -74,6 +74,10 @@ class AgentGraphChanges(BaseModel):
     not_ready: Optional[str] = Field(None, description="Why nothing is recorded yet")
     places: int = Field(0, description="How many places the agent runs in, this one among them")
     keyless: int = Field(0, description="How many of them cannot read what the others write")
+    owner: Optional[str] = Field(None, description="Who owns the agent, once that is known")
+    of_another_owner: bool = Field(
+        False, description="Whether something of a former owner's has gone from the graph since the last question"
+    )
 
     model_config = ConfigDict(extra="ignore", defer_build=True)
 

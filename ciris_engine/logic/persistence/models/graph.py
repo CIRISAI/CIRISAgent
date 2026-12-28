@@ -145,6 +145,7 @@ def _from_persist_scope(scope_str: str) -> GraphScope:
 # JSON helpers.
 # ---------------------------------------------------------------------------
 
+
 class DateTimeEncoder(json.JSONEncoder):
     """Custom JSON encoder that handles datetime objects and Pydantic models."""
 
@@ -363,12 +364,21 @@ def _payload_over(
     }
 
 
+def _stayed_out(put: AgentPut) -> None:
+    """Once there can be records again, everything the agent keeps is put once more, and this with it."""
+    if put.reason not in STAYS_HERE and put.reason != NODE_FORGOTTEN:
+        from ciris_engine.logic.persistence.models.agent_graph import something_stayed_out
+
+        something_stayed_out()
+
+
 def _put_kept_node(engine: Engine, payload: JSONDict, expected_version: int) -> None:
     """Write a node the agent keeps in every place it runs in: into this store's graph, and into its record."""
     put = AgentPut.model_validate_json(engine.agent_graph_put_node(json.dumps(payload), expected_version))
     if not put.recorded:
         level = logging.WARNING if put.reason in STAYS_HERE else logging.DEBUG
         logger.log(level, "node %s/%s is on this device alone: %s", payload["node_id"], payload["scope"], put.reason)
+        _stayed_out(put)
 
 
 def _write_node(node: GraphNode, time_service: Optional[TimeServiceProtocol]) -> bool:
@@ -397,11 +407,7 @@ def _write_node(node: GraphNode, time_service: Optional[TimeServiceProtocol]) ->
     raise RuntimeError("unreachable: the last attempt returns or raises")
 
 
-def add_graph_node(
-    node: GraphNode,
-    time_service: TimeServiceProtocol
-
-) -> str:
+def add_graph_node(node: GraphNode, time_service: TimeServiceProtocol) -> str:
     """Insert or update a graph node, merging attributes if it exists.
 
     A node the agent keeps in every place it runs in (``kept_nodes.is_kept``) goes into its record as well.
@@ -441,11 +447,7 @@ def _give_new_person_an_agreement(node: GraphNode, time_service: TimeServiceProt
         logger.warning("Could not create the agreement of a new person: %s", e)
 
 
-def get_graph_node(
-    node_id: str,
-    scope: GraphScope
-
-) -> Optional[GraphNode]:
+def get_graph_node(node_id: str, scope: GraphScope) -> Optional[GraphNode]:
     """Fetch a single graph node by (node_id, scope). None on miss.
 
     Persist's `cirisgraph_get_node` returns None on miss (not raises) — we
@@ -475,11 +477,7 @@ def _kept_here(engine: Engine, node_id: str, scope_str: str) -> Optional[bool]:
         return False
 
 
-def delete_graph_node(
-    node_id: str,
-    scope: GraphScope
-
-) -> int:
+def delete_graph_node(node_id: str, scope: GraphScope) -> int:
     """Delete a graph node with its edges. Returns 1 if deleted, 0 if not found.
 
     A node the agent keeps is forgotten: its content goes from every place the agent runs in, with whatever another of
@@ -504,6 +502,7 @@ def delete_graph_node(
 # Edge CRUD.
 # ---------------------------------------------------------------------------
 
+
 def end_is_kept(engine: Engine, node_id: str, scope_str: str) -> bool:
     """Whether an end of an edge is a node the agent keeps. The node can be in another scope than the edge, or be none
     at all (the dream links its aspirations to the name ``agent_identity``): then its id has to say it."""
@@ -522,6 +521,7 @@ def _put_kept_edge(engine: Engine, payload: JSONDict) -> None:
     if not put.recorded:
         level = logging.WARNING if put.reason in STAYS_HERE else logging.DEBUG
         logger.log(level, "edge %s/%s is on this device alone: %s", payload["edge_id"], payload["scope"], put.reason)
+        _stayed_out(put)
 
 
 def add_graph_edge(edge: GraphEdge) -> str:
@@ -571,23 +571,24 @@ def add_graph_edge(edge: GraphEdge) -> str:
     return edge_id
 
 
-def get_edges_for_node(
-    node_id: str,
-    scope: Optional[GraphScope] = None
-
-) -> List[GraphEdge]:
+def get_edges_for_node(node_id: str, scope: Optional[GraphScope] = None) -> List[GraphEdge]:
     """Get edges connected to a node. If scope is None, queries all 4
     scopes and merges — persist requires a scope per call."""
     engine = _get_engine()
     edges: List[GraphEdge] = []
-    scopes = [scope] if scope is not None else [
-        GraphScope.LOCAL, GraphScope.COMMUNITY, GraphScope.IDENTITY, GraphScope.ENVIRONMENT,
-    ]
+    scopes = (
+        [scope]
+        if scope is not None
+        else [
+            GraphScope.LOCAL,
+            GraphScope.COMMUNITY,
+            GraphScope.IDENTITY,
+            GraphScope.ENVIRONMENT,
+        ]
+    )
     for s in scopes:
         try:
-            blob = engine.cirisgraph_get_edges_for_node(
-                node_id, _to_persist_scope(s), "both", None
-            )
+            blob = engine.cirisgraph_get_edges_for_node(node_id, _to_persist_scope(s), "both", None)
             arr = json.loads(blob) if isinstance(blob, str) else blob
             for item in arr or []:
                 edges.append(_edge_from_persist_json(item, fallback_scope=s))
@@ -598,11 +599,7 @@ def get_edges_for_node(
     return edges
 
 
-def get_edges_for_nodes_batch(
-    node_ids: List[str],
-    scope: Optional[GraphScope] = None
-
-) -> List[GraphEdge]:
+def get_edges_for_nodes_batch(node_ids: List[str], scope: Optional[GraphScope] = None) -> List[GraphEdge]:
     """Get edges for multiple nodes, deduplicated by (source, target, relationship).
 
     Persist doesn't expose a batch edge query, so we iterate
@@ -625,6 +622,7 @@ def get_edges_for_nodes_batch(
 # ---------------------------------------------------------------------------
 # Node listing / querying.
 # ---------------------------------------------------------------------------
+
 
 def _query_nodes_paged(
     persist_scope: str,
@@ -675,7 +673,8 @@ def walk_nodes_with_age(scope: GraphScope, node_type: str) -> Iterator[Tuple[Gra
     cursor: Optional[str] = None
     while True:
         blob = engine.cirisgraph_query_nodes(
-            json.dumps({"scope": _to_persist_scope(scope), "node_type": node_type}), cursor, 500)
+            json.dumps({"scope": _to_persist_scope(scope), "node_type": node_type}), cursor, 500
+        )
         page = json.loads(blob) if isinstance(blob, str) else blob
         items = page.get("items", []) if isinstance(page, dict) else []
         for item in items:
@@ -711,9 +710,16 @@ def get_all_graph_nodes(
     of these top-level attributes with this value.
     """
     effective_limit = limit if limit is not None else 1000
-    scopes = [scope] if scope is not None else [
-        GraphScope.LOCAL, GraphScope.COMMUNITY, GraphScope.IDENTITY, GraphScope.ENVIRONMENT,
-    ]
+    scopes = (
+        [scope]
+        if scope is not None
+        else [
+            GraphScope.LOCAL,
+            GraphScope.COMMUNITY,
+            GraphScope.IDENTITY,
+            GraphScope.ENVIRONMENT,
+        ]
+    )
     nodes: List[GraphNode] = []
     for s in scopes:
         try:
@@ -735,5 +741,4 @@ def get_nodes_by_type(
     attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Return all nodes of a given type — thin wrapper over `get_all_graph_nodes`."""
-    return get_all_graph_nodes(
-        scope=scope, node_type=node_type, limit=limit, offset=offset, attributes=attributes)
+    return get_all_graph_nodes(scope=scope, node_type=node_type, limit=limit, offset=offset, attributes=attributes)

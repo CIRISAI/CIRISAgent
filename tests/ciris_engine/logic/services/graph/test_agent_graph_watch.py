@@ -21,14 +21,21 @@ class Node:
         self.asked: List[int] = []
         self.put = PutAgain()
         self.puts = 0
+        self.noted: Optional[str] = None
 
     def agent_graph_changes(self, since: int) -> Optional[str]:
         self.asked.append(since)
         return None if self.answer is None else json.dumps(self.answer)
 
-    def put_everything_again(self, _stop: Any) -> PutAgain:
+    def put_everything_again(self, _stop: Any, _rest: Any) -> PutAgain:
         self.puts += 1
         return self.put
+
+    def is_put(self, agent: str) -> bool:
+        return self.noted == agent
+
+    def note_put(self, agent: Optional[str]) -> None:
+        self.noted = agent
 
     def says(self, **what: Any) -> None:
         assert self.answer is not None
@@ -39,7 +46,8 @@ class Node:
 def node(monkeypatch: pytest.MonkeyPatch) -> Node:
     node = Node()
     monkeypatch.setitem(sys.modules, "ciris_server", SimpleNamespace(agent_graph_changes=node.agent_graph_changes))
-    monkeypatch.setattr(agent_graph_watch, "put_everything_again", node.put_everything_again)
+    for name in ("put_everything_again", "is_put", "note_put"):
+        monkeypatch.setattr(agent_graph_watch, name, getattr(node, name))
     return node
 
 
@@ -94,12 +102,87 @@ async def test_what_was_there_before_the_agent_had_records_is_put_once_for_each_
     await watch.look()
     assert node.puts == 2
 
-    # What was written while the agent had no owner is in no record.
+    # What was written while the agent had no owner is in no record. Where nothing was, nothing is put again.
     node.says(not_ready="agent_without_owner")
     await watch.look()
     node.says(not_ready=None)
     await watch.look()
+    assert node.puts == 2
+    node.says(not_ready="agent_without_owner")
+    await watch.look()
+    node.note_put(None)  # as the write of it does
+    node.says(not_ready=None)
+    await watch.look()
     assert node.puts == 3
+
+
+@pytest.mark.asyncio
+async def test_a_start_puts_nothing_that_was_put_before(node: Node) -> None:
+    """With a year of memory that would be minutes of work for a phone, at every start."""
+    node.says(agent="agent-1")
+    for _ in range(2):
+        await AgentGraphWatch().look()
+    assert node.puts == 1
+
+
+@pytest.mark.asyncio
+async def test_whoever_listens_hears_who_owns_the_agent(
+    node: Node, watch: AgentGraphWatch, told: List[AgentGraphChanges]
+) -> None:
+    node.says(agent="agent-1", owner="her")
+    await watch.look()
+    await watch.look()
+    assert [changes.owner for changes in told] == ["her"], "once, though nothing has changed"
+
+    late: List[AgentGraphChanges] = []
+
+    async def listens(changes: AgentGraphChanges) -> None:
+        late.append(changes)
+
+    watch.add_listener(listens)
+    await watch.look()
+    assert [changes.owner for changes in late] == ["her"]
+
+    node.says(of_another_owner=True)
+    await watch.look()
+    assert late[-1].of_another_owner
+
+
+@pytest.mark.asyncio
+async def test_in_how_many_places_the_agent_runs(
+    node: Node, watch: AgentGraphWatch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody's 14 days run out by the records of one place while it is not known whether there are others."""
+    assert watch.places == 0
+    node.says(places=0, not_ready="not_synced")
+    await watch.look()
+    assert watch.places == 0
+    node.says(places=2, not_ready=None)
+    await watch.look()
+    assert watch.places == 2
+    node.says(places=0, not_ready="waiting")
+    await watch.look()
+    assert watch.places == 2, "as it last said"
+    node.says(places=0, not_ready="agent_without_owner")
+    await watch.look()
+    assert watch.places == 1, "an agent that nobody owns is given no other place"
+
+    monkeypatch.setitem(sys.modules, "ciris_server", SimpleNamespace())
+    assert AgentGraphWatch().places == 1, "an earlier ciris-server knows one place only"
+
+
+@pytest.mark.asyncio
+async def test_without_any_answer_it_is_one_place(
+    node: Node, watch: AgentGraphWatch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The node keeps the agent's graph in the process it runs in. Where none does, no other place writes here."""
+    node.answer = None
+    watch.start()
+    assert watch.places == 0
+    monkeypatch.setattr(agent_graph_watch, "SECONDS_TO_ANSWER", 0.0)
+    await asyncio.sleep(0.01)
+    assert watch.places == 1
+    await watch.stop()
 
 
 @pytest.mark.asyncio

@@ -14,7 +14,7 @@ import threading
 import time
 from typing import Awaitable, Callable, List, Optional
 
-from ciris_engine.logic.persistence.models.agent_graph import put_everything_again
+from ciris_engine.logic.persistence.models.agent_graph import is_put, note_put, put_everything_again
 from ciris_engine.schemas.persistence.agent_records import AgentGraphChanges
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,7 @@ class AgentGraphWatch:
         self._since = 0
         self._places = 0
         self._began: Optional[float] = None
+        self._owner_told: Optional[str] = None
         #: The agent as whose nodes everything here was put last.
         self._put_as: Optional[str] = None
         self._task: Optional["asyncio.Task[None]"] = None
@@ -77,6 +78,7 @@ class AgentGraphWatch:
         """Have ``listener`` told of every change from now on. Adding it twice is adding it once."""
         if listener not in self._listeners:
             self._listeners.append(listener)
+            self._owner_told = None  # it has not heard who owns the agent
 
     def start(self) -> None:
         """Begin to ask, where there is somebody to ask."""
@@ -125,17 +127,18 @@ class AgentGraphWatch:
             self._places = 1  # an agent that nobody owns is given no other place
         pause = await self._put_again(changes)
         self._since = changes.next
-        if changes.all or changes.nodes:
+        if changes.all or changes.nodes or changes.of_another_owner or changes.owner != self._owner_told:
             await self._tell(changes)
+            self._owner_told = changes.owner
         return pause
 
     async def _put_again(self, changes: AgentGraphChanges) -> float:
         """Put everything the agent keeps here, once for each agent this place has been."""
         agent = changes.agent if changes.not_ready is None else None
-        if agent is None or agent == self._put_as:
+        if agent is None or agent == self._put_as or await asyncio.to_thread(is_put, agent):
             self._put_as = agent
             return SECONDS_BETWEEN
-        put = await asyncio.to_thread(put_everything_again, self._stopping.is_set)
+        put = await asyncio.to_thread(put_everything_again, self._stopping.is_set, self._stopping.wait)
         if put.nodes or put.edges or put.failed:
             logger.info(
                 "put %d nodes and %d edges into the agent's records (%d nodes changed, %d failed); it runs in %d places",
@@ -147,6 +150,7 @@ class AgentGraphWatch:
             )
         if put.unfinished is None:
             self._put_as = agent
+            await asyncio.to_thread(note_put, agent)
         else:
             logger.info("not everything the agent keeps is in its records yet: %s", put.unfinished)
         # What was put as this place wrote it can read otherwise now: another place had said something later.

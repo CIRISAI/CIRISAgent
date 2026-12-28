@@ -2,13 +2,13 @@
 
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, List
 
 import pytest
 
 from ciris_engine.logic.persistence._substrate import Conflict, Engine
-from ciris_engine.logic.persistence.models import graph
-from ciris_engine.logic.persistence.models.agent_graph import put_everything_again
+from ciris_engine.logic.persistence.models import agent_graph, graph
+from ciris_engine.logic.persistence.models.agent_graph import is_put, note_put, put_everything_again
 from ciris_engine.logic.persistence.store_writes import store_writes
 from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, GraphScope, NodeType
@@ -104,7 +104,7 @@ class TestWriting:
         graph.add_graph_node(_node("user/42", NodeType.USER, name="Ada"), TIME)
 
         assert ("LOCAL", "user/42") in records_engine.nodes
-        assert ("LOCAL", "consent_user/42") in records_engine.nodes
+        assert ("LOCAL", "consent/42") in records_engine.nodes
 
     def test_with_a_wheel_that_keeps_no_records_nothing_changes(self, persist_engine: Engine) -> None:
         if graph.keeps_records(persist_engine):
@@ -227,6 +227,47 @@ class TestPuttingAgain:
         assert put.unfinished is None and put.nodes == 121
         assert ("LOCAL", "memory_007") not in written_before.nodes
         assert ("LOCAL", "memory_008") in written_before.nodes
+
+    def test_who_the_agent_is_goes_first_and_it_rests_after_each(self, written_before: EngineWithRecords) -> None:
+        """A phone does this beside a call, and an owner who stops it half-way has the agreements in the other place."""
+        rests: List[float] = []
+        put_everything_again(rest=rests.append)
+        assert written_before.puts[0] == "consent/42"
+        assert len(rests) == 121 and all(0 < rest <= 2 for rest in rests)
+
+    def test_it_is_written_down_that_it_was_done(self, written_before: EngineWithRecords) -> None:
+        assert not is_put("agent-1")
+        note_put("agent-1")
+        assert is_put("agent-1") and not is_put("agent-2")
+        assert not written_before.nodes, "a note of this place's: another one has put nothing"
+
+    def test_an_update_puts_it_once_more(
+        self, records_engine: EngineWithRecords, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A new version can keep what the one before took for a note."""
+        note_put("agent-1")
+        monkeypatch.setattr(agent_graph, "CIRIS_VERSION", "99.0.0")
+        assert not is_put("agent-1")
+
+    @pytest.mark.parametrize("reason, again", [("key_record_ended", True), ("too_large", False)])
+    def test_after_something_stayed_out_everything_is_put_again(
+        self, records_engine: EngineWithRecords, reason: str, again: bool
+    ) -> None:
+        note_put("agent-1")
+        graph.add_graph_node(_node("trees"), TIME)
+        assert is_put("agent-1")
+        records_engine.reason = reason
+        graph.add_graph_node(_node("birds"), TIME)
+        assert is_put("agent-1") is not again, "one that is too large will be so the next time"
+
+    def test_an_edge_to_what_was_forgotten_puts_nothing_again(self, records_engine: EngineWithRecords) -> None:
+        note_put("agent-1")
+        graph.add_graph_node(_node("birds"), TIME)
+        graph.add_graph_node(_node("trees"), TIME)
+        graph.delete_graph_node("trees", GraphScope.LOCAL)
+        with pytest.raises(ValueError, match="forgotten"):
+            graph.add_graph_edge(_edge("birds", "trees"))
+        assert is_put("agent-1")
 
     def test_it_can_be_stopped(self, written_before: EngineWithRecords) -> None:
         put = put_everything_again(stop=lambda: len(written_before.puts) >= 3)

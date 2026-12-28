@@ -2,7 +2,11 @@
 
 import importlib.util
 import io
+import runpy
+import sys
+import types
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Dict, List
 
@@ -20,8 +24,10 @@ APP = {
     "libskiko-macos-x64.dylib": b"for a Java made for Intel, on either Mac" * 50,
     "com/sun/jna/Native.class": b"the library's own code",
     "com/sun/jna/win32/StdCallLibrary.class": b"code, although its folder is named like a system",
+    "org/fusesource/jansi/WindowsSupport.class": b"code as well",
 }
 JNA = ("darwin-aarch64", "darwin-x86-64", "linux-x86-64", "linux-aarch64", "win32-x86-64", "aix-ppc64", "sunos-sparcv9")
+JANSI = ("FreeBSD/x86_64", "Linux/x86_64", "Mac/arm64", "Mac/x86_64", "Windows/x86_64")
 
 
 def _jar(more: Dict[str, bytes]) -> bytes:
@@ -32,8 +38,16 @@ def _jar(more: Dict[str, bytes]) -> bytes:
     return out.getvalue()
 
 
+def _jna(*systems: str) -> List[str]:
+    return [f"com/sun/jna/{system}/jnidispatch" for system in systems]
+
+
+def _jansi(*systems: str) -> List[str]:
+    return [f"org/fusesource/jansi/internal/native/{system}/libjansi" for system in systems]
+
+
 def _with_jna() -> bytes:
-    return _jar({f"com/sun/jna/{system}/jnidispatch": system.encode() * 40 for system in JNA})
+    return _jar({name: name.encode() * 40 for name in _jna(*JNA) + _jansi(*JANSI)})
 
 
 def _names(jar: bytes) -> List[str]:
@@ -43,15 +57,15 @@ def _names(jar: bytes) -> List[str]:
 @pytest.mark.parametrize(
     "name, kept",
     [
-        ("CIRIS-macos-arm64-1.8.0.jar", ["darwin-aarch64", "darwin-x86-64"]),
-        ("CIRIS-linux-x64-1.8.0.jar", ["linux-x86-64", "linux-aarch64"]),
-        ("CIRIS-windows-x64-1.8.0.jar", ["win32-x86-64"]),
+        ("CIRIS-macos-arm64-1.8.0.jar", _jna("darwin-aarch64", "darwin-x86-64") + _jansi("Mac/arm64", "Mac/x86_64")),
+        ("CIRIS-linux-x64-1.8.0.jar", _jna("linux-x86-64", "linux-aarch64") + _jansi("Linux/x86_64")),
+        ("CIRIS-windows-x64-1.8.0.jar", _jna("win32-x86-64") + _jansi("Windows/x86_64")),
     ],
 )
 def test_a_system_keeps_its_own_libraries_and_everything_that_is_no_library(name: str, kept: List[str]) -> None:
     whole = _with_jna()
     slim = vendor.without_foreign_libraries(name, whole)
-    assert _names(slim) == [*APP, *(f"com/sun/jna/{system}/jnidispatch" for system in kept)]
+    assert _names(slim) == [*APP, *kept]
     before, after = zipfile.ZipFile(io.BytesIO(whole)), zipfile.ZipFile(io.BytesIO(slim))
     assert all(after.read(entry) == before.read(entry) for entry in after.namelist())
     assert len(slim) < len(whole)
@@ -85,6 +99,31 @@ def test_from_the_clients_wheel_into_the_folder(tmp_path: Path, capsys: pytest.C
     jar = (dest / "CIRIS-macos-arm64-1.8.0.jar").read_bytes()
     assert not [name for name in _names(jar) if "aix" in name or "win32-" in name]
     assert "left out" in capsys.readouterr().out
+
+
+def test_the_wheel_is_packed_as_tight_as_zip_can(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """3.1.4's Mac wheel is under PyPI's 100 MiB only with that. `setup()` itself is not called here."""
+    import setuptools
+
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setattr(setuptools, "setup", lambda **_: None)
+    made = {}
+
+    class Wheel:
+        def run(self) -> None:
+            with zipfile.ZipFile(tmp_path / "a.whl", "w", zipfile.ZIP_DEFLATED) as wheel:
+                wheel.write(ROOT / "ciris_engine" / "data" / "localized" / "en.json", "en.json")
+            made["size"] = zipfile.ZipFile(tmp_path / "a.whl").getinfo("en.json").compress_size
+
+    wheel_module = types.ModuleType("wheel.bdist_wheel")
+    wheel_module.bdist_wheel = Wheel  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "wheel.bdist_wheel", wheel_module)
+    before = zlib.Z_DEFAULT_COMPRESSION
+    command = runpy.run_path(str(ROOT / "setup.py"))["_cmdclass"]["bdist_wheel"]
+    command.run(object.__new__(command))
+    text = (ROOT / "ciris_engine" / "data" / "localized" / "en.json").read_bytes()
+    assert made["size"] <= len(zlib.compress(text, 9)) < len(zlib.compress(text, 6))
+    assert zlib.Z_DEFAULT_COMPRESSION == before
 
 
 def test_each_wheel_is_weighed_where_it_is_built() -> None:

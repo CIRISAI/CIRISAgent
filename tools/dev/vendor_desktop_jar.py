@@ -13,7 +13,8 @@ inline `python - <<EOF` inside a `run:` block is indentation-sensitive in a way
 that has bitten this workflow before.
 
 On the way it leaves out what this jar's system can never load: JNA brings its helper library for some 25 systems,
-AIX and Solaris among them. 3.1.3's Mac wheel was 0.6 MiB over the 100 that PyPI takes per file.
+AIX and Solaris among them, and Jansi (colours in a terminal) for five. 3.1.3's Mac wheel was 0.6 MiB over the 100 that
+PyPI takes per file, and 3.1.4's would have been 0.1 over with ciris-client 0.8.2.
 
 Exits non-zero with a GitHub-annotated message on anything ambiguous. The
 important case is the JAR-FREE universal wheel: `ciris-client` publishes a
@@ -33,20 +34,21 @@ import sys
 import zipfile
 
 #: The jar's own name says which system it is for: CIRIS-macos-arm64-1.8.0.jar.
-_JNA_NAME = {"macos": "darwin", "linux": "linux", "windows": "win32"}
-_JNA_LIBRARY = re.compile(r"^com/sun/jna/([a-z0-9]+)-[a-z0-9-]+/")
+_OWN_NAMES = {"macos": {"darwin", "Mac"}, "linux": {"linux", "Linux"}, "windows": {"win32", "Windows"}}
+#: A folder that holds JNA's or Jansi's library for one system, and what each of them calls the system.
+_LIBRARY = re.compile(r"^(?:com/sun/jna/([a-z0-9]+)-[a-z0-9-]+|org/fusesource/jansi/internal/native/([A-Za-z0-9]+))/")
 
 
 def without_foreign_libraries(name: str, jar: bytes) -> bytes:
-    """`jar` without JNA's libraries for other systems; every other entry stays as it is, in its order."""
+    """`jar` without JNA's and Jansi's libraries for other systems; every other entry stays as it is, in its order."""
     system = name.split("-")[1] if name.count("-") >= 2 else ""
-    own = _JNA_NAME.get(system)
+    own = _OWN_NAMES.get(system)
     if own is None:
         raise ValueError(f"{name} does not say which system it is for")
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(jar)) as old, zipfile.ZipFile(out, "w") as new:
         entries = old.infolist()
-        foreign = {e.filename for e in entries if (m := _JNA_LIBRARY.match(e.filename)) and m[1] != own}
+        foreign = {e.filename for e in entries if (m := _LIBRARY.match(e.filename)) and (m[1] or m[2]) not in own}
         if not foreign:
             return jar
         if len({e.filename for e in entries}) != len(entries):

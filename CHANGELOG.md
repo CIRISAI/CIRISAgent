@@ -14,6 +14,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 ### Fixed
 - **Calls come about when a phone has a lot to catch up on.** A phone that was still taking in older messages let the other one into a call too late. The app then offered "Rejoin" after five seconds, which opened a second call, and each of you saw the other as "in another call". "Rejoin" now leads back into the same call.
 - **If you restart CIRIS and call again soon after, it rings at the other end.** Until now, you could end up alone in the last call, and nobody heard of it.
+- **CIRIS no longer ends by itself when it goes on after a standstill.** Phones freeze apps in the background and let them go on later. A helper of ours that notes down long standstills could then end the whole app. In our test on a computer that happened in 3 of 9 tries; in the phones' logs we have, there is no sign of it.
 - **The old chat of somebody the assistant has forgotten is now deleted.** 3.1.4 only stopped showing and using it.
 - **A change to the assistant's identity made by an admin survives the next stop.** It used to be overwritten when the assistant stopped.
 - **CIRIS opened again while it is still closing waits for the old one to go,** and no longer shows a window on an assistant that is about to leave.

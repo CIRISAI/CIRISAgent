@@ -247,7 +247,7 @@ async def home(test_db: str, tmp_path: Path, owner_is: Dict[str, Optional[bool]]
 
 
 @pytest.mark.asyncio
-async def test_after_14_days_without_a_word_nothing_of_theirs_is_left(home: Home) -> None:
+async def test_after_14_days_without_a_word_nothing_of_theirs_is_left(home: Home, store_that_cannot: None) -> None:
     task = await home.talk(ANA)
     only_hers, of_both = home.archived("a", ANA), home.archived("b", ANA, BEN)
     home.clock.forward(8)
@@ -651,9 +651,11 @@ async def test_an_old_withdrawal_does_not_count_against_a_new_agreement(home: Ho
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("before", ["_delete_tasks", "_delete_notes", "_delete_archived_thoughts", "_finish"])
+@pytest.mark.parametrize("store, owed", [("store_that_cannot", 1), ("store_that_deletes", 0)])
 async def test_a_stop_in_the_middle_is_finished_at_the_next_start(
-    home: Home, monkeypatch: pytest.MonkeyPatch, before: str
+    home: Home, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, before: str, store: str, owed: int
 ) -> None:
+    request.getfixturevalue(store)
     await home.talk(ANA)
     archived = home.archived("a", ANA)
     home.clock.forward(15)
@@ -674,7 +676,7 @@ async def test_a_stop_in_the_middle_is_finished_at_the_next_start(
     assert await again.cleanup_expired() == 1 and home.notes_of(ANA) == [] and not archived.exists()
     record = agreement_of(ANA)
     assert record is not None and record.forgotten()
-    assert len(_written_down()) == 1, "doing it twice writes down once which rows are owed"
+    assert len(_written_down()) == owed, "doing it twice writes down once which rows are owed"
     await again.stop()
 
 
@@ -717,8 +719,7 @@ async def test_an_archive_file_in_use_does_not_stop_the_rest(
     home: Home, monkeypatch, request, fails: str, store_can_delete_rows: bool
 ) -> None:
     """On Windows somebody else can hold it open. Everything else goes, and the file is tried again an hour later."""
-    if store_can_delete_rows:
-        request.getfixturevalue("store_that_deletes")
+    request.getfixturevalue("store_that_deletes" if store_can_delete_rows else "store_that_cannot")
     await home.talk(ANA)
     in_use, other, foreign = home.archived("a", ANA, BEN), home.archived("b", ANA), home.archived("c", BEN)
     with open(in_use, "a", encoding="utf-8") as file:  # an old thought says whose it is only by its task
@@ -952,6 +953,20 @@ class _StoreThatDeletes:
 
 
 @pytest.fixture
+def store_that_cannot(home: Home, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A store before ciris-persist 63.7.0: it has no way to delete a chat row, so these stay owed."""
+
+    class Engine:
+        def __getattr__(self, name: str) -> object:
+            if name == "correlation_delete_many":
+                raise AttributeError(name)
+            return getattr(real, name)
+
+    real = get_persist_engine()
+    monkeypatch.setattr(rows, "_get_engine", lambda: Engine())
+
+
+@pytest.fixture
 def store_that_deletes(monkeypatch: pytest.MonkeyPatch) -> _StoreThatDeletes:
     store = _StoreThatDeletes()
 
@@ -993,7 +1008,28 @@ async def test_their_own_channel_goes_whoever_wrote_there(home: Home, store_that
 
 
 @pytest.mark.asyncio
-async def test_what_is_owed_is_paid_when_the_store_can(home: Home, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_installed_store_deletes_their_rows(home: Home) -> None:
+    """Not a double: the library itself, from ciris-persist 63.7.0 on."""
+    if not rows.can_delete_correlations():
+        pytest.skip("the installed ciris-server cannot delete chat rows")
+    await home.talk(ANA)
+    await home.talk(BEN)
+    bens = [about for about in _stored_rows().values() if BEN in about]
+    home.clock.forward(8)
+    home.message(BEN, "still here")
+    home.clock.forward(7)
+    assert await home.consent.cleanup_expired() == 1
+    left = list(_stored_rows().values())
+    assert bens and [about for about in bens if about not in left] == [], "Ben's rows are all there"
+    assert [about for about in left if ANA in about] == [] and _written_down() == []
+    record = agreement_of(ANA)
+    assert record is not None and record.forgotten() and not record.chat_rows_owed
+
+
+@pytest.mark.asyncio
+async def test_what_is_owed_is_paid_when_the_store_can(
+    home: Home, store_that_cannot: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     await home.talk(ANA)
     home.clock.forward(15)
     assert await home.consent.cleanup_expired() == 1
@@ -1063,7 +1099,9 @@ async def test_the_side_log_is_emptied_only_after_something_was_deleted(
 
 
 @pytest.mark.asyncio
-async def test_the_side_log_is_left_when_there_was_nothing_of_theirs(home: Home, monkeypatch) -> None:
+async def test_the_side_log_is_left_when_there_was_nothing_of_theirs(
+    home: Home, store_that_cannot, monkeypatch
+) -> None:
     """Emptying it writes the whole database anew. A question that has to wait is no reason for that."""
     emptied: List[int] = []
     monkeypatch.setattr(forgetting_module, "_empty_the_side_log", lambda *_: emptied.append(1))

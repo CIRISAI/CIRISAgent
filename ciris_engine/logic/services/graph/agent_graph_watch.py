@@ -27,6 +27,8 @@ SECONDS_AFTER_FAILING = 600.0
 SECONDS_TO_STOP = 10.0
 #: After this long without an answer no node in this process keeps the agent's graph, and none will.
 SECONDS_TO_ANSWER = 180.0
+#: How long after everything was put it is asked whether something has stayed out since.
+SECONDS_TO_MAKE_GOOD = 3600.0
 
 #: Why nothing is recorded where nobody owns the agent.
 NOBODYS = "agent_without_owner"
@@ -61,8 +63,9 @@ class AgentGraphWatch:
         self._places = 0
         self._began: Optional[float] = None
         self._owner_told: Optional[str] = None
-        #: The agent as whose nodes everything here was put last.
+        #: The agent as whose nodes everything here was put last, and when that was asked last.
         self._put_as: Optional[str] = None
+        self._asked_at = 0.0
         self._task: Optional["asyncio.Task[None]"] = None
         self._stopping = threading.Event()  # read by the worker that puts the nodes
 
@@ -133,9 +136,15 @@ class AgentGraphWatch:
         return pause
 
     async def _put_again(self, changes: AgentGraphChanges) -> float:
-        """Put everything the agent keeps here, once for each agent this place has been."""
+        """Put everything the agent keeps here, once for each agent this place has been, and again when something has
+        stayed out since."""
         agent = changes.agent if changes.not_ready is None else None
-        if agent is None or agent == self._put_as or await asyncio.to_thread(is_put, agent):
+        lately = time.monotonic() - self._asked_at < SECONDS_TO_MAKE_GOOD
+        if agent is None or (agent == self._put_as and lately):
+            self._put_as = agent
+            return SECONDS_BETWEEN
+        self._asked_at = time.monotonic()
+        if await asyncio.to_thread(is_put, agent):
             self._put_as = agent
             return SECONDS_BETWEEN
         put = await asyncio.to_thread(put_everything_again, self._stopping.is_set, self._stopping.wait)

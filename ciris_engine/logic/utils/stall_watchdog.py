@@ -2,70 +2,58 @@
 
 A phone on 3.0.8 answered nothing for 19 seconds: chat history and the trust
 read both waited, and no log line was written by any thread. The log could
-say THAT it happened (a gap) but not WHAT held the loop, because whatever
-holds the loop (or the GIL) also stops everything that could report on it.
+say THAT it happened (a gap) but not WHAT held the loop.
 
-`faulthandler.dump_traceback_later` is the one reporter that does not need
-the GIL: a C thread writes every Python thread's stack straight to a file
-descriptor. The loop re-arms that timer while it turns; when it stops turning
-for longer than the threshold the timer fires and the stacks are on disk
-before the stall ends.
+A plain thread looks several times a second how long ago the loop last turned.
+Once that is longer than the threshold it writes every thread's stack to
+`logs/stall_stacks.log`, under a line with the UTC time, the pid and the agent
+version, before the stall ends. When the loop turns again, one WARNING in the
+main log and a second dated line below the stacks say three things:
 
-Three facts are recorded for each stall, in `logs/stall_stacks.log` and as one
-WARNING in the main log once the loop turns again:
-
-  * the stacks (which frame the loop thread, and every other thread, was in);
-  * whether a second, plain thread stalled too. If it did, the GIL was held
-    or the whole process was stopped; if it did not, only the loop was blocked;
+  * how long the loop stood still;
+  * whether that plain thread stalled too. If it did, the GIL was held or the
+    whole process was stopped; if it did not, only the loop was blocked;
   * the CPU time the process used across the stall. Near zero means it was
     blocked or frozen, about one core means something was computing.
+
+THE STACKS ARE TAKEN WITH THE GIL HELD. From 3.0.9 to 3.1.4 it was
+`faulthandler.dump_traceback_later` that wrote them, from a C thread that does
+not wait for the GIL. That is only safe while every other thread stands still.
+A phone freezes an app in the background and lets it go on later: the timer had
+long run out and fired at the very moment all threads began to run again, read
+frames that were just being freed, and the process died without a word. In a
+test with 12 seconds of standing still it did so in 2 of 8 tries.
+
+What it costs: where one call holds the GIL, the stacks are written when it lets
+go and not while it holds it. The thread that made the call is still at it then:
+it was asked for the GIL all the time, and gives it up right after the call
+returns. A process that never lets go of the GIL again leaves no stacks.
 
 `CIRIS_STALL_DUMP_S` sets the threshold in seconds (default 5); 0 turns it off.
 On Android, where an app process inherits no environment, the system property
 `debug.ciris.stall_dump_s` does the same.
 
-EVERY DUMP IS DATED, AND EVERY DUMP IS REPORTED. A bundle from a phone on 3.0.9
-held two dumps headed only "Timeout (0:00:02)!" and no line about either in
-the main log, so neither could be placed in time or tied to a run. Three
-things were wrong, and each is closed here:
-
-  * faulthandler writes no time. Before each timer is armed the loop now
-    writes one line with the UTC time, the pid and the agent version. A timer
-    that does not fire has its line removed when the next is armed, so the
-    file holds one such line per dump, directly above it, and one for the
-    timer armed now. The line is on disk before the stall, so a process that
-    never turns its loop again still leaves a dated dump. When the loop does
-    turn, a second dated line goes directly below the dump.
-  * the report was keyed to arithmetic that disagreed with the timer. The
-    timer fires `threshold` after it was armed; the report waited for the loop
-    to be `threshold` late for a sleep of `threshold / 4`, so a stall between
-    0.75 and 1.0 of the threshold wrote a dump and no report. The report is now
-    keyed to the dump: the file grew past the timer's line, so the timer fired.
-  * the watchdog is armed before logging is configured, so its "armed" line
-    went nowhere. `announce()` is called when logging is configured and says
-    it again, with a count of any stall already recorded.
-
-Removing a line means cutting the file back, which is only safe for a file
-with one writer. Two agents started from one directory share `logs/`, so the
-watchdog takes an advisory lock on the file: the process that holds it dates
-its timers as above; one that does not (or a platform with no `flock`) only
-appends, and dates each dump with the line below it.
+The watchdog is armed before logging is configured, so its "armed" line goes
+nowhere. `announce()` is called when logging is configured and says it again,
+with a count of any stall already recorded.
 """
 
 import asyncio
-import faulthandler
 import logging
 import os
+import sys
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import IO, Optional
+from types import FrameType
+from typing import IO, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_THRESHOLD_S = 5.0
 _MAX_FILE_BYTES = 1024 * 1024
+_MAX_FRAMES = 100
 _ENV = "CIRIS_STALL_DUMP_S"
 _ANDROID_PROP = "debug.ciris.stall_dump_s"
 
@@ -96,42 +84,6 @@ def threshold_from_env() -> float:
     return max(0.0, value)
 
 
-class _ThreadHeartbeat:
-    """A plain thread that notes how late its own sleeps return.
-
-    It shares nothing with the event loop except the GIL, so the longest
-    overshoot it saw across a loop stall says whether the GIL was available.
-    """
-
-    def __init__(self, period_s: float) -> None:
-        self._period = period_s
-        self._stop = threading.Event()
-        self._lock = threading.Lock()
-        self._worst = 0.0
-        self._thread = threading.Thread(target=self._run, name="stall-heartbeat", daemon=True)
-
-    def start(self) -> None:
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop.set()
-
-    def take_worst(self) -> float:
-        """The longest overshoot since the last call, in seconds."""
-        with self._lock:
-            worst, self._worst = self._worst, 0.0
-        return worst
-
-    def _run(self) -> None:
-        while not self._stop.is_set():
-            before = time.monotonic()
-            self._stop.wait(self._period)
-            late = time.monotonic() - before - self._period
-            if late > 0:
-                with self._lock:
-                    self._worst = max(self._worst, late)
-
-
 def _identity() -> str:
     """`pid N ciris-agent V`: which process, and which build, wrote a line."""
     from ciris_engine.constants import CIRIS_VERSION
@@ -143,41 +95,48 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def _sole_writer(fd: int) -> bool:
-    """True when this process holds the file's advisory lock, so it may cut the file back."""
-    try:
-        import fcntl
-    except ImportError:
-        # Windows: no flock. The file is only ever appended to there.
-        return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return False
-    return True
+def _stack(frame: Optional[FrameType]) -> List[str]:
+    lines: List[str] = []
+    while frame is not None and len(lines) < _MAX_FRAMES:
+        lines.append(f'  File "{frame.f_code.co_filename}", line {frame.f_lineno} in {frame.f_code.co_name}')
+        frame = frame.f_back
+    return lines if frame is None else [*lines, "  ..."]
+
+
+def _stacks(first: Optional[int]) -> str:
+    """What every thread is doing, the thread `first` before the others. In faulthandler's form."""
+    # Without `threading.enumerate`: it takes a lock, and a thread that stands still can have it.
+    active: Dict[int, threading.Thread] = dict(getattr(threading, "_active", {}))
+    out: List[str] = []
+    frames = sys._current_frames()
+    for ident in sorted(frames, key=lambda i: i != first):
+        thread = active.get(ident)
+        name = "the event loop" if ident == first else thread.name if thread is not None else "not Python's"
+        out.append(f"Thread 0x{ident:016x} [{name}] (most recent call first):")
+        out += [*_stack(frames[ident]), ""]
+    return "\n".join(out)
 
 
 class StallWatchdog:
-    """Dump all stacks when the running loop stalls past `threshold_s`."""
+    """Write all stacks down when the running loop stalls past `threshold_s`."""
 
     def __init__(self, path: Path, threshold_s: float = DEFAULT_THRESHOLD_S) -> None:
         self.path = path
         self.threshold_s = threshold_s
-        self._file: Optional[IO[bytes]] = None
-        self._task: Optional["asyncio.Task[None]"] = None
-        self._heartbeat = _ThreadHeartbeat(period_s=min(0.5, threshold_s / 4))
         self.stalls_seen = 0
         self.armed_since: Optional[str] = None
         self._not_armed: Optional[str] = None
-        # True while this process is the file's one writer and dates each timer
-        # before arming it. Then everything before `_kept` is past dumps and
-        # their lines, and `_armed_end` is where the armed timer's line ends:
-        # the file is longer than that only if the timer fired.
-        self._dated = False
-        self._kept = 0
-        self._armed_end = 0
-        self._armed_at = 0.0
-        self._armed_cpu = 0.0
+        self._file: Optional[IO[bytes]] = None
+        self._task: Optional["asyncio.Task[None]"] = None
+        self._loop_thread: Optional[int] = None
+        self._who = _identity()  # an import: not while something stands still
+        self._stop = threading.Event()
+        # Of the stall that may be going on now: since when, and what the thread has seen and done of it.
+        self._lock = threading.Lock()
+        self._turned_at = 0.0
+        self._turned_cpu = 0.0
+        self._thread_late = 0.0
+        self._written = False
 
     def start(self) -> bool:
         """Arm the watchdog on the running loop. False when it cannot be armed."""
@@ -185,21 +144,16 @@ class StallWatchdog:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             if self.path.exists() and self.path.stat().st_size > _MAX_FILE_BYTES:
                 self.path.unlink()
-            # Unbuffered bytes: the timer's C thread and this class write the
-            # same descriptor, and a dated line must be on disk before a stall.
+            # Unbuffered: what is written is on disk before the stall ends.
             self._file = open(self.path, "ab", buffering=0)  # noqa: SIM115 - held for the process's life
-            self._dated = _sole_writer(self._file.fileno())
-            self._kept = os.fstat(self._file.fileno()).st_size
-            self._arm()
-        except (OSError, ValueError, RuntimeError, AttributeError) as exc:
-            # No real file descriptor, or a build without faulthandler: the
-            # watchdog is a diagnostic, never a reason not to start.
+        except OSError as exc:
+            # The watchdog is a diagnostic, never a reason not to start.
             self._not_armed = f"{type(exc).__name__}: {exc}"
             logger.warning("Stall watchdog not armed: %s", self._not_armed)
-            self._drop_armed_line()
-            self._close()
             return False
-        self._heartbeat.start()
+        self._loop_thread = threading.get_ident()
+        self._turned_at, self._turned_cpu = time.monotonic(), time.process_time()
+        threading.Thread(target=self._watch, name="stall-watch", daemon=True).start()
         self._task = asyncio.get_running_loop().create_task(self._beat(), name="stall-watchdog")
         self.armed_since = _utc_now()
         logger.info(self._armed_line())
@@ -207,7 +161,7 @@ class StallWatchdog:
 
     def _armed_line(self) -> str:
         return (
-            f"Stall watchdog armed since {self.armed_since} ({_identity()}): loop stalls over "
+            f"Stall watchdog armed since {self.armed_since} ({self._who}): loop stalls over "
             f"{self.threshold_s:g} s are written to {self.path}"
         )
 
@@ -232,6 +186,7 @@ class StallWatchdog:
             )
 
     def stop(self) -> None:
+        self._stop.set()
         if self._task is not None:
             try:
                 self._task.cancel()
@@ -239,93 +194,61 @@ class StallWatchdog:
                 # The loop it ran on is closed (an in-process restart): nothing to cancel.
                 pass
             self._task = None
-        self._heartbeat.stop()
-        try:
-            faulthandler.cancel_dump_traceback_later()
-        except (RuntimeError, AttributeError):
-            pass
-        self._drop_armed_line()
-        self._close()
+        with self._lock:
+            if self._file is not None:
+                try:
+                    self._file.close()
+                except OSError:
+                    pass
+                self._file = None
 
-    def _drop_armed_line(self) -> None:
-        """Remove the dated line of a timer that will now never fire."""
-        if self._file is None or not self._dated:
-            return
-        try:
-            if os.fstat(self._file.fileno()).st_size == self._armed_end:
-                os.ftruncate(self._file.fileno(), self._kept)
-        except OSError:
-            pass
-
-    def _close(self) -> None:
-        if self._file is not None:
-            try:
-                self._file.close()
-            except OSError:
-                pass
-            self._file = None
-
-    def _arm(self) -> None:
-        """Date a new timer, then start it. The previous timer must be cancelled already."""
-        if self._file is None:
-            return
-        fd = self._file.fileno()
-        if self._dated:
-            try:
-                # The previous timer did not fire, or its dump is before
-                # `_kept`: cut back to the last thing worth keeping, or the
-                # file would gain a line every `threshold / 4` seconds for ever.
-                os.ftruncate(fd, self._kept)
-                self._file.write(
-                    f"=== {_utc_now()} {_identity()}: the event loop turned. Stacks directly below this line "
-                    f"were taken {self.threshold_s:g} s after it, the loop not having turned since ===\n".encode()
-                )
-            except OSError as exc:
-                # A file that cannot be cut back must not grow without bound.
-                # Stop dating timers; each dump is still dated by its report.
-                self._dated = False
-                logger.warning("Stall watchdog: each dump is now dated by the line below it only: %s", exc)
-            self._armed_end = os.fstat(fd).st_size
-        self._armed_at = time.monotonic()
-        self._armed_cpu = time.process_time()
-        faulthandler.dump_traceback_later(self.threshold_s, repeat=False, file=self._file)
-
-    def _timer_fired(self, now: float) -> bool:
-        """True when the timer armed last wrote its stacks. Call with the timer cancelled."""
-        if self._file is not None and self._dated:
-            # The one writer: the file is longer than the timer's dated line.
-            return os.fstat(self._file.fileno()).st_size > self._armed_end
-        # A shared file's size says nothing about this process: go by the clock
-        # the timer itself runs on. It fires `threshold_s` after it is armed.
-        return now - self._armed_at >= self.threshold_s
+    def _watch(self) -> None:
+        """The plain thread. It shares nothing with the loop but the GIL, so how late its own sleeps return says whether
+        the GIL could be had."""
+        period = min(0.5, self.threshold_s / 4)
+        while True:
+            before = time.monotonic()
+            if self._stop.wait(period):
+                return
+            now = time.monotonic()
+            with self._lock:
+                self._thread_late = max(self._thread_late, now - before - period)
+                stood_still = now - self._turned_at
+                if not self._written and stood_still >= self.threshold_s:
+                    self._written = self._write(
+                        f"=== {_utc_now()} {self._who}: the event loop has not turned for {stood_still:.1f} s. "
+                        f"What every thread is doing ===\n{_stacks(self._loop_thread)}"
+                    )
 
     async def _beat(self) -> None:
-        period = self.threshold_s / 4
         while True:
-            await asyncio.sleep(period)
-            now = time.monotonic()
-            cpu = time.process_time()
-            # Returns once a dump in progress is complete, so the size is final.
-            faulthandler.cancel_dump_traceback_later()
-            fired = self._timer_fired(now)
-            # How long the loop went without turning, measured as the timer
-            # measures it: from the arming. Up to `period` of it is this sleep.
-            stalled = now - self._armed_at
-            thread_late = self._heartbeat.take_worst()
-            if fired:
-                self._report(stalled, thread_late, cpu - self._armed_cpu)
-            self._arm()
+            await asyncio.sleep(self.threshold_s / 4)
+            now, cpu = time.monotonic(), time.process_time()
+            with self._lock:
+                # From one turn to the next. Up to a quarter of the threshold of it is this sleep.
+                stalled, cpu_used = now - self._turned_at, cpu - self._turned_cpu
+                self._turned_at, self._turned_cpu = now, cpu
+                late, self._thread_late = self._thread_late, 0.0
+                written, self._written = self._written, False
+            if written or stalled >= self.threshold_s:
+                self._report(describe_stall(stalled, late, cpu_used), written)
 
-    def _report(self, stalled: float, thread_late: float, cpu_used: float) -> None:
+    def _report(self, line: str, written: bool) -> None:
         self.stalls_seen += 1
-        line = describe_stall(stalled, thread_late, cpu_used)
-        logger.warning("%s Stacks at the %g s mark: %s", line, self.threshold_s, self.path)
-        if self._file is not None:
-            try:
-                self._file.write(f"^ {_utc_now()} {_identity()}: {line}\n\n".encode())
-                self._kept = os.fstat(self._file.fileno()).st_size
-            except OSError:
-                pass
+        # After a freeze the loop can turn before the thread has looked. Then nobody stood still any more.
+        where = f"Stacks: {self.path}" if written else "It went on before the stacks could be taken"
+        logger.warning("%s %s", line, where)
+        with self._lock:
+            self._write(f"^ {_utc_now()} {self._who}: {line}\n\n")
+
+    def _write(self, text: str) -> bool:
+        if self._file is None:
+            return False
+        try:
+            self._file.write(text.encode("utf-8", errors="replace"))
+        except OSError:
+            return False
+        return True
 
 
 def describe_stall(stalled: float, thread_late: float, cpu_used: float) -> str:

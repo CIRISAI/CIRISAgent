@@ -93,6 +93,33 @@ class Move(Story):
         self.say(f"{name}: rows for one answer: {self.more(rows, self.rows(place), talks)}")
         self.say(f"{name}: the store grew by {after - size:.1f} MB: {self.grown(tables, tables2)}")
 
+    def counters(self, place: Place) -> Dict[str, float]:
+        """Every number of the node's metrics, by its path."""
+        found: Dict[str, float] = {}
+
+        def walk(value: Any, path: str) -> None:
+            if isinstance(value, dict):
+                for k, v in value.items():
+                    walk(v, f"{path}.{k}" if path else str(k))
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                found[path] = float(value)
+
+        answer = place.ask("GET", f"{NODE}/v1/federation/metrics")
+        walk(answer.get("data") or answer, "")
+        return found
+
+    def at_rest(self, place: Place, when: str) -> None:
+        """A minute in which nobody does anything: how much processor, and what the node counted in it."""
+        before = self.counters(place)
+        cores = self.idle(60)
+        after = self.counters(place)
+        records = self.rows(place).get("local_agent_records", 0)
+        moved = sorted(((after[k] - before.get(k, 0.0), k) for k in after), reverse=True)
+        self.say(f"at rest, {when}: {cores:.4f} cores, with {records:.0f} records")
+        for d, k in moved[:28]:
+            if d > 0:
+                print(f"         {d:12.0f}  {k}", flush=True)
+
     def comes_up(self, place: Place, cores: float) -> float:
         place.start()
         self.slow.holds(place.process.pid)  # type: ignore[union-attr]
@@ -167,7 +194,9 @@ class Move(Story):
         time.sleep(60)
         self.check("a second start moves nothing again", not self.put_lines(one), str(self.put_lines(one))[:300])
         self.say(f"in the first {time.monotonic() - began:.0f} s of the second start: {self.slow.used() - self.at_start:.1f} s of processor")
-        self.say(f"at rest after that: {self.idle(60):.3f} cores, with {self.rows(one).get('local_agent_records', 0):.0f} records")
+        self.at_rest(one, "a minute after the second start")
+        time.sleep(args.rest)
+        self.at_rest(one, f"{(time.monotonic() - began) / 60:.0f} minutes after it")
         errors = [line for line in one.said("ERROR") if "registry" not in line and "trust-root" not in line]
         self.say(f"{len(errors)} errors in the log of the last start; written down: {self.written_down(one)}")
         for line in errors[:6]:
@@ -183,6 +212,7 @@ def main() -> int:
     parser.add_argument("--nodes", type=int, default=2000)
     parser.add_argument("--cores", type=float, default=1.0)
     parser.add_argument("--limit", type=float, default=1200.0)
+    parser.add_argument("--rest", type=float, default=480.0, help="seconds between the two looks at a minute of rest")
     args = parser.parse_args()
     out = args.out.resolve()
     one, two = Versioned(1, out), Versioned(2, out)

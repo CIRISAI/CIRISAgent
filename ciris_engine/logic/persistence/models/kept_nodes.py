@@ -1,7 +1,7 @@
 """Which nodes of its graph the agent keeps in every place it runs in (CIRISAgent#840).
 
 One agent can run on several devices of its owner's, each with a store of its own. What it knows and has decided is the
-same in all of them: each such node has a record, a row signed by the agent and sealed to the agent's own keys, and
+same in all of them: each such node has a record, a row signed by the agent and sealed to it and its owner, and
 ciris-server carries those rows between the devices the way it carries a person's own content between theirs.
 
 What one running process notes about itself stays on its device: measurements, audit entries, summaries, when it started,

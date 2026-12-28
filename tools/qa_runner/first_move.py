@@ -46,6 +46,12 @@ class Move(Story):
         diff = sorted(((after.get(t, 0) - before.get(t, 0), t) for t in after), reverse=True)
         return ", ".join(f"{t} +{d / times:.1f}" for d, t in diff[:9] if d > 0) or "none"
 
+    def written_down(self, place: Place) -> str:
+        """What the place notes of the agent's records: as which agent everything was put, and who owns it."""
+        with closing(sqlite3.connect(f"file:{place.home}/data/ciris_engine.db?mode=ro", uri=True)) as store:
+            wanted = "SELECT node_id, attributes FROM cirisgraph_nodes WHERE node_id LIKE 'agent_records/%' OR node_id = 'agent/owned'"
+            return "; ".join(f"{i} {str(a)[:200]}" for i, a in store.execute(wanted)) or "nothing"
+
     def grown(self, before: Dict[str, float], after: Dict[str, float]) -> str:
         diff = sorted(((after.get(t, 0) - before.get(t, 0), t) for t in {*before, *after}), reverse=True)
         return ", ".join(f"{t} +{d:.1f}" for d, t in diff[:7] if d > 0.05) or "nothing"
@@ -151,6 +157,7 @@ class Move(Story):
         after, tables2 = self.sizes(one)
         self.say(f"the store: {after:.1f} MB, it grew by {after - size:.1f}: {self.grown(tables, tables2)}")
         self.say(f"rows: {self.more(rows, self.rows(one))}")
+        self.say(f"written down: {self.written_down(one)}")
         self.work(one, "new", 40, 8)
         self.slow.cores(0)
         one.stop()
@@ -161,7 +168,7 @@ class Move(Story):
         self.check("a second start moves nothing again", not self.put_lines(one), str(self.put_lines(one))[:300])
         self.say(f"in the first {time.monotonic() - began:.0f} s of the second start: {self.slow.used() - self.at_start:.1f} s of processor")
         errors = [line for line in one.said("ERROR") if "registry" not in line and "trust-root" not in line]
-        self.say(f"{len(errors)} errors in the log of the last start")
+        self.say(f"{len(errors)} errors in the log of the last start; written down: {self.written_down(one)}")
         for line in errors[:6]:
             print("      ", line[:260], flush=True)
         self.slow.cores(0)

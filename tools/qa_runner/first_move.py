@@ -36,6 +36,16 @@ class Move(Story):
             self.say(f"   sizes of the tables cannot be read: {exc}")
         return total, tables
 
+    def rows(self, place: Place) -> Dict[str, float]:
+        """How many rows each table of the store has."""
+        with closing(sqlite3.connect(f"file:{place.home}/data/ciris_engine.db?mode=ro", uri=True)) as store:
+            names = [n for (n,) in store.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+            return {n: float(store.execute(f'SELECT COUNT(*) FROM "{n}"').fetchone()[0]) for n in names}
+
+    def more(self, before: Dict[str, float], after: Dict[str, float], times: int = 1) -> str:
+        diff = sorted(((after.get(t, 0) - before.get(t, 0), t) for t in after), reverse=True)
+        return ", ".join(f"{t} +{d / times:.1f}" for d, t in diff[:9] if d > 0) or "none"
+
     def grown(self, before: Dict[str, float], after: Dict[str, float]) -> str:
         diff = sorted(((after.get(t, 0) - before.get(t, 0), t) for t in {*before, *after}), reverse=True)
         return ", ".join(f"{t} +{d:.1f}" for d, t in diff[:7] if d > 0.05) or "nothing"
@@ -57,13 +67,15 @@ class Move(Story):
         """Small tasks: so many memories stored over the API, and so many questions answered."""
         rest = self.idle(20)
         size, tables = self.sizes(place)
+        rows = self.rows(place)
         began, used = time.monotonic(), self.slow.used()
         for i in range(writes):
             place.keeps(f"{name}-{i}", {"content": f"{i} {WORDS}"})
         took = time.monotonic() - began
         time.sleep(5)
         cpu = self.slow.used() - used - rest * (time.monotonic() - began)
-        self.say(f"{name}: a memory stored takes {1000 * took / writes:.0f} ms and {1000 * cpu / writes:.0f} ms of processor")
+        self.say(f"{name}: a memory stored takes {1000 * took / writes:.0f} ms and {1000 * cpu / writes:.0f} ms of processor; rows for one: {self.more(rows, self.rows(place), writes)}")
+        rows = self.rows(place)
         began, used, waits = time.monotonic(), self.slow.used(), []
         for i in range(talks):
             waits.append(self.timed(lambda: place.says(f"good morning number {i}")))
@@ -72,6 +84,7 @@ class Move(Story):
         waits.sort()
         self.say(f"{name}: an answer takes {waits[len(waits) // 2]:.1f} s (longest {waits[-1]:.1f}) and {cpu / talks:.2f} s of processor; idle {rest:.3f} cores")
         after, tables2 = self.sizes(place)
+        self.say(f"{name}: rows for one answer: {self.more(rows, self.rows(place), talks)}")
         self.say(f"{name}: the store grew by {after - size:.1f} MB: {self.grown(tables, tables2)}")
 
     def comes_up(self, place: Place, cores: float) -> float:
@@ -125,6 +138,7 @@ class Move(Story):
         self.slow.cores(0)
         one.stop()
         size, tables = self.sizes(one)
+        rows = self.rows(one)
         self.say(f"the store: {size:.1f} MB")
 
         one.version = new  # type: ignore[attr-defined]
@@ -136,6 +150,7 @@ class Move(Story):
             self.say(f"   {line}")
         after, tables2 = self.sizes(one)
         self.say(f"the store: {after:.1f} MB, it grew by {after - size:.1f}: {self.grown(tables, tables2)}")
+        self.say(f"rows: {self.more(rows, self.rows(one))}")
         self.work(one, "new", 40, 8)
         self.slow.cores(0)
         one.stop()

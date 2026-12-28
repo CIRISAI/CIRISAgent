@@ -20,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {nodes: 60, cores: 1.0, limit: 40}
+          - {nodes: 2000, cores: 1.0, limit: 1500}
+          - {nodes: 60, cores: 1.0, limit: 300}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       OLD: v3.1.4-stable
@@ -47,20 +48,15 @@ jobs:
           unzip -q wheelold/*.whl -d srvold
           ls -l wheel wheelold
       - name: The move
-        env:
-          CIRIS_MOCK_LLM: 'true'
-          CIRIS_TRACE_RUN_KIND: qa
-          CIRIS_NODE_IDENTITY_TTL_S: '86400'
-          CIRIS_API_RATE_LIMIT_ENABLED: 'false'
-          CIRIS_API_RATE_LIMIT_PER_MINUTE: '100000'
-          PYTHONUNBUFFERED: '1'
-          PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           export SITE=$(python -c 'import site; print(site.getsitepackages()[0])')
           rm -rf "$SITE/ciris_server" "$SITE"/ciris_server-*.dist-info "$SITE/ciris_server.libs"
           export PYTHONPATH="$PWD/srvold:$SITE"
-          sudo -E env "PATH=$PATH" "PYTHONPATH=$PYTHONPATH" "SITE=$SITE" "$(which python)" -m tools.qa_runner.first_move --out "$RUNNER_TEMP/out" \
+          sudo env "PATH=$PATH" "PYTHONPATH=$PYTHONPATH" "SITE=$SITE" CIRIS_MOCK_LLM=true CIRIS_TRACE_RUN_KIND=qa \
+            CIRIS_NODE_IDENTITY_TTL_S=86400 CIRIS_API_RATE_LIMIT_ENABLED=false CIRIS_API_RATE_LIMIT_PER_MINUTE=100000 \
+            PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 RUST_MIN_STACK=8388608 \
+            "$(which python)" -m tools.qa_runner.first_move --out "$RUNNER_TEMP/out" \
             --old "$PWD/released" "$PWD/srvold" --new "$PWD" "$PWD/srvnew" --nodes ${{ matrix.nodes }} --cores ${{ matrix.cores }} --limit ${{ matrix.limit }} 2>&1 | tee story.txt
           rc=${PIPESTATUS[0]}
           { echo '```'; grep -E '^\[|^ +' story.txt | cut -c1-330; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

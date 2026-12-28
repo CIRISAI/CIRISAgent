@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
@@ -359,7 +360,22 @@ def initialize_database(db_path: Optional[str] = None) -> None:
             time.monotonic() - started,
             e,
         )
+        if _written_by_a_newer_version(e):
+            raise RuntimeError(OPENED_BY_A_NEWER_VERSION) from e
         raise
+
+
+#: Persist's store goes one way: a version that knows fewer of its steps refuses it, and touches nothing.
+OPENED_BY_A_NEWER_VERSION = (
+    "This data was last used by a newer version of CIRIS, and this version cannot read it. Nothing was changed. "
+    "Install the newer version again, or put back the copy of the data you made before the update."
+)
+
+
+def _written_by_a_newer_version(error: Exception) -> bool:
+    """The store holds a step this version doesn't have. Persist says it in the words of its tool ("migration V318__... is
+    missing from the filesystem"), which nobody who went back to an older CIRIS can make anything of."""
+    return re.search(r"migration V\d+__\w+ is missing from the filesystem", str(error)) is not None
 
 
 def _persist_dsn(db_path: str) -> str:

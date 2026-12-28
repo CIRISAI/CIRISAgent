@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 For everybody, with ciris-server 0.7.10 and ciris-client 0.8.2: 3.1.3 came out for Windows, macOS, Linux and servers, but not for `pip`, Android and the iPhone. If you come from 3.1.2, read 3.1.3 below as well. The server and the app have notes of their own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.10 and https://github.com/CIRISAI/CIRISClient/releases/tag/v0.8.2
 
+### Security
+- **On phones, CIRIS trusts the current list of certificate issuers.** The old one still included an issuer that others stopped trusting in October, because private keys below it had become known (CVE-2026-144304). Somebody who can change what goes over your network could have posed as your AI provider on an iPhone, and as our server for credits on both phones. We know of nobody who did.
+- **A PDF made for it can no longer keep CIRIS on a phone busy without end.**
+- **Your consent history and data export now show only your own entries.** Until now, anyone signed in to the same assistant could also see other people's consent changes there, including the reasons they gave.
+
 ### New
 - **Video and screen sharing with up to four people** in a call, on phones and computers. Everybody in it needs this version; with somebody in a browser it stays at two. While somebody shares a screen, you can still give one person the big place. We have not tried four with Windows or with an old Android phone.
 - **The picture follows the line.** When it gets narrow, your camera or your shared screen gets smaller or pauses first, and the sound goes on. When there is room again, the picture comes back. We have not tried this on a slow line with real phones.

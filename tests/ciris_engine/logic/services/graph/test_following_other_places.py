@@ -331,8 +331,12 @@ class TestConsent:
             anonymized.anonymize_user_profile.assert_awaited_with("42")
 
     @pytest.mark.asyncio
-    async def test_a_decay_goes_on_after_a_restart_until_it_is_complete(self, consents: ConsentService) -> None:
+    async def test_a_decay_goes_on_after_a_restart_until_it_is_complete(
+        self, consents: ConsentService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         self._consent("42", ConsentStream.PARTNERED)
+        # A withdrawal forgets at once. Here the agent was stopped before it could.
+        monkeypatch.setattr(consents.forgetting, "let_go", AsyncMock())
         await consents.revoke_consent("42", "enough")
         decay = get_graph_node("consent_decay/42", GraphScope.LOCAL)
         assert decay is not None and isinstance(decay.attributes, dict)

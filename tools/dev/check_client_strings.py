@@ -246,6 +246,17 @@ def overwrite_from_client(client: Dict[str, object], bundle: Dict[str, object]) 
     return counts
 
 
+def copies_that_differ(names: List[str]) -> List[str]:
+    """The files in apps/ that aren't the bundle's, byte for byte. A phone reads its own copy: a key that only the
+    bundle has renders raw there, in whichever language it is missing (12-27: a test app with the texts of 0.8.0)."""
+    return [
+        str((mirror / name).relative_to(ROOT))
+        for mirror in MIRRORS
+        for name in names
+        if not (mirror / name).is_file() or (mirror / name).read_bytes() != (BUNDLE / name).read_bytes()
+    ]
+
+
 def client_version() -> str:
     override = os.environ.get("CIRIS_CLIENT_VERSION", "").strip()
     if override:
@@ -349,7 +360,15 @@ def main() -> int:
             f"FAIL: {len(english)} English text(s) are not ciris-client {version}'s own, so the app says something its "
             "screens no longer do. Fix: python tools/dev/check_client_strings.py --since <the release this pin replaces>"
         )
-    if total or english:
+    copies = copies_that_differ([path.name for path in locales])
+    for name in copies[:20]:
+        print(f"  not the bundle's own text: {name}")
+    if copies:
+        print(
+            f"FAIL: {len(copies)} copy(ies) in apps/ differ from {BUNDLE.relative_to(ROOT)}: the phones read these, in every "
+            "language. Fix: python tools/dev/check_client_strings.py --merge"
+        )
+    if total or english or copies:
         return 1
     print(f"OK: every ciris-client {version} string is in the bundle ({len(locales)} locales)")
     return 0

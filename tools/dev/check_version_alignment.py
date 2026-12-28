@@ -133,6 +133,15 @@ def _check_substrate_client_version() -> list[str]:
                 f"apps/android/build.gradle ciris-server pin: {g.group(1)} != {pin.group(1)} (requirements.txt)"
             )
 
+    # The desktop installers are wrapped with the server's own files, and without a version it takes those of its main.
+    build = ROOT / ".github/workflows/build.yml"
+    if build.exists():
+        named = re.findall(r"^\s+server_ref: (\S+)$", build.read_text(encoding="utf-8"), re.M)
+        if named != [f"v{pin.group(1)}"]:
+            errors.append(
+                f".github/workflows/build.yml server_ref of the desktop installers: {named or 'missing'} != v{pin.group(1)} (requirements.txt)"
+            )
+
     return errors
 
 

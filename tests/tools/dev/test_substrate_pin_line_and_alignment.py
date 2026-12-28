@@ -89,3 +89,19 @@ def test_the_repo_requirements_file_is_well_formed():
     text = (ROOT / "requirements.txt").read_text()
     assert module._unparseable_requirement_lines(text) == []
     assert "\nciris-server==" in "\n" + text
+
+
+@pytest.mark.parametrize(
+    "line, wrong",
+    [
+        ("      server_ref: v0.7.10\n", False),
+        ("      server_ref: v0.7.9\n", True),  # an older server's installer files
+        ("", True),  # none named: the installers would be wrapped with the files of the server's main
+    ],
+)
+def test_the_installers_are_wrapped_with_the_files_of_the_pinned_server(monkeypatch, tmp_path, line, wrong):
+    flows = tmp_path / ".github" / "workflows"
+    flows.mkdir(parents=True)
+    (flows / "build.yml").write_text("jobs:\n  desktop-installers:\n    with:\n      agent_ref: x\n" + line)
+    errors = _check(monkeypatch, tmp_path, "ciris-server==0.7.10  # x\nciris-client==0.8.2\n")
+    assert any("server_ref" in e for e in errors) is wrong

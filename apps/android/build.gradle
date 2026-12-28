@@ -57,7 +57,7 @@ android {
         // Chaquopy Python configuration
         python {
             version "3.10"
-            buildPython "/usr/bin/python3.10"
+            buildPython System.getenv("CIRIS_BUILD_PYTHON") ?: "/usr/bin/python3.10"  // tools/release/android_release.py finds it
             // Extract packages to real filesystem so they can be scanned for code integrity
             // ciris_engine MUST be included for startup hash verification to work!
             // ciris_edge added in 2.9.4 — Edge is the third leg of the

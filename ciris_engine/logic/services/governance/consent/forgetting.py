@@ -21,6 +21,11 @@ room or of somebody else who is here, whatever they said about it.
 WHO CANNOT RUN OUT OF TIME: a name that is no one person's (``NO_ONE_PERSON``), the agent itself, and somebody the agent
 was only told about. It can write ``user/Maria`` in its notes. She never wrote to it, and the note is of whoever told it.
 
+IN SEVERAL PLACES (CIRISAgent#840): what the agent forgets of somebody in one place it forgets in all of them. So only
+the place where they wrote last decides that their 14 days are over. One that was off for a month has not heard that
+they went on writing elsewhere, and would delete them everywhere at its first sweep. The others hear its word and then
+forget what is their own: tasks, thoughts, archive, keys, chat. A withdrawal counts at once wherever it is heard.
+
 THE OLD CHAT is shown to nobody from ``forget_before`` on, neither to them nor to the model. Its rows are deleted with a
 store that has a call for it; until then the record says that they are owed, and which tasks they belong to.
 """
@@ -46,6 +51,8 @@ from ciris_engine.logic.persistence.models.agreements import (
     begin_agreement,
     note_on_agreement,
     note_on_forgetting,
+    renewed,
+    this_place,
 )
 from ciris_engine.logic.persistence.models.graph import (
     add_graph_node,
@@ -114,6 +121,9 @@ _TWIN_PREFIX = "consent_user/"
 
 #: Written at the first start with a version that forgets.
 _BEGAN = "consent_forgetting_began"
+
+#: Written once every agreement from before 3.1.5 says where its person wrote last.
+_TOOK_OVER = "consent_forgetting_took_over"
 
 #: The rows of an old chat are asked for again this often at most.
 _ROWS_AGAIN = timedelta(days=1)
@@ -293,11 +303,14 @@ class Forgetting:
         self._time_service = time_service
         self._is_kept = is_kept
         self._drop_from_memory = drop_from_memory
+        #: In how many places the agent runs, as far as the node knows; 0: it has not said so yet.
+        self.places: Callable[[], int] = lambda: 1
         self._on_forgotten = on_forgotten
         self._filter = filter_service
         self._secrets = secrets_service
         self._archive_dir = archive_dir
         self._begun = False
+        self._took_over = False
         self._begin_lock = asyncio.Lock()
         self._one_at_a_time = asyncio.Lock()
         #: Something may have been deleted since the side log was last emptied. After a start nobody knows.
@@ -331,6 +344,7 @@ class Forgetting:
         if not await self.begin():
             return Forgotten()
         async with self._one_at_a_time:
+            await asyncio.to_thread(self._take_over)
             agreements = await asyncio.to_thread(all_agreements)
             due = await self._who_is_due(agreements)
             # Who was broken off may have been stopped after the last deletion and before the side log was emptied.
@@ -376,6 +390,40 @@ class Forgetting:
     # Who
     # ------------------------------------------------------------------
 
+    def _take_over(self) -> None:
+        """Once: who has written until now wrote here last. Until 3.1.5 nobody wrote down where that was. An agent that
+        runs in several places by then has it from the place where it ran alone."""
+        if self._took_over or not self.places():
+            return  # done, or it cannot be said yet: the next sweep asks again
+        if self.places() == 1 and get_graph_node(_TOOK_OVER, GraphScope.LOCAL) is None:
+            place = this_place(self._time_service)
+            for agreement in all_agreements():
+                if agreement.renewed_in is None:
+                    self.note(agreement.person, {"renewed_in": place})
+            self._mark(_TOOK_OVER)
+        self._took_over = True
+
+    def is_anothers(self, agreement: Agreement) -> bool:
+        """Whether their time runs in another place the agent runs in: they wrote last there."""
+        if self.places() == 1:
+            return False  # there is none, or it was ended
+        return agreement.renewed_in != this_place(self._time_service)
+
+    def _mark(self, node_id: str) -> None:
+        """Write down that something was done that is done once in the life of a home."""
+        now = self._time_service.now()
+        add_graph_node(
+            GraphNode(
+                id=node_id,
+                type=NodeType.CONSENT,
+                scope=GraphScope.LOCAL,
+                attributes={"at": now.isoformat()},
+                updated_by="consent_manager",
+                updated_at=now,
+            ),
+            self._time_service,
+        )
+
     def _first_start(self) -> None:
         if get_graph_node(_BEGAN, GraphScope.LOCAL) is not None:
             return
@@ -385,23 +433,13 @@ class Forgetting:
             if agreement.stream != ConsentStream.TEMPORARY or agreement.withdrawn():
                 continue
             if agreement.expires_at is None or agreement.expires_at < until:
-                self.note(agreement.person, {"expires_at": until.isoformat()})
+                self.note(agreement.person, renewed(until, self._time_service))
         for node in get_nodes_by_type(NodeType.CONSENT.value, GraphScope.LOCAL, limit=1_000_000):
             if node.id.startswith(_TWIN_PREFIX):
                 person = node.id[len(_TWIN_PREFIX) :]
                 begin_agreement(person, until, "Default TEMPORARY consent on user creation", self._time_service)
                 delete_graph_node(node.id, GraphScope.LOCAL)
-        add_graph_node(
-            GraphNode(
-                id=_BEGAN,
-                type=NodeType.CONSENT,
-                scope=GraphScope.LOCAL,
-                attributes={"at": now.isoformat()},
-                updated_by="consent_manager",
-                updated_at=now,
-            ),
-            self._time_service,
-        )
+        self._mark(_BEGAN)
         logger.info("From now on people are forgotten %d days after their last message", TEMPORARY_TERM.days)
 
     async def _who_is_due(self, agreements: List[Agreement]) -> Dict[str, datetime]:
@@ -421,6 +459,12 @@ class Forgetting:
                 due[agreement.person] = now  # what the answer to their question left behind
         if ran_out:
             wrote = await asyncio.to_thread(self._last_messages, now - TEMPORARY_TERM, now)
+            anothers = await asyncio.to_thread(lambda: {a.person for a in ran_out if self.is_anothers(a)}) - set(wrote)
+            if anothers:
+                logger.info(
+                    "Left to the place where they wrote last: %d person(s) whose 14 days are over", len(anothers)
+                )
+                ran_out = [agreement for agreement in ran_out if agreement.person not in anothers]
             silent = {agreement.person for agreement in ran_out} - set(wrote)
             only_names = await asyncio.to_thread(self._only_names, silent)
             for agreement in ran_out:
@@ -444,8 +488,8 @@ class Forgetting:
 
     async def _renew(self, person: str, last_message: datetime) -> None:
         logger.warning("An agreement had run out although its person wrote within the term: renewed")
-        until = (last_message + TEMPORARY_TERM).isoformat()
-        await asyncio.to_thread(self.note, person, {"expires_at": until})
+        until = last_message + TEMPORARY_TERM
+        await asyncio.to_thread(lambda: self.note(person, renewed(until, self._time_service)))
         self._drop_from_memory(person)
 
     async def without_an_end(self, name: str) -> None:

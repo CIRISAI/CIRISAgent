@@ -117,7 +117,7 @@ class TestSettings:
         delete_graph_node("config:greeting", GraphScope.LOCAL)
         await config_service.on_agent_graph_changes(_changed("config:greeting"))
         assert await config_service.get_config("greeting") is None
-        assert told == []
+        assert told == [("greeting", "hello", None)], "whoever holds a copy lets go of it"
 
     @pytest.mark.asyncio
     async def test_other_nodes_cost_no_reading(
@@ -335,7 +335,7 @@ class TestConsent:
         self, consents: ConsentService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self._consent("42", ConsentStream.PARTNERED)
-        # A withdrawal forgets at once. Here the agent was stopped before it could.
+        # A withdrawal forgets at once. Here the agent was stopped before it could, and starts without the means to.
         monkeypatch.setattr(consents.forgetting, "let_go", AsyncMock())
         await consents.revoke_consent("42", "enough")
         decay = get_graph_node("consent_decay/42", GraphScope.LOCAL)

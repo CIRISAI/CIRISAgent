@@ -70,6 +70,11 @@ _NOTE_IDS: Dict[NodeType, Pattern[str]] = {
             )
         )
     ),
+    # How far this place has come with forgetting somebody, and what it still owes them: each has tasks, an archive, keys
+    # and a filter of its own (governance/consent/forgetting.py). The agreements themselves are kept.
+    NodeType.CONSENT: re.compile(
+        r"consent_forgetting(@[^/]+)?/.+|consent_forgetting_(began|took_over)|consent_owed/.+"
+    ),
     # Peers this device knows, and what it has sent (runtime/bootstrap_peers.py, the accord metrics adapter).
     NodeType.CONFIG: re.compile(r"(canonical_peer|organic_peer|accord_metrics)/.+"),
 }

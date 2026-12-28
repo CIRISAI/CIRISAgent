@@ -222,11 +222,13 @@ def _create_founding_partnership(wa_id: str, ingress_user_id: Optional[str] = No
                          ("provider:external_id") that ingress auth resolves to.
     """
     from ciris_engine.logic.persistence import add_graph_node
+    from ciris_engine.logic.persistence.models.agreements import agreed
     from ciris_engine.logic.services.lifecycle.time.service import TimeService
     from ciris_engine.schemas.consent.core import ConsentCategory, ConsentStatus, ConsentStream
     from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 
     now = datetime.now(timezone.utc)
+    time_service = TimeService()
 
     consent_user_id = ingress_user_id if ingress_user_id else wa_id
 
@@ -267,12 +269,12 @@ def _create_founding_partnership(wa_id: str, ingress_user_id: Optional[str] = No
             "approval_task_id": None,  # No task — founding partnership via setup wizard
             "founding_partnership": True,  # Distinguishes from bilateral consent flow
             "linked_wa_id": wa_id,  # WA certificate that owns this consent
+            **agreed(time_service),
         },
         updated_by="setup_wizard",
         updated_at=now,
     )
 
-    time_service = TimeService()
     add_graph_node(node, time_service)
     # FALSE POSITIVE (py/clear-text-logging-sensitive-data). `node_id` is a graph
     # node key -- `consent/{user_id}` -- where user_id is the owner's WA id (or,

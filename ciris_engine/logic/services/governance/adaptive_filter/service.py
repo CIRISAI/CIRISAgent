@@ -133,10 +133,21 @@ class AdaptiveFilterService(BaseService, AdaptiveFilterServiceProtocol):
 
         The settings are taken as they are. Of a person, what was learned last stands; one who is no longer among the
         profiles was taken out on purpose (``anonymize_user_profile``), and not because the other place never met them.
+        A setting that is gone altogether was taken back: it begins anew, and what is held here is not saved again.
         """
-        if self._config is None or new.dict_value == self._saved.get(key):
+        if self._config is None:
             return
         mine = self._config.user_profiles
+        if new.value is None:
+            self._saved.pop(key, None)
+            if key == self._config_key:
+                self._config = self._create_default_config()
+                self._config.user_profiles = mine
+            elif key == self._profiles_key:
+                self._config.user_profiles = {}
+            return
+        if new.dict_value == self._saved.get(key):
+            return
         if key == self._config_key:
             settings = AdaptiveFilterConfig.model_validate(new.dict_value or {})
             # An older agent keeps the profiles in here.

@@ -75,15 +75,27 @@ class TestShutdownContinuity:
         from ciris_engine.logic.runtime.shutdown_continuity import update_identity_with_shutdown_reference
 
         runtime = MagicMock()
-        runtime.agent_identity.core_profile = MagicMock()
-        runtime.agent_identity.identity_metadata.modification_count = 0
+        stored = MagicMock()
+        stored.identity_metadata.modification_count = 0
         runtime.identity_manager._save_identity_to_graph = AsyncMock()
 
-        await update_identity_with_shutdown_reference(runtime, "shutdown_12345")
+        with patch("ciris_engine.logic.persistence.models.identity.retrieve_agent_identity", return_value=stored):
+            await update_identity_with_shutdown_reference(runtime, "shutdown_12345")
 
         assert runtime.agent_identity.core_profile.last_shutdown_memory == "shutdown_12345"
         assert runtime.agent_identity.identity_metadata.modification_count == 1
         runtime.identity_manager._save_identity_to_graph.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_an_identity_that_was_taken_back_is_not_written_again(self) -> None:
+        """Its owner can take back what the agent keeps. The copy in memory does not bring it back at the stop (#840)."""
+        from ciris_engine.logic.runtime.shutdown_continuity import update_identity_with_shutdown_reference
+
+        runtime = MagicMock()
+        runtime.identity_manager._save_identity_to_graph = AsyncMock()
+        with patch("ciris_engine.logic.persistence.models.identity.retrieve_agent_identity", return_value=None):
+            await update_identity_with_shutdown_reference(runtime, "shutdown_12345")
+        runtime.identity_manager._save_identity_to_graph.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_what_was_changed_while_it_ran_is_not_undone(self) -> None:

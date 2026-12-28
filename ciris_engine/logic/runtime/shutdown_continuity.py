@@ -102,10 +102,15 @@ async def update_identity_with_shutdown_reference(runtime: Any, shutdown_node_id
 
     # The copy in memory is from the start of this process, and all of it is written: what was changed in the graph since,
     # by an admin or in another place the agent runs in, would be undone (CIRISAgent#840). (What a Wise Authority approves
-    # is a node of its own and is not touched here.)
+    # is a node of its own and is not touched here.) Where the graph has none any more, its owner took it back, and what
+    # this process remembers is not written again.
     from ciris_engine.logic.persistence.models.identity import retrieve_agent_identity
 
-    runtime.agent_identity = retrieve_agent_identity() or runtime.agent_identity
+    stored = retrieve_agent_identity()
+    if stored is None:
+        logger.warning("The graph has no identity of the agent's that can be read; this stop is not entered in it")
+        return
+    runtime.agent_identity = stored
 
     runtime.agent_identity.core_profile.last_shutdown_memory = shutdown_node_id
 

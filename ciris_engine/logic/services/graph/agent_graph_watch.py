@@ -11,6 +11,7 @@ It is a part of the memory service, started and stopped with it.
 import asyncio
 import logging
 import threading
+import time
 from typing import Awaitable, Callable, List, Optional
 
 from ciris_engine.logic.persistence.models.agent_graph import put_everything_again
@@ -24,6 +25,11 @@ SECONDS_BETWEEN = 5.0
 SECONDS_AFTER_FAILING = 600.0
 #: How long a stop waits for the write that is being made.
 SECONDS_TO_STOP = 10.0
+#: After this long without an answer no node in this process keeps the agent's graph, and none will.
+SECONDS_TO_ANSWER = 180.0
+
+#: Why nothing is recorded where nobody owns the agent.
+NOBODYS = "agent_without_owner"
 
 #: Told what other places changed. With ``changes.all`` anything may have changed, whatever ``changes.nodes`` names.
 AgentGraphListener = Callable[[AgentGraphChanges], Awaitable[None]]
@@ -52,10 +58,20 @@ class AgentGraphWatch:
     def __init__(self) -> None:
         self._listeners: List[AgentGraphListener] = []
         self._since = 0
+        self._places = 0
+        self._began: Optional[float] = None
         #: The agent as whose nodes everything here was put last.
         self._put_as: Optional[str] = None
         self._task: Optional["asyncio.Task[None]"] = None
         self._stopping = threading.Event()  # read by the worker that puts the nodes
+
+    @property
+    def places(self) -> int:
+        """In how many places the agent runs; 0 while the node has not said so yet."""
+        if self._places or not _node_follows_the_agent():
+            return self._places or 1  # with an earlier ciris-server an agent runs in one place
+        waited = 0.0 if self._began is None else time.monotonic() - self._began
+        return 1 if waited > SECONDS_TO_ANSWER else 0
 
     def add_listener(self, listener: AgentGraphListener) -> None:
         """Have ``listener`` told of every change from now on. Adding it twice is adding it once."""
@@ -66,6 +82,7 @@ class AgentGraphWatch:
         """Begin to ask, where there is somebody to ask."""
         if self._task is None and _node_follows_the_agent():
             self._stopping.clear()
+            self._began = time.monotonic()
             self._task = asyncio.create_task(self._run(), name="agent_graph_watch")
 
     async def stop(self) -> None:
@@ -101,6 +118,11 @@ class AgentGraphWatch:
         changes = await asyncio.to_thread(_ask_node, self._since)
         if changes is None:
             return SECONDS_BETWEEN
+        self._began = None  # it answers: whatever it does not say yet is still to come
+        if changes.not_ready is None:
+            self._places = changes.places
+        elif changes.not_ready == NOBODYS:
+            self._places = 1  # an agent that nobody owns is given no other place
         pause = await self._put_again(changes)
         self._since = changes.next
         if changes.all or changes.nodes:

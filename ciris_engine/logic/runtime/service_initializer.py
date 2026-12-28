@@ -848,7 +848,9 @@ class ServiceInitializer:
         await self.consent_service.start()
         self.bus_manager.consent_service = self.consent_service
         if self.memory_service is not None:
-            self.memory_service.agent_graph.add_listener(self.consent_service.on_agent_graph_changes)
+            agent_graph = self.memory_service.agent_graph
+            agent_graph.add_listener(self.consent_service.on_agent_graph_changes)
+            self.consent_service.forgetting.places = lambda: agent_graph.places
         # ...and the steward's answer comes back through WiseAuthorityService.resolve_deferral.
         if self.wa_auth_system is not None:
             self.wa_auth_system.attach_consent_service(self.consent_service)

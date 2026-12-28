@@ -295,7 +295,11 @@ class GraphConfigService(BaseGraphService, GraphConfigServiceProtocol):
         return config_map
 
     async def on_agent_graph_changes(self, changes: AgentGraphChanges) -> None:
-        """Read again the settings the agent changed in another place it runs in, and tell whoever listens for them."""
+        """Read again the settings the agent changed in another place it runs in, and tell whoever listens for them.
+
+        One that is gone, because the agent forgot it there or its owner took the record back, is told as a value that
+        holds nothing. Whoever has a copy in memory lets go of it then, or would write it back with their next change.
+        """
         named = (n.node_id.removeprefix("config:") for n in changes.nodes if n.node_id.startswith("config:"))
         keys = set(named) | (set(self._config_cache) if changes.all else set())
         if not (keys or changes.all):
@@ -306,7 +310,9 @@ class GraphConfigService(BaseGraphService, GraphConfigServiceProtocol):
             keys |= {key for key, node in newest.items() if is_kept(NodeType.CONFIG, node.id)}
         for key in sorted(keys):
             if key not in newest:
-                continue  # forgotten there: whoever asks finds none
+                gone = before.get(key)
+                await self._notify_listeners(key, gone.value if gone else None, ConfigValue())
+                continue
             # What was set here while the graph was read is the newer one.
             now = self._config_cache.setdefault(key, newest[key])
             old = before.get(key)

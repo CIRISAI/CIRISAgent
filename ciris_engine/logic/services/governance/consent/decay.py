@@ -12,6 +12,7 @@ from typing import Dict, Optional
 from uuid import uuid4
 
 from ciris_engine.logic.persistence import add_graph_node, get_graph_node
+from ciris_engine.logic.persistence.models.agreements import agreement_of
 from ciris_engine.logic.persistence.models.graph import get_nodes_by_type
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.core import (
@@ -158,6 +159,9 @@ class DecayProtocolManager:
             attribution_count=current_status.attribution_count,
         )
 
+        before = await asyncio.to_thread(agreement_of, user_id)
+        agreed_at = before.agreed_at if before is not None else None
+
         # Store revoked consent
         revoked_node = GraphNode(
             id=f"consent/{user_id}",
@@ -173,6 +177,9 @@ class DecayProtocolManager:
                 "attribution_count": revoked_status.attribution_count,
                 "revoked": True,
                 "decay_initiated": now.isoformat(),
+                # From before 3.1.5 nothing says when they agreed. Said now, so that no renewal in another place the
+                # agent runs in can pass for a new agreement.
+                "agreed_at": (agreed_at or min(current_status.granted_at, now)).isoformat(),
             },
             updated_by="consent_manager",
             updated_at=now,

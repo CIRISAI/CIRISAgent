@@ -60,7 +60,6 @@ NODES: Dict[Tuple[str, str], Known] = {
         ENGINE + "infrastructure/handlers/shared_helpers.py",
         "f'{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{text_digest[:8]}'",
     ): (NodeType.IDENTITY_AMENDMENT, "agent/identity/amendment/defer_1/0a1b2c3d", KEPT),
-    (ENGINE + "persistence/models/graph.py", "f'consent_{node.id}'"): (NodeType.CONSENT, "consent_user/42", KEPT),
     (
         ENGINE + "processors/states/minimal_dream_processor.py",
         "f'dream_journal_{self.current_session.session_id}'",
@@ -139,6 +138,18 @@ NODES: Dict[Tuple[str, str], Known] = {
     (ENGINE + "services/governance/consent/service.py", "f'consent_audit/{audit.entry_id}'"): (
         NodeType.AUDIT_ENTRY,
         "consent_audit/1",
+        NOTE,
+    ),
+    # How far this place has come with forgetting somebody. The agreements go the same way, and are kept (below).
+    (ENGINE + "persistence/models/agreements.py", "node_id"): (NodeType.CONSENT, "consent_forgetting/42", NOTE),
+    (ENGINE + "services/governance/consent/forgetting.py", "node_id"): (
+        NodeType.CONSENT,
+        "consent_forgetting_began",
+        NOTE,
+    ),
+    (ENGINE + "services/governance/consent/forgetting.py", "f'{_OWED_PREFIX}{person}/{name}'"): (
+        NodeType.CONSENT,
+        "consent_owed/42/0a1b2c3d",
         NOTE,
     ),
     (ENGINE + "services/governance/self_observation/service.py", "f'self_observation_init_{…}'"): (

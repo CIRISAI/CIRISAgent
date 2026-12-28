@@ -22,7 +22,10 @@ jobs:
       matrix:
         include:
           - {name: stands-still-impatient, story: slow_call, options: '--cores 1.5 --wait 15 --how impatient --hang 12 --seconds 90 --rounds 3'}
+          - {name: stands-still-caller-first, story: slow_call, options: '--cores 1.5 --wait 15 --how patient --hang 12 --seconds 90 --rounds 3 --caller-first'}
           - {name: backlog-impatient, story: slow_call, options: '--people 4 --rooms 4 --backlog 300 --cores 1.0 --wait 20 --how impatient --seconds 180 --rounds 1 --messages'}
+          - {name: backlog-patient, story: slow_call, options: '--people 4 --rooms 4 --backlog 300 --cores 1.0 --wait 20 --how patient --seconds 180 --rounds 1 --messages'}
+          - {name: work-per-message, story: gathers_per_message, options: '--people 4 --rooms 1 4'}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:

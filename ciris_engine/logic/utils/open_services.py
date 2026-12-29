@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import time
+import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -162,6 +163,38 @@ SERVICES: Dict[str, OpenService] = {
             keep=3600,
             terms="https://www.mediawiki.org/wiki/Wikimedia_APIs/Access_policy",
         ),
+        OpenService(
+            name="bbc_news",
+            title="BBC News",
+            address="https://feeds.bbci.co.uk",
+            credit="BBC News, bbc.com/news",
+            keep=900,
+            terms="https://www.bbc.co.uk/usingthebbc/terms-of-use/",  # its feeds: for people, unchanged and with credit
+        ),
+        OpenService(
+            name="dw",
+            title="Deutsche Welle",
+            address="https://rss.dw.com",
+            credit="Deutsche Welle, dw.com",
+            keep=900,
+            terms="https://corporate.dw.com/en/rss-feeds/a-68693346",
+        ),
+        OpenService(
+            name="tagesschau",
+            title="tagesschau",
+            address="https://www.tagesschau.de",
+            credit="tagesschau.de",
+            keep=900,
+            terms="https://www.tagesschau.de/infoservices/rssfeeds",
+        ),
+        OpenService(
+            name="ansa",
+            title="ANSA",
+            address="https://www.ansa.it",
+            credit="ANSA.it",
+            keep=900,
+            terms="https://www.ansa.it/sito/static/ansa_rss.html",
+        ),
         OpenService(name="searxng", title="your own SearXNG", credit="Search by your own SearXNG", keep=300),
         OpenService(
             name="yacy", title="your own YaCy, peer to peer", credit="Search by the YaCy peer network", keep=300
@@ -198,6 +231,13 @@ class Answer(BaseModel):
     last_modified: str = Field("")
     etag: str = Field("")
     old: bool = Field(False, description="The service did not answer now; this is what it said earlier")
+
+    def xml(self) -> ET.Element:
+        # Nothing asked for here needs a document type. Entities that blow up on reading are declared in one.
+        start = self.body[:2000].upper()
+        if b"<!DOCTYPE" in start or b"<!ENTITY" in self.body.upper():
+            raise ValueError("an XML document with a document type")
+        return ET.fromstring(self.body)  # noqa: S314
 
     def json_object(self) -> JSONDict:
         said = json.loads(self.body)
@@ -428,6 +468,7 @@ __all__ = [
     "Answer",
     "NotAnswered",
     "OpenService",
+    "Params",
     "SERVICES",
     "address_of",
     "ask",

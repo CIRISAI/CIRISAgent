@@ -207,7 +207,7 @@ async def _sort_by_place(items: Sequence[Dict[str, Any]], place: Place) -> _Sort
         async with gate:
             try:
                 answer = await ask("wmo_warnings", f"/v2/cap-alerts/{_file_of(item)}", accept="application/xml")
-                return _parse(answer.body)
+                return answer.xml()
             except (NotAnswered, ET.ParseError, ValueError):
                 return None
 
@@ -241,13 +241,6 @@ def _is_close(areas: str, place: Place) -> bool:
         if towns and distance_km(towns[0], place) < _CLOSE_KM:
             return True
     return False
-
-
-def _parse(body: bytes) -> ET.Element:
-    # A warning needs no document type. Entities that blow up on reading are declared in one.
-    if b"<!DOCTYPE" in body or b"<!ENTITY" in body:
-        raise ValueError("a warning with a document type")
-    return ET.fromstring(body)  # noqa: S314
 
 
 def _is_inside(alert: ET.Element, place: Place) -> Optional[bool]:

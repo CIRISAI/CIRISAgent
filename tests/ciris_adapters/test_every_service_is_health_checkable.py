@@ -42,6 +42,7 @@ REGISTERED_ADAPTER_SERVICES = [
     ("ciris_adapters.home_assistant.tool_service", "HAToolService"),
     ("ciris_adapters.navigation.service", "NavigationToolService"),
     ("ciris_adapters.weather.service", "WeatherToolService"),
+    ("ciris_adapters.web_search.service", "WebToolService"),
 ]
 
 

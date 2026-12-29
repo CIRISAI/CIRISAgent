@@ -36,6 +36,8 @@ TABLES = ("ceg_statements", "federation_keys", "ceg_row_names")
 AUDIO, AV1 = 0xFF, 0x01
 #: Counters of the mesh worth a column, by the Edge's own names.
 MESH = {
+    "calldir": "mesh_advertise_first",
+    "mlsput": "mls_row_put",
     "young": "mesh_readvertise_ids_young",
     "passes": "mesh_readvertise_pass",
     "rewind": "mesh_advertise_rewind",

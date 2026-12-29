@@ -262,9 +262,9 @@ async def test_a_warning_for_the_place_itself(slovakia: OpenAnswers) -> None:
 
 
 async def test_a_warning_in_the_persons_language(slovakia: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
-    from ciris_adapters.weather import warnings
+    from ciris_adapters.weather import alerts
 
-    monkeypatch.setattr(warnings, "get_preferred_language", lambda: "sk")
+    monkeypatch.setattr(alerts, "get_preferred_language", lambda: "sk")
     in_force(slovakia, {"sk-1.xml": (item("sk-1.xml", "Bratislava"), alert(named("Bratislava")))})
     result = await tell("alerts", place="Bratislava")
     assert result.data is not None and result.data["warnings"][0]["event"] == "Hmla"

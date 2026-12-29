@@ -28,10 +28,10 @@ from ciris_engine.schemas.adapters.tools import (
 )
 from ciris_engine.schemas.services.core import ServiceCapabilities
 
+from .alerts import warnings_for
 from .ipfs_forecast import from_ipfs
 from .ipfs_forecast import is_ready as ipfs_is_ready
 from .sources import Forecast, Span, met_norway, open_meteo
-from .warnings import warnings_for
 from .words import Units, days, moment
 
 logger = logging.getLogger(__name__)

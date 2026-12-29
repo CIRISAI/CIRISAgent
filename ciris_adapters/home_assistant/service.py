@@ -604,7 +604,26 @@ class HAIntegrationService:
         current = await self.get_device_state(entity_id)
         if current is None:
             return None
-        return HAResultingState.from_state(current.state, current.attributes or {})
+        return await self._with_unit(HAResultingState.from_state(current.state, current.attributes or {}))
+
+    async def _comes_to(self, entity_id: str, action: str, kwargs: Dict[str, Any]) -> Optional[HAResultingState]:
+        """The entity's state once it is what was asked for; None when it doesn't come to that.
+
+        Some say so a moment after the call: a player's volume was right, and the person was told that it had failed.
+        """
+        if action not in self._TARGET_STATES and action not in self._TARGET_VALUES and action != "set_hvac_mode":
+            return None
+        for wait in (0.0, 0.3, 0.7, 1.0):
+            await asyncio.sleep(wait)
+            current = await self._read_back(entity_id)
+            if current is None or self._is_requested_state(current, action, kwargs):
+                return current
+        return None
+
+    async def _with_unit(self, state: HAResultingState) -> HAResultingState:
+        if state.temperature is not None:
+            state.temperature_unit = await self.temperature_unit()
+        return state
 
     async def temperature_unit(self) -> Optional[str]:
         """The unit Home Assistant is set to, "°C" or "°F": a thermostat says a number and not in which."""
@@ -723,28 +742,24 @@ class HAIntegrationService:
                         # the judges had no way to see that brightness 3 of 255 is 1%).
                         for changed in response_data:
                             if isinstance(changed, dict) and changed.get("entity_id") == entity_id:
-                                resulting = HAResultingState.from_state(
-                                    str(changed.get("state", "unknown")), changed.get("attributes") or {}
-                                )
+                                said = str(changed.get("state", "unknown")), changed.get("attributes") or {}
+                                resulting = await self._with_unit(HAResultingState.from_state(*said))
                                 break
-                        if resulting is None:
-                            resulting = await self._read_back(entity_id)
-                        if resulting is not None and resulting.temperature is not None:
-                            resulting.temperature_unit = await self.temperature_unit()
+                        if resulting is None or not self._is_requested_state(resulting, action, kwargs):
+                            came = await self._comes_to(entity_id, action, kwargs)
+                            resulting = came or resulting or await self._read_back(entity_id)
                     if status == 200 and not response_data:
                         # Nothing changed. An entity already in the requested state is not a failure (phone run 2,
                         # 2026-12-14: the lamp already on at 128 read as "had no effect", the task failed and deferred).
-                        current = await self._read_back(entity_id)
-                        if current is not None and self._is_requested_state(current, action, kwargs):
-                            logger.info(
-                                f"[HA DEVICE CONTROL] '{entity_id}' already at {current.summary()}; nothing to change"
-                            )
+                        current = await self._comes_to(entity_id, action, kwargs)
+                        if current is not None:
+                            logger.info(f"[HA DEVICE CONTROL] '{entity_id}' is at {current.summary()}, as asked")
                             logger.info("=" * 60)
                             return HAAutomationResult(
                                 entity_id=entity_id,
                                 action=action,
                                 success=True,
-                                note=f"already at {current.summary()}",
+                                note=f"now at {current.summary()}",
                                 resulting_state=current,
                             )
 

@@ -28,6 +28,8 @@ class Home:
         self.volume, self.muted, self.target, self.unit = 0.8, False, 19.0, "°C"
         self.asked: List[Dict[str, Any]] = []
         self.url = ""
+        #: A player that says how loud it is only at a later look. What Home Assistant names as changed meanwhile:
+        self.late, self.names = 0, "nothing"
 
     def lamp(self) -> Dict[str, Any]:
         mireds = round(1_000_000 / self.kelvin)
@@ -35,12 +37,20 @@ class Home:
         return {"entity_id": LAMP, "state": "on", "attributes": {"friendly_name": "Lamp", **kept}}
 
     def player(self) -> Dict[str, Any]:
-        kept = {"friendly_name": "Kitchen", "volume_level": self.volume, "is_volume_muted": self.muted}
+        volume, muted = (self.volume, self.muted) if self.late <= 0 else (0.8, False)
+        self.late -= 1
+        kept = {"friendly_name": "Kitchen", "volume_level": volume, "is_volume_muted": muted}
         return {"entity_id": PLAYER, "state": "playing", "attributes": kept}
 
     def thermostat(self) -> Dict[str, Any]:
         kept = {"friendly_name": "Hall", "current_temperature": 18.5, "temperature": self.target}
         return {"entity_id": THERMOSTAT, "state": "heat", "attributes": kept}
+
+    def _changed(self) -> List[Dict[str, Any]]:
+        if self.late <= 0:
+            return [self.player()]
+        helper = {"entity_id": "input_number.volume", "state": str(self.volume), "attributes": {}}
+        return {"nothing": [], "its helper": [helper], "how it was": [self.player()]}[self.names]
 
     async def state(self, request: web.Request) -> web.Response:
         devices = {LAMP: self.lamp, PLAYER: self.player, THERMOSTAT: self.thermostat}
@@ -57,14 +67,14 @@ class Home:
     async def volume_set(self, request: web.Request) -> web.Response:
         self.asked.append(await request.json())
         self.volume = self.asked[-1]["volume_level"]
-        return web.json_response([self.player()])
+        return web.json_response(self._changed())
 
     async def volume_mute(self, request: web.Request) -> web.Response:
         self.asked.append(await request.json())
         if "is_volume_muted" not in self.asked[-1]:
             return web.json_response({"message": "required key not provided"}, status=400)
         self.muted = self.asked[-1]["is_volume_muted"]
-        return web.json_response([self.player()])
+        return web.json_response(self._changed())
 
     async def set_temperature(self, request: web.Request) -> web.Response:
         self.asked.append(await request.json())
@@ -128,7 +138,7 @@ async def test_thirty_percent_is_thirty_for_everybody(tool: HAToolService, home:
 async def test_asked_twice_it_is_already_so(tool: HAToolService, home: Home, percent: int) -> None:
     home.brightness = round(255 * percent / 100)
     out = await _on(tool, brightness_pct=percent)
-    assert out.success and out.data["result"] == f"already at on, brightness {percent}%"
+    assert out.success and out.data["result"] == f"now at on, brightness {percent}%"
 
 
 async def test_a_lamp_with_steps_of_its_own_is_already_so(tool: HAToolService, home: Home) -> None:
@@ -177,6 +187,26 @@ async def test_a_player_is_told_which_of_the_two(tool: HAToolService, home: Home
     out = await _do(tool, PLAYER, ask)
     assert out.success and home.asked == [{"entity_id": PLAYER, "is_volume_muted": muted}]
     assert out.data["state"] == {"state": "playing", "volume_pct": 80, "is_volume_muted": muted}
+
+
+@pytest.mark.parametrize("looks", [1, 2, 3])
+@pytest.mark.parametrize("names", ["nothing", "its helper", "how it was"])
+async def test_a_player_that_says_it_a_moment_later_has_done_it(
+    tool: HAToolService, home: Home, looks: int, names: str
+) -> None:
+    home.late, home.names = looks, names
+    out = await _do(tool, PLAYER, "volume_set", volume_pct=35)
+    assert out.success and out.data["state"] == {"state": "playing", "volume_pct": 35, "is_volume_muted": False}
+    assert out.data.get("result") == ("now at playing, volume 35%" if names == "nothing" else None)
+    home.late = looks
+    out = await _do(tool, PLAYER, "volume_mute")
+    assert out.success and out.data["state"] == {"state": "playing", "volume_pct": 35, "is_volume_muted": True}
+
+
+async def test_a_player_that_stays_as_it_was_has_not(tool: HAToolService, home: Home) -> None:
+    home.late = 99
+    out = await _do(tool, PLAYER, "volume_set", volume_pct=35)
+    assert not out.success and "had no effect" in out.error
 
 
 @pytest.mark.parametrize("unit, target", [("°C", 21), ("°F", 70)])

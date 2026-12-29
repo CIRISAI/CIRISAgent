@@ -3,7 +3,7 @@
 At 20:18:18 the agent asked Home Assistant to turn the bedroom lamp on at brightness 128. It already was: HA answered
 200 with an empty list (nothing changed), the adapter reported "had no effect ... Entity may not exist", the action
 was recorded FAILED and the task went on to defer. The adapter now reads the entity back: already in the requested
-state is a success with "already at <state>" in the result. An unknown entity, or one in another state, still fails.
+state is a success with "now at <state>" in the result. An unknown entity, or one in another state, still fails.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ async def test_already_on_at_that_brightness_is_a_success(ha: HAIntegrationServi
     home_assistant.states[LAMP] = _lamp("on", 128)
     result = await ha.control_device(LAMP, "turn_on", brightness_pct=50)
     assert result.success and result.error is None
-    assert result.note == "already at on, brightness 50%"
+    assert result.note == "now at on, brightness 50%"
 
 
 async def test_the_tool_result_says_already_at(ha: HAIntegrationService, home_assistant: FakeHomeAssistant):
@@ -84,14 +84,14 @@ async def test_the_tool_result_says_already_at(ha: HAIntegrationService, home_as
     ha.resolve_entity_by_name = AsyncMock(return_value=LAMP)  # type: ignore[method-assign]
     out = await tool._execute_device_control({"entity_id": LAMP, "action": "turn_on", "brightness_pct": 50})
     assert out.success
-    assert out.data is not None and out.data["result"] == "already at on, brightness 50%"
+    assert out.data is not None and out.data["result"] == "now at on, brightness 50%"
     assert out.data["state"] == {"state": "on", "brightness_pct": 50}
 
 
 async def test_already_off_is_a_success(ha: HAIntegrationService, home_assistant: FakeHomeAssistant):
     home_assistant.states[LAMP] = _lamp("off", None)
     result = await ha.control_device(LAMP, "turn_off")
-    assert result.success and result.note == "already at off"
+    assert result.success and result.note == "now at off"
 
 
 async def test_on_at_another_brightness_still_fails(ha: HAIntegrationService, home_assistant: FakeHomeAssistant):

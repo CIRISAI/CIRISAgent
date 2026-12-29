@@ -172,10 +172,20 @@ class HAResultingState(BaseModel):
         )
 
     def summary(self) -> str:
-        """ "on, brightness 1%" -- the state and the brightness when there is one."""
-        if self.brightness_pct is None:
-            return self.state
-        return f"{self.state}, brightness {self.brightness_pct}%"
+        """ "on, brightness 1%" -- the state, and beside it what somebody can set."""
+        said = [self.state]
+        for name, percent in (
+            ("brightness", self.brightness_pct),
+            ("volume", self.volume_pct),
+            ("speed", self.percentage),
+        ):
+            if percent is not None:
+                said.append(f"{name} {percent}%")
+        if self.is_volume_muted:
+            said.append("muted")
+        if self.temperature is not None:
+            said.append(f"set to {self.temperature:g} {self.temperature_unit or 'degrees'}")
+        return ", ".join(said)
 
 
 class HAAutomationResult(BaseModel):
@@ -188,7 +198,7 @@ class HAAutomationResult(BaseModel):
     error: Optional[str] = Field(default=None, description="Error message if action failed")
     note: Optional[str] = Field(
         default=None,
-        description="What a success that changed nothing found, e.g. 'already at on, brightness 50%'",
+        description="What was read when Home Assistant named no change, e.g. 'now at on, brightness 50%'",
     )
     resulting_state: Optional[HAResultingState] = Field(
         default=None, description="The entity's state after the call (HA's response, or a fresh read)"

@@ -360,6 +360,7 @@ from tests.fixtures.database import _release_persist_engine, clean_db, test_db  
 from tests.fixtures.dead_worker import pytest_testnodedown  # noqa: E402, F401
 from tests.fixtures.llm_mode import mock_llm_mode, real_llm_mode  # noqa: E402, F401
 from tests.fixtures.mocks import MockRuntime  # noqa: E402
+from tests.fixtures.open_services import open_answers  # noqa: E402, F401
 from tests.fixtures.persist_engine import persist_engine  # noqa: E402, F401
 from tests.fixtures.runtime_control import (  # noqa: E402
     mock_api_runtime_control_service,

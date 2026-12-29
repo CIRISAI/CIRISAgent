@@ -15,7 +15,7 @@ from ciris_engine.schemas.adapters import AdapterServiceRegistration
 from ciris_engine.schemas.runtime.adapter_management import AdapterConfig, RuntimeAdapterStatus
 from ciris_engine.schemas.runtime.enums import ServiceType
 
-from .service import NavigationToolService
+from .service import NavigationToolService, asks
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +34,6 @@ class NavigationAdapter(Service):
         self.runtime = runtime
         self.context = context
 
-        # Create the underlying navigation tool service
-        # It reads config from environment variables set by NavigationConfigurableAdapter.apply_config()
         self.navigation_service = NavigationToolService()
 
         # Track adapter state
@@ -58,6 +56,7 @@ class NavigationAdapter(Service):
                     "navigation:geocode",
                     "navigation:reverse_geocode",
                     "navigation:route",
+                    "navigation:nearby",
                     "domain:navigation",
                 ],
             )
@@ -108,11 +107,7 @@ class NavigationAdapter(Service):
         return AdapterConfig(
             adapter_type="navigation",
             enabled=self._running,
-            settings={
-                "user_agent": self.navigation_service.user_agent,
-                "base_url": self.navigation_service.base_url,
-                "routing_url": self.navigation_service.routing_url,
-            },
+            settings={"asks": ", ".join(asks())},
         )
 
     def get_status(self) -> RuntimeAdapterStatus:

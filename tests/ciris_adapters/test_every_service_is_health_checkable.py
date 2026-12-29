@@ -40,6 +40,8 @@ REGISTERED_ADAPTER_SERVICES = [
     ("ciris_adapters.ciris_verify.service", "CIRISVerifyService"),
     ("ciris_adapters.home_assistant.communication_service", "HACommunicationService"),
     ("ciris_adapters.home_assistant.tool_service", "HAToolService"),
+    ("ciris_adapters.navigation.service", "NavigationToolService"),
+    ("ciris_adapters.weather.service", "WeatherToolService"),
 ]
 
 
@@ -125,13 +127,13 @@ KNOWN_UNHEALTHCHECKABLE = frozenset(
     BlogwatcherToolService BlucliToolService BluebubblesToolService CamsnapToolService CodingAgentToolService
     EightctlToolService GeminiToolService GifgrepToolService GithubToolService GogToolService GoplacesToolService
     HimalayaToolService ImsgToolService LocalPlacesToolService McporterToolService ModelUsageToolService
-    NanoBananaProToolService NanoPdfToolService NavigationToolService NotionToolService ObsidianToolService
+    NanoBananaProToolService NanoPdfToolService NotionToolService ObsidianToolService
     OnepasswordToolService OpenaiImageGenToolService OpenaiWhisperApiToolService OpenaiWhisperToolService
     OpenhueToolService OracleToolService OrdercliToolService PeekabooToolService SagToolService
     SampleCommunicationService SampleToolService SampleWisdomService SessionLogsToolService
     SherpaOnnxTtsToolService SkillCreatorToolService SlackToolService SongseeToolService SonoscliToolService
     SpotifyPlayerToolService SummarizeToolService ThingsMacToolService TmuxToolService TrelloToolService
-    VideoFramesToolService VoiceCallToolService WacliToolService WeatherToolService
+    VideoFramesToolService VoiceCallToolService WacliToolService
     """.split()
 )
 

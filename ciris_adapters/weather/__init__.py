@@ -1,10 +1,8 @@
 """
-Weather tool service for atmospheric conditions and forecasts.
+Weather for any place on earth: now, the next days, and official warnings.
 
-This module provides weather tools using NOAA and OpenWeatherMap APIs:
-- Current weather conditions
-- Weather forecast
-- Weather alerts
+From public weather services that need no key and no account; see service.py for the tools and sources.py for who is
+asked.
 
 SAFE DOMAIN - No medical/health capabilities.
 """

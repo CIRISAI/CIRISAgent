@@ -7,6 +7,7 @@ so it can be loaded dynamically via RuntimeAdapterManager.load_adapter().
 
 import asyncio
 import logging
+import os
 from typing import Any, List, Optional
 
 from ciris_engine.logic.adapters.base import Service
@@ -34,8 +35,7 @@ class WeatherAdapter(Service):
         self.runtime = runtime
         self.context = context
 
-        # Create the underlying weather tool service
-        # It reads config from environment variables set by WeatherConfigurableAdapter.apply_config()
+        # It reads the units from the environment (WeatherConfigurableAdapter.apply_config)
         self.weather_service = WeatherToolService()
 
         # Track adapter state
@@ -110,10 +110,7 @@ class WeatherAdapter(Service):
         return AdapterConfig(
             adapter_type="weather",
             enabled=self._running,
-            settings={
-                "noaa_user_agent": self.weather_service.user_agent,
-                "has_owm_key": bool(self.weather_service.owm_api_key),
-            },
+            settings={"units": os.environ.get("CIRIS_WEATHER_UNITS") or "local"},
         )
 
     def get_status(self) -> RuntimeAdapterStatus:

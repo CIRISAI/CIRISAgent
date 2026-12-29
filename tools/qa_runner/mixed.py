@@ -82,11 +82,24 @@ class Mixed(UpAndBack):
         self.change(places[newer], new)  # type: ignore[arg-type]
         self.holds("mixed")
         self.devices("mixed")
+        self.new_rooms("mixed")
         self.stay(minutes)
         self.holds("still mixed")
         self.change(places[1 - newer], new)  # type: ignore[arg-type]
         self.holds("both new")
         self.devices("both new")
+
+    def new_rooms(self, name: str) -> None:
+        """A room that is made now on one device: when does the other have it? Three on each side."""
+        for maker, other in ((self.one, self.two), (self.two, self.one)):
+            for n in range(1, 4):
+                made = maker.ask("POST", f"{NODE}/v1/communities", {"name": f"{name}, {maker.name}, {n}"}, 90)
+                self.room, kept = str((made.get("data") or made).get("community_id")), self.room
+                try:
+                    self.crosses(f"{name}: new room {n} made on {maker.name} ({maker.version[0].name}) is on {other.name}", lambda: not self.reads_room(other).startswith("4"), 400)  # type: ignore[attr-defined]
+                finally:
+                    self.room = kept
+                time.sleep(3)
 
     def adding(self, old: Tuple[Path, str], new: Tuple[Path, str], newer: int, minutes: float) -> None:
         self.start_with(new if newer == 0 else old, new if newer == 1 else old)

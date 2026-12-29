@@ -448,6 +448,16 @@ class Story:
         """The agent that runs on this home."""
         return next((str(a["agent"]) for a in self.agents(place) if a["here"]), None)
 
+    def _lists(self, place: Place, key: str) -> List[str]:
+        """Where a home still counts this key among what is the owner's: as a live place, or as an agent of its own."""
+        found = [
+            f"place of {a['agent'][-12:]}"
+            for a in self.agents(place)
+            for p in a["places"]
+            if p["key"] == key and p["live"]
+        ]
+        return found + ["an agent"] * sum(a["agent"] == key for a in self.agents(place))
+
     @staticmethod
     def _lives_in_two(places: List[Dict[str, Any]]) -> bool:
         return len(places) == 2 and all(p["live"] and p["reads"] for p in places)
@@ -557,7 +567,17 @@ class Story:
         one, two = self.one, self.two
         ids = sorted(i for i in one.kept | two.kept if one.knows(i) is not None)
         knew = {i: one.knows(i) for i in ids}
+        gone = next(p["key"] for a in self.agents(two) if a["here"] for p in a["places"] if p["key"] != a["agent"])
         self._is_emptied(two)
+        self.crosses(
+            "the place that started over is gone from the first one's list", lambda: not self._lists(one, gone)
+        )
+        one.power_cut()  # asked to stop, it would have agreed, and `asleep_once` would find that
+        one.start()
+        one.up()
+        one.login()
+        one.at_work()
+        self.check("and stays gone when that one starts again", not self._lists(one, gone))
         one.keeps("garden-snails", {"content": "the snails came out"})
         self._added(two, one)
         self.say(f"place two is the person's again, set up as new and at work: {self._becomes_a_place()}")

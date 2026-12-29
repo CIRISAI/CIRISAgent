@@ -39,6 +39,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **On phones, a call still ends when you go to another app or lock the phone.** The others are told.
 - **If only one of you has this version, a call with a phone that has a lot to catch up on can still take long.**
 - **One assistant on several devices has no page in the app yet.**
+- **A group needs a moderator, usually the person who founded it.** When the last one leaves, or has left already, the others can still read everything, but nobody can write. Start a new group with the others then. The app can't name a second moderator yet.
 - **If you want to start over on one of several devices, update all of them first, and take one that you added later.** Then add it again. The device you set up first holds your key: after starting over there, your devices do not find each other again (CIRISServer#1161). That was so before.
 - The other limits of 3.1.4 below still hold.
 

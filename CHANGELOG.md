@@ -21,6 +21,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **Ctrl-C and a system shutdown let the assistant finish its own stop,** and leave no window behind.
 - **CIRIS starts from a folder it may not write to,** for instance after `sudo pip install` or in a read-only container.
 - **Home Assistant: the assistant reads a device's state when you ask.** It could say "currently 20.5 °C" of a thermometer that had long been at 14, because reading any device made all the older readings count as new. And music that began to play after a moment was reported as not started.
+- **Home Assistant: 30 percent is 30 percent.** Home Assistant counts brightness up to 255, and one of the assistant's own checks took 77 of 255 for 77 percent. Asked for about 30 percent, the lamp ended at 12 (CIRISAgent#1521). The assistant now sets and reads brightness and volume in percent and the warmth of a light in kelvin, and says which unit a thermostat uses. It can also set a volume to a number now, and "mute" works: Home Assistant had refused it every time. Closing a cover that is closed, or setting a thermostat to what it is set to, is no longer reported as a failure.
 - **Web search that you leave out in the setup stays off** on Android.
 - **During setup, the app gets its answers** while CIRIS looks through its adapters. On a phone that had blocked everything for several seconds.
 - **An adapter of your own no longer hides those that come with CIRIS** when it was installed with `pip`.
@@ -38,6 +39,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **On phones, a call still ends when you go to another app or lock the phone.** The others are told.
 - **If only one of you has this version, a call with a phone that has a lot to catch up on can still take long.**
 - **One assistant on several devices has no page in the app yet.**
+- **A group needs a moderator, usually the person who founded it.** When the last one leaves, or has left already, the others can still read everything, but nobody can write. Start a new group with the others then. The app can't name a second moderator yet.
 - **If you want to start over on one of several devices, update all of them first, and take one that you added later.** Then add it again. The device you set up first holds your key: after starting over there, your devices do not find each other again (CIRISServer#1161). That was so before.
 - The other limits of 3.1.4 below still hold.
 

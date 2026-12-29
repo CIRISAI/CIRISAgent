@@ -175,7 +175,11 @@ def load_golden(site: str) -> Dict[str, List[JSONDict]]:
 
 
 async def _capture_all() -> Dict[str, Dict[str, List[JSONDict]]]:
-    return {site: {name: await capture(name) for name in names} for site, names in NAMES.items()}
+    # In a loop: Python 3.10, the one on Android, has no awaiting inside a comprehension within another.
+    found = {}
+    for site, names in NAMES.items():
+        found[site] = {name: await capture(name) for name in names}
+    return found
 
 
 if __name__ == "__main__":

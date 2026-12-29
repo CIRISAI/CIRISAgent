@@ -147,6 +147,15 @@ def type_of(adapter: Any) -> str:
     )
 
 
+def name_of(adapter: Any) -> str:
+    """The name an adapter is enabled by (CIRIS_ADAPTER): that of its folder."""
+    parts = type(adapter).__module__.split(".")
+    for folder in ("ciris_adapters", "adapters"):
+        if folder in parts[:-1]:
+            return parts[parts.index(folder) + 1]
+    return type_of(adapter)
+
+
 class AdapterManagerInterface:
     """Interface for runtime adapter management operations"""
 
@@ -464,7 +473,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 continue
             services = adapter.get_services_to_register()
             if services and all(self._get_service_type_value(service) == ServiceType.TOOL for service in services):
-                name = type_of(adapter)
+                name = name_of(adapter)
                 instance = AdapterInstance(
                     adapter_id=adapter_id,
                     adapter_type=name,
@@ -516,11 +525,10 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                     self.runtime.adapters.pop(i)
                     break
 
-        # Remove adapter config from graph
-        await self._remove_adapter_config_from_graph(adapter_id)
-
-        # Remove from loaded adapters
+        # Off the list first: its configuration going is a change of the configuration too, and an adapter on the list is
+        # loaded anew for that. So each one that was switched off came back in the same moment.
         del self.loaded_adapters[adapter_id]
+        await self._remove_adapter_config_from_graph(adapter_id)
 
     async def unload_adapter(self, adapter_id: str) -> AdapterOperationResult:
         """Stop and unload an adapter instance using helper functions for reduced complexity.
@@ -1634,7 +1642,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 return
 
             # List all configs with adapter prefix
-            adapter_prefix = f"adapter.{adapter_id}"
+            adapter_prefix = f"adapter.{adapter_id}."  # with the dot: "weather" is not "weather_2"
             all_configs = await config_service.list_configs(prefix=adapter_prefix)
 
             # Remove all config entries for this adapter by setting them to None
@@ -1685,6 +1693,8 @@ class RuntimeAdapterManager(AdapterManagerInterface):
         if adapter_id not in self.loaded_adapters:
             logger.debug(f"Config change for unloaded adapter {adapter_id}, ignoring")
             return
+        if new_value is None:
+            return  # taken away, which is nothing to load it anew with
 
         # Get the adapter instance
         instance = self.loaded_adapters[adapter_id]

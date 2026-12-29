@@ -90,11 +90,21 @@ async def test_ones_own_engine_is_asked_first(open_answers: OpenAnswers, monkeyp
 
 
 async def test_a_yacy_peer(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
+    """As a real peer writes it (yacysearch.json and yacysearchitem.json in its source, and one asked on 2026-12-29)."""
     monkeypatch.setenv("CIRIS_OPEN_SERVICES", json.dumps({"yacy": "http://127.0.0.1:8090"}))
-    item = {"title": "A peer's find", "link": "https://example.org/", "description": "with <b>bold</b> words"}
-    open_answers.give("http://127.0.0.1:8090/yacysearch.json", {"channels": [{"items": [item]}]})
+    item = {"title": "A peer's find", "link": "https://example.org/?a=1&amp;b=2", "description": "<b>bold</b> words"}
+    channel = {"title": "YaCy P2P-Search for x", "items": [item], "totalResults": "-UNRESOLVED_PATTERN-"}
+    open_answers.give("http://127.0.0.1:8090/yacysearch.json", {"channels": [channel]})
     found = await told("search", query="x")
-    assert found["results"][0] == {"title": "A peer's find", "url": "https://example.org/", "text": "with bold words"}
+    assert found["results"][0] == {
+        "title": "A peer's find",
+        "url": "https://example.org/?a=1&b=2",
+        "text": "bold words",
+    }
+    # It was asked and knew nothing, and the others can't be reached: that is not "nobody could be asked".
+    open_answers.give("http://127.0.0.1:8090/yacysearch.json", {"channels": [{**channel, "items": []}]})
+    nothing = await told("search", query="nothing")
+    assert nothing["result"].startswith("Nothing was found") and len(nothing["left_out"]) == 2
 
 
 async def test_nothing_found_is_not_nobody_could_be_asked(open_answers: OpenAnswers) -> None:

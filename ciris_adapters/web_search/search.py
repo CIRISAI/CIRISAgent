@@ -6,6 +6,7 @@ in the person's language beside it.
 """
 
 import asyncio
+import html
 import logging
 import re
 from typing import Any, Dict, List, Optional
@@ -29,6 +30,7 @@ class Search(BaseModel):
     encyclopedia: List[Found] = Field(default_factory=list)
     credits: List[str] = Field(default_factory=list)
     refusals: List[str] = Field(default_factory=list, description="Who gave no answer, and why")
+    answered: List[str] = Field(default_factory=list, description="Who did, though perhaps with nothing found")
 
 
 def _short(text: Any, most: int) -> str:
@@ -69,7 +71,10 @@ async def _yacy(query: str, language: str) -> List[Optional[Found]]:
     answer = await ask("yacy", "/yacysearch.json", question, timeout=25)
     channels = _list(answer.json_object().get("channels"))
     items = _list(channels[0].get("items")) if channels else []
-    return [_found(i.get("title"), i.get("link"), re.sub(r"<[^>]+>", "", str(i.get("description")))) for i in items]
+    # Its addresses are written as for XML, in JSON as well: "?a=1&amp;b=2" is another page.
+    links = [html.unescape(str(i.get("link") or "")) for i in items]
+    texts = [re.sub(r"<[^>]+>", "", str(i.get("description") or "")) for i in items]
+    return [_found(i.get("title"), link, text) for i, link, text in zip(items, links, texts)]
 
 
 async def _mwmbl(query: str, language: str) -> List[Optional[Found]]:
@@ -124,6 +129,7 @@ async def search(query: str, language: str, most: int = 8) -> Search:
             except (NotAnswered, KeyError, ValueError, TypeError, AttributeError) as error:
                 found.refusals.append(str(error) if isinstance(error, NotAnswered) else f"{name} can't be read")
                 continue
+            found.answered.append(name)
             if found.results:
                 found.credits.append(credit_of(name))
                 return
@@ -131,6 +137,7 @@ async def search(query: str, language: str, most: int = 8) -> Search:
     async def the_encyclopedia() -> None:
         try:
             found.encyclopedia = await encyclopedia(query, language)
+            found.answered.append("wikipedia")
             if found.encyclopedia:
                 found.credits.append(credit_of("wikipedia"))
         except (NotAnswered, KeyError, ValueError, TypeError, AttributeError) as error:

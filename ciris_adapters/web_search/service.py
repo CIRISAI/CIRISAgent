@@ -207,7 +207,7 @@ class WebToolService:
         if not query:
             raise NotFetched("What is looked for? Say it in 'query'.")
         found = await search(query, _language(parameters))
-        if not found.results and not found.encyclopedia and found.refusals:
+        if not found.answered:
             raise NotFetched(f"Nobody could be asked: {'; '.join(found.refusals)}.")
         told: Dict[str, Any] = {"searched_for": query}
         if found.results:
@@ -216,7 +216,7 @@ class WebToolService:
             told["encyclopedia"] = [entry.model_dump(exclude_defaults=True) for entry in found.encyclopedia]
         if not found.results and not found.encyclopedia:
             told["result"] = "Nothing was found. Other words may find something."
-        elif found.refusals:
+        if found.refusals:
             told["left_out"] = found.refusals
         return {**told, "note": _THEIR_WORDS, "source": "; ".join(found.credits)}
 

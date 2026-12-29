@@ -7,6 +7,8 @@
   and one that was switched on again was there twice, the stopped one counted as unhealthy.
 - One that was chosen in the setup could not be switched off at all: it is not among the loaded ones, so the answer was
   "already gone", and it came back with every start.
+- And an adapter named in CIRIS_ADAPTER ran twice: the start loaded it, and the step after it once more.
+- One that is kept for the next start came back in the moment it was switched off.
 """
 
 from datetime import datetime, timezone
@@ -16,10 +18,13 @@ from typing import Any, Iterator, List
 import pytest
 
 from ciris_adapters.weather import WeatherAdapter
+from ciris_adapters.web_search import WebSearchAdapter
 from ciris_engine.logic.adapters.api.adapter import ApiPlatform
 from ciris_engine.logic.infrastructure.authorization import enabled_tools
 from ciris_engine.logic.registries.base import ServiceRegistry
-from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager, type_of
+from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager, name_of, type_of
+from ciris_engine.logic.runtime.initialization_steps import load_saved_adapters_from_graph
+from ciris_engine.schemas.runtime.adapter_management import AdapterConfig
 from ciris_engine.schemas.runtime.enums import ServiceType
 from tests.fixtures.open_services import OpenAnswers
 
@@ -93,6 +98,76 @@ async def test_a_chat_platform_is_not_taken_off_that_way(manager: RuntimeAdapter
     runtime.adapters.append(api)
     assert type_of(api) == "api"
     assert not (await manager.unload_adapter("api_bootstrap")).success and runtime.adapters == [api]
+
+
+class _Settings:
+    """The graph's part of the settings, as much of it as the start asks for."""
+
+    def __init__(self, **values: Any) -> None:
+        self.values = {key.replace("__", "."): value for key, value in values.items()}
+
+    async def list_configs(self, prefix: str = "") -> dict:
+        return {key: value for key, value in self.values.items() if key.startswith(prefix)}
+
+    async def get_config(self, key: str) -> Any:
+        return self.values.get(key)
+
+    def register_config_listener(self, pattern: str, listener: Any) -> None:
+        self.listener = listener
+
+    async def set_config(self, key: str, value: Any, updated_by: str) -> None:
+        before = self.values.pop(key, None)
+        if value is not None:
+            self.values[key] = value
+        await self.listener(key, before, value)
+
+
+async def test_it_does_not_come_back_when_its_settings_go(runtime: Any) -> None:
+    """Its settings going was taken for new settings, so it was loaded anew in the moment it was switched off."""
+    settings = _Settings()
+    runtime.service_initializer = SimpleNamespace(config_service=settings)
+    clock = SimpleNamespace(now=lambda: datetime.now(timezone.utc))
+    manager = RuntimeAdapterManager(runtime, clock)  # type: ignore[arg-type]
+    for ident in ("weather", "weather_2"):
+        kept = AdapterConfig(adapter_type="weather", enabled=True, persist=True)
+        assert (await manager.load_adapter("weather", ident, kept)).success
+    assert settings.values["adapter.weather.persist"] is True
+
+    assert (await manager.unload_adapter("weather")).success
+    assert list(manager.loaded_adapters) == ["weather_2"]
+    assert len(runtime.service_registry._services[ServiceType.TOOL]) == 1
+    assert {key.split(".")[1] for key in settings.values} == {"weather_2"}, "and the other one's settings stay"
+
+
+@pytest.mark.parametrize("kept_in_the_graph", [False, True])
+async def test_one_the_start_has_loaded_is_not_loaded_again(
+    manager: RuntimeAdapterManager, runtime: Any, monkeypatch: pytest.MonkeyPatch, kept_in_the_graph: bool
+) -> None:
+    """With CIRIS_ADAPTER=api,weather every start made two of them: the adapter had no id by which to be recognised."""
+    monkeypatch.setenv("CIRIS_ADAPTER", "api,weather,navigation")
+    monkeypatch.setattr("ciris_engine.logic.setup.first_run.is_first_run", lambda: False)
+    runtime.adapters.append(WeatherAdapter(runtime))
+    saved = {"adapter__weather__type": "weather", "adapter__weather__persist": True} if kept_in_the_graph else {}
+    runtime.service_initializer = SimpleNamespace(
+        config_service=_Settings(**saved), runtime_control_service=SimpleNamespace(adapter_manager=manager)
+    )
+    await load_saved_adapters_from_graph(runtime)
+    assert list(manager.loaded_adapters) == ["navigation"], "that one the start had not loaded"
+
+
+def test_the_name_an_adapter_is_enabled_by() -> None:
+    from ciris_adapters.home_assistant.adapter import HomeAssistantAdapter
+
+    def bare(kind: type) -> Any:
+        return object.__new__(kind)
+
+    assert [name_of(bare(kind)) for kind in (WeatherAdapter, WebSearchAdapter, HomeAssistantAdapter, ApiPlatform)] == [
+        "weather",
+        "web_search",
+        "home_assistant",
+        "api",
+    ]
+    assert name_of(SimpleNamespace()) == "simplenamespace"
 
 
 def test_two_of_one_name_are_told_apart() -> None:

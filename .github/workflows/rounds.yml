@@ -19,11 +19,14 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         include:
-          - {name: update, story: up_and_back, both: true, env: 'ONE_WAY=1', options: ['']}
-          - {name: two-places, story: two_places, both: false, options: ['']}
-          - {name: two-places-from-the-released, story: two_places, both: false, options: ['--first-with RELEASED']}
+          - {name: two-versions-1, story: mixed, both: true, options: ['--part together --newer 1 --minutes 6', '--part adding --newer 1 --minutes 6']}
+          - {name: two-versions-2, story: mixed, both: true, options: ['--part together --newer 2 --minutes 6', '--part adding --newer 2 --minutes 6']}
+          - {name: added-devices, story: mixed, both: true, options: ['--part new --newer 1', '--part new --newer 1', '--part new --newer 1', '--part new --newer 1']}
+          - {name: private-people, story: private_pair, both: true, options: ['--again --choose', '--again --choose --both', '--again --choose --people 4', '--people 4', '--people 4 --both']}
+          - {name: private-people-two-versions, story: private_pair, both: true, options: ['--choose --old-is 1', '--choose --old-is 2', '--choose --both --old-is 1', '--again --choose --old-is 1', '--again --choose --old-is 2']}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:

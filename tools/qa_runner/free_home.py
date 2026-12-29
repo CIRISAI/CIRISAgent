@@ -1,24 +1,34 @@
 """The free tools in a home as a person has it: chosen in the setup, used, switched off, and the same after a restart.
 
-One device without a network. The services on the internet aren't there, which is what this looks at as well: the
+One device without a network (Linux, root: it gets a network namespace of its own). The services on the internet aren't there, which is what this looks at as well: the
 assistant gets to work without them, no thought waits long, and the log has no error of them.
 """
 
 import argparse
-import os
+import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-from tools.qa_runner.private_pair import Hub, Person, Star
-from tools.qa_runner.slow import Slow
-from tools.qa_runner.two_places import BRAIN, PASSWORD, USER, Failed, Story, told, until
+from tools.qa_runner.two_places import BRAIN, PASSWORD, USER, Networks, Place, Story, told, until
 
 FREE = ("weather", "navigation", "web_search")
 
 
-class Home(Person):
+class Alone(Networks):
+    """A network of its own for the one device, with nothing in it but the device."""
+
+    def __enter__(self) -> "Alone":
+        network = self.places[0].network
+        subprocess.run(["ip", "netns", "del", network], check=False, capture_output=True)
+        self._ip("netns", "add", network)
+        self._ip("-n", network, "link", "set", "lo", "up")
+        self._ip("-n", network, "addr", "add", f"{self.places[0].address}/24", "dev", "lo")
+        return self
+
+
+class Home(Place):
     def set_up(self) -> None:
         self.ask(
             "POST",
@@ -133,20 +143,12 @@ class FreeHome(Story):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--new", required=True, nargs=2, metavar=("AGENT", "SERVER"))
-    args = parser.parse_args()
-    out = args.out.resolve()
-    Slow.prepare()
-    one = Home(1, out, (Path(args.new[0]), args.new[1]))
-    hub = Hub(out, args.new[1])
-    with Star([one]) as networks:  # type: ignore[arg-type]
-        try:
-            hub.start(dict(os.environ))
-            story = FreeHome(one, one, networks)
-            return told(story, story.tell, out)
-        finally:
-            hub.stop()
+    parser.add_argument("--out", required=True, type=Path, help="a new folder for the home, the logs and the report")
+    out = parser.parse_known_args()[0].out.resolve()
+    one = Home(1, out)
+    with Alone([one]) as networks:
+        story = FreeHome(one, one, networks)
+        return told(story, story.tell, out)
 
 
 if __name__ == "__main__":

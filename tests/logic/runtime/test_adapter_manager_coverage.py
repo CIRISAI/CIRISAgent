@@ -587,7 +587,7 @@ class TestRuntimeAdapterManager:
         await adapter_manager._remove_adapter_config_from_graph("test_id")
         # Should have called get_config for occurrence check
         mock_config.get_config.assert_called()
-        mock_config.list_configs.assert_called_once_with(prefix="adapter.test_id")
+        mock_config.list_configs.assert_called_once_with(prefix="adapter.test_id.")
         # Should set each config to None to clear it
         assert mock_config.set_config.call_count >= 2  # At least 2 configs to clear
 

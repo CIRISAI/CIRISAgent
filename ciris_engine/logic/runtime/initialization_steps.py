@@ -560,7 +560,7 @@ RETIRED_ADAPTER_TYPES: Dict[str, str] = {
 async def _remove_saved_adapter(config_service: Any, adapter_id: str, updated_by: str) -> None:
     """Clear every `adapter.<id>.*` key, so the entry is not restored again."""
     try:
-        stale_configs = await config_service.list_configs(prefix=f"adapter.{adapter_id}")
+        stale_configs = await config_service.list_configs(prefix=f"adapter.{adapter_id}.")
         for config_key in stale_configs.keys():
             await config_service.set_config(config_key, None, updated_by=updated_by)
     except Exception as cleanup_err:

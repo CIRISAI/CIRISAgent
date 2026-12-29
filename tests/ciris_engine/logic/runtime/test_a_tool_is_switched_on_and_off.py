@@ -8,6 +8,7 @@
 - One that was chosen in the setup could not be switched off at all: it is not among the loaded ones, so the answer was
   "already gone", and it came back with every start.
 - And an adapter named in CIRIS_ADAPTER ran twice: the start loaded it, and the step after it once more.
+- One that is kept for the next start came back in the moment it was switched off.
 """
 
 from datetime import datetime, timezone
@@ -23,6 +24,7 @@ from ciris_engine.logic.infrastructure.authorization import enabled_tools
 from ciris_engine.logic.registries.base import ServiceRegistry
 from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager, name_of, type_of
 from ciris_engine.logic.runtime.initialization_steps import load_saved_adapters_from_graph
+from ciris_engine.schemas.runtime.adapter_management import AdapterConfig
 from ciris_engine.schemas.runtime.enums import ServiceType
 from tests.fixtures.open_services import OpenAnswers
 
@@ -109,6 +111,32 @@ class _Settings:
 
     async def get_config(self, key: str) -> Any:
         return self.values.get(key)
+
+    def register_config_listener(self, pattern: str, listener: Any) -> None:
+        self.listener = listener
+
+    async def set_config(self, key: str, value: Any, updated_by: str) -> None:
+        before = self.values.pop(key, None)
+        if value is not None:
+            self.values[key] = value
+        await self.listener(key, before, value)
+
+
+async def test_it_does_not_come_back_when_its_settings_go(runtime: Any) -> None:
+    """Its settings going was taken for new settings, so it was loaded anew in the moment it was switched off."""
+    settings = _Settings()
+    runtime.service_initializer = SimpleNamespace(config_service=settings)
+    clock = SimpleNamespace(now=lambda: datetime.now(timezone.utc))
+    manager = RuntimeAdapterManager(runtime, clock)  # type: ignore[arg-type]
+    for ident in ("weather", "weather_2"):
+        kept = AdapterConfig(adapter_type="weather", enabled=True, persist=True)
+        assert (await manager.load_adapter("weather", ident, kept)).success
+    assert settings.values["adapter.weather.persist"] is True
+
+    assert (await manager.unload_adapter("weather")).success
+    assert list(manager.loaded_adapters) == ["weather_2"]
+    assert len(runtime.service_registry._services[ServiceType.TOOL]) == 1
+    assert {key.split(".")[1] for key in settings.values} == {"weather_2"}, "and the other one's settings stay"
 
 
 @pytest.mark.parametrize("kept_in_the_graph", [False, True])

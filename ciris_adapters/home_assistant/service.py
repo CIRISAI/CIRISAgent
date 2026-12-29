@@ -36,10 +36,11 @@ from .schemas import (
     DetectionEvent,
     EventType,
     HAAutomationResult,
-    HAResultingState,
     HADeviceState,
     HAEventType,
     HANotification,
+    HAResultingState,
+    in_our_units,
 )
 
 logger = logging.getLogger(__name__)
@@ -585,12 +586,29 @@ class HAIntegrationService:
     #: The actions whose requested state can be read back, and the state each asks for.
     _TARGET_STATES = {"turn_on": "on", "turn_off": "off"}
 
+    #: A lamp keeps some values in steps of its own: what it says afterwards can be a little beside what was asked.
+    _STEPS = {"brightness_pct": 1, "color_temp_kelvin": 50}
+
     async def _read_back(self, entity_id: str) -> Optional[HAResultingState]:
         """The entity's state after an action; None when it cannot be read."""
         current = await self.get_device_state(entity_id)
         if current is None:
             return None
         return HAResultingState.from_state(current.state, current.attributes or {})
+
+    async def temperature_unit(self) -> Optional[str]:
+        """The unit Home Assistant is set to, "°C" or "°F": a thermostat says a number and not in which."""
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"{self.ha_url}/api/config", headers=self._get_headers(), timeout=aiohttp.ClientTimeout(total=10)
+                ) as response:
+                    said = await response.json() if response.status == 200 else {}
+            unit = (said.get("unit_system") or {}).get("temperature")
+        except Exception as e:
+            logger.warning(f"[HA] The unit of temperatures could not be read: {e}")
+            return None
+        return unit if isinstance(unit, str) else None
 
     def _is_requested_state(self, current: HAResultingState, action: str, kwargs: Dict[str, Any]) -> bool:
         """Whether ``current`` already is what ``action`` with ``kwargs`` asks for. An action with no readable target
@@ -599,7 +617,14 @@ class HAIntegrationService:
         if target is None or current.state != target:
             return False
         shown = current.model_dump()
-        return all(key in shown and shown[key] == wanted for key, wanted in kwargs.items())
+
+        def is_there(key: str, wanted: Any) -> bool:
+            now, step = shown.get(key), self._STEPS.get(key)
+            if step is None or now is None or not isinstance(wanted, (int, float)):
+                return key in shown and now == wanted
+            return bool(abs(now - wanted) <= step)
+
+        return all(is_there(key, wanted) for key, wanted in kwargs.items())
 
     async def control_device(
         self, entity_id: str, action: str, _retry: bool = True, **kwargs: Any
@@ -684,7 +709,7 @@ class HAIntegrationService:
                     resulting: Optional[HAResultingState] = None
                     if success:
                         # The state HA reports back for this entity: what the call actually left it at (phone run 3:
-                        # the judges had no way to see that brightness 3 is 1%).
+                        # the judges had no way to see that brightness 3 of 255 is 1%).
                         for changed in response_data:
                             if isinstance(changed, dict) and changed.get("entity_id") == entity_id:
                                 resulting = HAResultingState.from_state(
@@ -693,6 +718,8 @@ class HAIntegrationService:
                                 break
                         if resulting is None:
                             resulting = await self._read_back(entity_id)
+                        if resulting is not None and resulting.temperature is not None:
+                            resulting.temperature_unit = await self.temperature_unit()
                     if status == 200 and not response_data:
                         # Nothing changed. An entity already in the requested state is not a failure (phone run 2,
                         # 2026-12-14: the lamp already on at 128 read as "had no effect", the task failed and deferred).
@@ -1314,7 +1341,7 @@ class HAIntegrationService:
                     "entity_id": e.entity_id,
                     "name": e.friendly_name,
                     "state": e.state,
-                    "attributes": e.attributes,
+                    "attributes": in_our_units(e.attributes),
                 }
                 for e in entities
                 if e.domain == "media_player"

@@ -27,7 +27,7 @@ from ciris_engine.schemas.adapters.tools import (
     UsageExample,
 )
 
-from .schemas import HANotification
+from .schemas import HANotification, in_our_units
 from .service import HAIntegrationService
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,7 @@ class HAToolService:
                             "media_previous_track",
                             "volume_up",
                             "volume_down",
+                            "volume_set",
                             "volume_mute",
                             # Cover actions
                             "open_cover",
@@ -91,22 +92,26 @@ class HAToolService:
                         ],
                         "description": "Action to perform. Use domain-specific actions for best results.",
                     },
-                    "brightness": {
+                    "brightness_pct": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 255,
-                        "description": "Brightness level 0-255 for lights. Use with action='turn_on'.",
+                        "maximum": 100,
+                        "description": "How bright a light is to be, in percent (0-100). Use with action='turn_on'.",
                     },
-                    "color_temp": {"type": "integer", "description": "Color temperature in mireds (optional)"},
-                    "volume_level": {
-                        "type": "number",
-                        "minimum": 0.0,
-                        "maximum": 1.0,
-                        "description": "Volume level 0.0-1.0 for media players with volume_set.",
+                    "color_temp_kelvin": {
+                        "type": "integer",
+                        "description": "Color temperature of a light in kelvin: about 2700 is warm, 6500 is cold.",
+                    },
+                    "volume_pct": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "How loud a media player is to be, in percent (0-100). Use with action='volume_set'.",
                     },
                     "temperature": {
                         "type": "number",
-                        "description": "Target temperature for climate entities.",
+                        "description": "Target temperature for climate entities, in the unit Home Assistant is set to. "
+                        "ha_sensor_query says which it is (temperature_unit).",
                     },
                     "hvac_mode": {
                         "type": "string",
@@ -116,7 +121,7 @@ class HAToolService:
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 100,
-                        "description": "Fan speed percentage 0-100.",
+                        "description": "Fan speed in percent (0-100). Use with action='set_percentage'.",
                     },
                 },
                 required=["entity_id", "action"],
@@ -142,11 +147,12 @@ This tool (ha_device_control) is for device control, NOT for starting new music!
 - **media_next_track** - Skip to next
 - **media_previous_track** - Go to previous
 - **volume_up** / **volume_down** - Adjust volume
+- **volume_set** - Set the volume (requires volume_pct)
 - **volume_mute** - Mute/unmute
 - **turn_on** / **turn_off** - Power device on/off (NOT for stopping music!)
 
 ### light.*
-- **turn_on** - Turn on (optionally with brightness, color_temp)
+- **turn_on** - Turn on (optionally with brightness_pct, color_temp_kelvin)
 - **turn_off** - Turn off
 - **toggle** - Toggle state
 
@@ -194,7 +200,7 @@ This tool (ha_device_control) is for device control, NOT for starting new music!
                     ),
                     UsageExample(
                         title="Set thermostat temperature",
-                        description="Use set_temperature with temperature parameter",
+                        description="Use set_temperature with temperature, in the unit Home Assistant is set to",
                         code='{"entity_id": "climate.living_room", "action": "set_temperature", "temperature": 72}',
                     ),
                 ],
@@ -335,14 +341,14 @@ Query any Home Assistant entity to get its current state and attributes.
 ### Other Entities
 - Person: `person.john` → "home" / "away" / zone name
 - Weather: `weather.home` → "sunny" / "cloudy" / "rainy"
-- Device state: `light.bedroom` → "on" / "off" (with brightness in attributes)
+- Device state: `light.bedroom` → "on" / "off" (with brightness_pct in attributes)
 
 ## Attributes
 Attributes contain extra info depending on entity type:
 - **unit_of_measurement**: "°F", "%", "W", etc.
 - **device_class**: "temperature", "humidity", "motion", etc.
 - **friendly_name**: Human-readable name
-- **brightness**: For lights (0-255)
+- **brightness_pct**: For lights, in percent
 - **media_title**: For media players (currently playing)
 """,
                 examples=[
@@ -363,7 +369,7 @@ Attributes contain extra info depending on entity type:
                     ),
                     UsageExample(
                         title="Check light brightness",
-                        description="Query a light to see its state and brightness attribute",
+                        description="Query a light to see its state and brightness_pct attribute",
                         code='{"entity_id": "light.bedroom_lamp"}',
                     ),
                 ],
@@ -1158,7 +1164,7 @@ Returns a list of players, each with:
   - album: Album name
   - duration: Track length
   - position: Current playback position
-- **volume_level**: Current volume (0.0 - 1.0)
+- **volume_pct**: Current volume, in percent
 - **is_grouped**: Whether player is part of a group
 - **group_members**: Other players in the group (if grouped)
 
@@ -1565,6 +1571,23 @@ MA supports synchronized multi-room audio. If players are grouped:
                 correlation_id=str(uuid.uuid4()),
             )
 
+        # One number for the person, the model, the judges and the result. Which unit another one has can't be told.
+        instead = {
+            "brightness": "brightness_pct, in percent (0-100)",
+            "volume_level": "volume_pct, in percent (0-100)",
+            "color_temp": "color_temp_kelvin, in kelvin",
+        }
+        other_units = [f"{key!r}: use {unit}" for key, unit in instead.items() if key in params]
+        if other_units:
+            return ToolExecutionResult(
+                tool_name="ha_device_control",
+                status=ToolExecutionStatus.FAILED,
+                success=False,
+                data={"received_params": params},
+                error=f"Not taken, nothing was changed: {'; '.join(other_units)}.",
+                correlation_id=str(uuid.uuid4()),
+            )
+
         # Resolve entity by friendly name if needed (native HA feature support)
         original_entity_id = entity_id
         resolved_entity_id = await self.ha_service.resolve_entity_by_name(entity_id)
@@ -1597,13 +1620,12 @@ MA supports synchronized multi-room audio. If players are grouped:
         # Extract optional parameters for various domains
         kwargs: Dict[str, Any] = {}
         # Light parameters
-        if "brightness" in params:
-            kwargs["brightness"] = params["brightness"]
-        if "color_temp" in params:
-            kwargs["color_temp"] = params["color_temp"]
+        for key in ("brightness_pct", "color_temp_kelvin"):
+            if key in params:
+                kwargs[key] = params[key]
         # Media player parameters
-        if "volume_level" in params:
-            kwargs["volume_level"] = params["volume_level"]
+        if "volume_pct" in params:
+            kwargs["volume_level"] = round(float(params["volume_pct"]) / 100, 2)
         # Climate parameters
         if "temperature" in params:
             kwargs["temperature"] = params["temperature"]
@@ -1690,6 +1712,9 @@ MA supports synchronized multi-room audio. If players are grouped:
         state = await self.ha_service.get_device_state(entity_id)
 
         if state:
+            attributes = in_our_units(state.attributes)
+            if state.domain in ("climate", "water_heater") and (unit := await self.ha_service.temperature_unit()):
+                attributes["temperature_unit"] = unit
             return ToolExecutionResult(
                 tool_name="ha_sensor_query",
                 status=ToolExecutionStatus.COMPLETED,
@@ -1699,7 +1724,7 @@ MA supports synchronized multi-room audio. If players are grouped:
                     "state": state.state,
                     "friendly_name": state.friendly_name,
                     "domain": state.domain,
-                    "attributes": state.attributes,
+                    "attributes": attributes,
                     "last_changed": state.last_changed.isoformat() if state.last_changed else None,
                 },
                 error=None,

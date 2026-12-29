@@ -6,7 +6,7 @@ Provides type-safe data structures for events, camera frames, and device states.
 
 from datetime import datetime
 from enum import Enum
-from typing import Mapping, Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from pydantic import BaseModel, Field
 
@@ -101,25 +101,46 @@ class HADeviceState(BaseModel):
     domain: str = Field(default="", description="Entity domain (light, switch, etc.)")
 
 
+#: What Home Assistant counts on a scale of its own: the name it has with us, in percent, and where that scale ends.
+_IN_PERCENT = {"brightness": ("brightness_pct", 255), "volume_level": ("volume_pct", 1)}
+
+
+def in_our_units(attributes: Mapping[str, Any]) -> Dict[str, Any]:
+    """An entity's attributes as people, the model and the judges are told them: percent and kelvin, one number each.
+
+    77 is 30 percent of 255. Told as 77, it was taken for 77 percent, and the lamp ended at 12 (CIRISAgent#1521).
+    """
+    ours: Dict[str, Any] = {}
+    for key, value in attributes.items():
+        if key in _IN_PERCENT:
+            name, end = _IN_PERCENT[key]
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                ours[name] = int(round(value * 100 / end))
+        elif key != "color_temp":  # in mireds, beside color_temp_kelvin
+            ours[key] = value
+    return ours
+
+
 class HAResultingState(BaseModel):
     """An entity's state after a control call, as Home Assistant reports it (its response, or a fresh read)."""
 
     state: str = Field(..., description="The entity's state value (on, off, ...)")
-    brightness: Optional[int] = Field(default=None, ge=0, le=255, description="Light brightness, 0-255")
-    brightness_pct: Optional[int] = Field(default=None, ge=0, le=100, description="brightness as a percent, rounded")
+    brightness_pct: Optional[int] = Field(default=None, ge=0, le=100, description="Light brightness in percent")
+    volume_pct: Optional[int] = Field(default=None, ge=0, le=100, description="A player's volume in percent")
+    percentage: Optional[int] = Field(default=None, ge=0, le=100, description="A fan's speed in percent")
+    temperature: Optional[float] = Field(default=None, description="What a thermostat is set to")
+    temperature_unit: Optional[str] = Field(
+        default=None, description="The unit of temperature, as Home Assistant is set"
+    )
     color_mode: Optional[str] = Field(default=None, description="The light's colour mode")
     color_temp_kelvin: Optional[int] = Field(default=None, description="Colour temperature in kelvin")
-    color_temp: Optional[int] = Field(default=None, description="Colour temperature in mireds")
     rgb_color: Optional[List[int]] = Field(default=None, description="RGB colour")
     hs_color: Optional[List[float]] = Field(default=None, description="Hue/saturation colour")
     xy_color: Optional[List[float]] = Field(default=None, description="CIE xy colour")
 
     @classmethod
-    def from_state(cls, state: str, attributes: Mapping[str, Any]) -> "HAResultingState":
-        brightness = attributes.get("brightness")
-        level = brightness if isinstance(brightness, int) and not isinstance(brightness, bool) else None
-        if isinstance(brightness, float):
-            level = int(round(brightness))
+    def from_state(cls, state: str, as_kept: Mapping[str, Any]) -> "HAResultingState":
+        attributes = in_our_units(as_kept)
 
         def _ints(key: str) -> Optional[List[int]]:
             value = attributes.get(key)
@@ -133,24 +154,25 @@ class HAResultingState(BaseModel):
             value = attributes.get(key)
             return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
-        mode = attributes.get("color_mode")
+        mode, temperature = attributes.get("color_mode"), attributes.get("temperature")
         return cls(
             state=state,
-            brightness=level,
-            brightness_pct=int(round(level * 100 / 255)) if level is not None else None,
+            brightness_pct=_int("brightness_pct"),
+            volume_pct=_int("volume_pct"),
+            percentage=_int("percentage"),
+            temperature=float(temperature) if isinstance(temperature, (int, float)) else None,
             color_mode=mode if isinstance(mode, str) else None,
             color_temp_kelvin=_int("color_temp_kelvin"),
-            color_temp=_int("color_temp"),
             rgb_color=_ints("rgb_color"),
             hs_color=_floats("hs_color"),
             xy_color=_floats("xy_color"),
         )
 
     def summary(self) -> str:
-        """"on, brightness 3 (1%)" -- the state and the brightness when there is one."""
-        if self.brightness is None:
+        """ "on, brightness 1%" -- the state and the brightness when there is one."""
+        if self.brightness_pct is None:
             return self.state
-        return f"{self.state}, brightness {self.brightness} ({self.brightness_pct}%)"
+        return f"{self.state}, brightness {self.brightness_pct}%"
 
 
 class HAAutomationResult(BaseModel):
@@ -163,7 +185,7 @@ class HAAutomationResult(BaseModel):
     error: Optional[str] = Field(default=None, description="Error message if action failed")
     note: Optional[str] = Field(
         default=None,
-        description="What a success that changed nothing found, e.g. 'already at on, brightness 128 (50%)'",
+        description="What a success that changed nothing found, e.g. 'already at on, brightness 50%'",
     )
     resulting_state: Optional[HAResultingState] = Field(
         default=None, description="The entity's state after the call (HA's response, or a fresh read)"

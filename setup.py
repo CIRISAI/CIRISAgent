@@ -236,6 +236,7 @@ setup(
             "reddit=ciris_adapters.reddit",
             "sample_adapter=ciris_adapters.sample_adapter",
             "weather=ciris_adapters.weather",
+            "web_search=ciris_adapters.web_search",
         ],
     },
     install_requires=requirements,

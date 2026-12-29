@@ -1011,6 +1011,7 @@ def _derive_adapter_name_from_class(class_name: str) -> str:
         "HA": "home_assistant",
         "HomeAssistant": "home_assistant",
         "Weather": "weather",
+        "WebTool": "web_search",
     }
     for key, name in class_name_mappings.items():
         if key in class_name:
@@ -1115,7 +1116,14 @@ def _extract_adapter_type(adapter_id: str) -> str:
     we just return the name as-is. Only strip numeric suffixes if present (e.g., 'weather_12345' -> 'weather').
     """
     # Known adapter names that should not be split
-    known_adapters = {"home_assistant", "navigation", "weather", "ciris_hosted_tools", "ciris_accord_metrics"}
+    known_adapters = {
+        "home_assistant",
+        "navigation",
+        "weather",
+        "web_search",
+        "ciris_hosted_tools",
+        "ciris_accord_metrics",
+    }
     if adapter_id in known_adapters:
         return adapter_id
 

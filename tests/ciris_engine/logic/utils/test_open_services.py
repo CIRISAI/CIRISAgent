@@ -53,6 +53,16 @@ async def test_a_service_that_refuses_is_left_alone(open_answers: OpenAnswers, c
     assert (await ask("met_norway", "/y")).json_object() == {"n": 2}
 
 
+async def test_without_a_network_nobody_waits_again_and_again(open_answers: OpenAnswers, clock: List[float]) -> None:
+    for _ in range(5):
+        with pytest.raises(NotAnswered, match="can't be reached"):
+            await ask("met_norway", "/x")
+    assert len(open_answers.asked) == 2
+    clock[0] += 61
+    open_answers.give(MET, {"n": 1})
+    assert (await ask("met_norway", "/x")).json_object() == {"n": 1}
+
+
 async def test_what_it_said_earlier_is_handed_out_as_old(open_answers: OpenAnswers, clock: List[float]) -> None:
     open_answers.give(MET, {"n": 1})
     assert not (await ask("met_norway", "/x")).old

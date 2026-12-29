@@ -15,7 +15,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from uuid import uuid4
 
 from ciris_engine.logic.utils.localization import get_preferred_language
-from ciris_engine.logic.utils.open_services import Answer, NotAnswered, ask, credit_of
+from ciris_engine.logic.utils.open_services import Answer, NotAnswered, address_of, ask, credit_of
 from ciris_engine.logic.utils.place_search import (
     PlaceNotFound,
     find_place,
@@ -501,7 +501,8 @@ def _leg(leg: Dict[str, Any], start: Place) -> str:
 
 def asks() -> List[str]:
     """Whom the navigation tools ask, for the switch in the setup."""
-    return ["Photon", "FOSSGIS", "Transitous"]
+    names = {"photon": "Photon", "valhalla": "FOSSGIS", "transitous": "Transitous"}
+    return [title for service, title in names.items() if address_of(service)]
 
 
 __all__: Tuple[str, ...] = ("NavigationToolService", "asks")

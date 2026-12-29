@@ -253,6 +253,7 @@ class _Asker:
         self.kept: "OrderedDict[str, Answer]" = OrderedDict()
         self.next_at: Dict[str, float] = {}
         self.not_before: Dict[str, Tuple[float, str]] = {}
+        self.failures: Dict[str, int] = {}
         self.locks: Dict[str, Tuple[asyncio.AbstractEventLoop, asyncio.Lock]] = {}
 
     def lock(self, service: str) -> asyncio.Lock:
@@ -426,10 +427,11 @@ async def _fetch(about: OpenService, url: str, before: Optional[Answer], accept:
                     body = await _read(about, response)
                 said = response.headers
     except httpx.TimeoutException:
-        raise NotAnswered(about.name, "didn't answer in time") from None
+        raise _unreachable(about, "didn't answer in time") from None
     except httpx.HTTPError as error:
         # Its kind only: the text of some errors holds the whole question.
-        raise NotAnswered(about.name, f"can't be reached ({type(error).__name__})") from None
+        raise _unreachable(about, f"can't be reached ({type(error).__name__})") from None
+    _asker.failures.pop(about.name, None)
     answer = Answer(
         body=body,
         kind=said.get("content-type", ""),
@@ -449,6 +451,14 @@ async def _read(about: OpenService, response: httpx.Response) -> bytes:
         if len(body) > _MOST_BYTES:
             raise NotAnswered(about.name, "sent more than can be read here")
     return bytes(body)
+
+
+def _unreachable(about: OpenService, why: str) -> NotAnswered:
+    """One lost connection is an accident. After the second in a row nobody waits for the third, for a minute."""
+    failures = _asker.failures[about.name] = _asker.failures.get(about.name, 0) + 1
+    if failures >= 2:
+        _asker.not_before[about.name] = (time.monotonic() + _AFTER_FAILURE, why)
+    return NotAnswered(about.name, why)
 
 
 def _refused(about: OpenService, response: httpx.Response) -> NotAnswered:

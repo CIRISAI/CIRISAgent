@@ -1,5 +1,6 @@
 """The weather for any place on earth, in the units the person uses, and never a guess where nobody could look."""
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -167,6 +168,24 @@ async def test_the_weather_at_home(open_answers: OpenAnswers, monkeypatch: pytes
     assert result.data is not None and result.data["place"].startswith("Nairobi")
     left_out = await tell("current", service)
     assert left_out.data is not None and left_out.data["place"].startswith("Nairobi")
+
+
+async def test_no_thought_waits_for_the_weather(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It is asked for before every thought. A network that is gone, or that hangs, costs a line and no error."""
+    monkeypatch.setenv("CIRIS_USER_CITY", "Nairobi")
+    monkeypatch.setattr(weather, "ipfs_is_ready", lambda: False)
+    gone = await tell("my_location")
+    assert gone.success and gone.data is not None and gone.data["place"].startswith("Nairobi")
+    assert gone.data["weather"].startswith("Not known at the moment: MET Norway can't be reached")
+    monkeypatch.setattr(weather, "_FOR_THE_CONTEXT", 0.05)
+
+    async def never(place: Any) -> Any:
+        await asyncio.sleep(30)
+
+    monkeypatch.setitem(weather._SOURCES, "met_norway", never)
+    hanging = await tell("my_location")
+    assert hanging.data is not None and "nobody answered in time" in hanging.data["weather"]
+    assert not (await tell("current", place="Xyzzyqqq")).success, "somebody who asks is told that it failed"
 
 
 # --- Warnings ---------------------------------------------------------------------------------------------------------

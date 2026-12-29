@@ -8,6 +8,7 @@ The monolithic setup.py (4987 lines) has been fully refactored into modules.
 Modules:
 - status.py: /status endpoint (~35 lines)
 - providers.py: /providers, /templates, /adapters endpoints (~70 lines)
+- free_tools.py: /free-tools, the adapters that need no key, and whom they ask
 - llm_routes.py: /models, /validate-llm, /list-models endpoints (~130 lines)
 - device_auth_routes.py: /download-package endpoint (device auth flow moved to the node on :4243)
 - config.py: /config GET/PUT endpoints (~90 lines)
@@ -26,7 +27,17 @@ The legacy _setup_legacy.py file has been deleted.
 from fastapi import APIRouter
 
 # Import sub-routers
-from . import attestation, complete, config, device_auth_routes, llm_routes, location, providers, status
+from . import (
+    attestation,
+    complete,
+    config,
+    device_auth_routes,
+    free_tools,
+    llm_routes,
+    location,
+    providers,
+    status,
+)
 
 # Complete helpers - imported from complete.py module
 from .complete import _create_founding_partnership, _create_setup_users, _save_setup_config
@@ -86,6 +97,7 @@ router = APIRouter(prefix="/setup", tags=["setup"])
 # Include all sub-routers
 router.include_router(status.router)
 router.include_router(providers.router)
+router.include_router(free_tools.router)
 router.include_router(llm_routes.router)
 router.include_router(device_auth_routes.router)
 router.include_router(config.router)

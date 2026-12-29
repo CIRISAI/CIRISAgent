@@ -1330,7 +1330,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             "consent_given": "CIRIS_ACCORD_METRICS_CONSENT",
         },
         "weather": {
-            "api_key": "WEATHER_API_KEY",
+            "units": "CIRIS_WEATHER_UNITS",
         },
         "reddit": {
             "client_id": "REDDIT_CLIENT_ID",

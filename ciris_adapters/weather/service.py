@@ -8,13 +8,14 @@ device.
 LIABILITY: This is informational only, not professional meteorological advice.
 """
 
+import asyncio
 import logging
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from uuid import uuid4
 
-from ciris_engine.logic.utils.open_services import NotAnswered
+from ciris_engine.logic.utils.open_services import NotAnswered, address_of
 from ciris_engine.logic.utils.place_search import PlaceNotFound, find_place
 from ciris_engine.logic.utils.places import Place, home, says_fahrenheit, says_miles
 from ciris_engine.schemas.adapters.tools import (
@@ -36,6 +37,7 @@ from .words import Units, days, moment
 logger = logging.getLogger(__name__)
 
 _MOST_DAYS = 9
+_FOR_THE_CONTEXT = 5.0  # seconds
 
 Source = Callable[[Place], Awaitable[Forecast]]
 
@@ -222,7 +224,7 @@ class WeatherToolService:
     async def execute_tool(self, tool_name: str, parameters: Dict[str, Any]) -> ToolExecutionResult:
         tools: Dict[str, Callable[[Place, Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
             "weather:current": self._now,
-            "weather:my_location": self._now,
+            "weather:my_location": self._at_home,
             "weather:forecast": self._forecast,
             "weather:alerts": self._warnings,
         }
@@ -281,6 +283,16 @@ class WeatherToolService:
             ],
             **_source(forecast),
         }
+
+    async def _at_home(self, place: Place, _: Dict[str, Any]) -> Dict[str, Any]:
+        """For the context of every thought: it keeps none waiting, and a missing network is no error of the agent's."""
+        try:
+            return await asyncio.wait_for(self._now(place, {}), _FOR_THE_CONTEXT)
+        except (NotAnswered, asyncio.TimeoutError) as error:
+            why = str(error) if isinstance(error, NotAnswered) else "nobody answered in time"
+            here = datetime.now(timezone.utc).astimezone(place.zone())
+            told = {"place": place.full_name, "local_time": f"{here:%A %Y-%m-%d %H:%M}"}
+            return {**told, "weather": f"Not known at the moment: {why}. weather:current asks again."}
 
     async def _forecast(self, place: Place, parameters: Dict[str, Any]) -> Dict[str, Any]:
         forecast = await forecast_for(place)
@@ -348,8 +360,9 @@ def _source(forecast: Forecast) -> Dict[str, Any]:
 
 def asks() -> List[str]:
     """Whom the weather tools ask, for the switch in the setup."""
-    names: Dict[str, str] = {"met_norway": "MET Norway", "open_meteo": "Open-Meteo", "ipfs": "IPFS"}
-    return [names[_order()[0]], "WMO"]
+    names = {"met_norway": "MET Norway", "open_meteo": "Open-Meteo", "ipfs": "IPFS"}
+    first = [names[source] for source in _order() if address_of(source)][:1]
+    return [*first, *(["WMO"] if address_of("wmo_warnings") else [])]
 
 
 __all__: Tuple[str, ...] = ("WeatherToolService", "asks", "forecast_for")

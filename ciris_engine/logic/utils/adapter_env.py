@@ -56,7 +56,6 @@ SETTINGS_OF_ADAPTERS = frozenset(
         "TRELLO_API_KEY",
         "TRELLO_TOKEN",
         "WA_USER_IDS",  # Discord's: which of its users are Wise Authorities there
-        "WEATHER_API_KEY",
         "WEBRTC_CAMERA_URLS",
     }
 )

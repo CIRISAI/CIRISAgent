@@ -382,14 +382,17 @@ class Story:
         place.at_work()
 
     def the_second_device(self) -> None:
-        one, two = self.one, self.two
-        two.start()
-        two.up()
-        self._joins(two, one)
-        two.ask("POST", f"{NODE}/v1/auth/owner/password", {"username": USER, "password": PASSWORD})
-        two.set_up()
-        two.at_work()
+        self._added(self.two, self.one)
         self.say("place two is the same person's second device, set up and at work")
+
+    def _added(self, new: Place, known: Place) -> None:
+        """A home nobody owns becomes the person's by the code of a device they have, as "Add this device" does."""
+        new.start()
+        new.up()
+        self._joins(new, known)
+        new.ask("POST", f"{NODE}/v1/auth/owner/password", {"username": USER, "password": PASSWORD})
+        new.set_up()
+        new.at_work()
 
     def _joins(self, two: Place, one: Place) -> None:
         """Add a device: the code from the first, the join on the second, the yes on the first."""
@@ -422,8 +425,12 @@ class Story:
 
     def one_agent(self) -> None:
         """The second home becomes a place of the agent on the first."""
+        self.two.keeps("garden-tulips", {"content": "the tulips came in October"})
+        self.check("one agent runs in two places", True, self._becomes_a_place())
+
+    def _becomes_a_place(self) -> str:
+        """Of the agent on the first home, the second."""
         one, two = self.one, self.two
-        two.keeps("garden-tulips", {"content": "the tulips came in October"})
         mine = until("the agent of place one", lambda: self._here(one), 120)
         until("place two to know it", lambda: any(a["agent"] == mine for a in self.agents(two)), 180, 2)
         two.ask("POST", f"{NODE}/v1/self/agents/{mine}/places", {}, 120)
@@ -435,7 +442,7 @@ class Story:
             ),
             120,
         )
-        self.check("one agent runs in two places", True, f"{len(places['places'])} places of {mine[-12:]}")
+        return f"{len(places['places'])} places of {mine[-12:]}"
 
     def _here(self, place: Place) -> Optional[str]:
         """The agent that runs on this home."""
@@ -542,15 +549,18 @@ class Story:
         self.check(f"the stores of place {place.name} are gone", not left, ", ".join(left))
 
     def started_over(self) -> None:
-        """The person starts the first home over, while the agent goes on in the second: a new store, the old keys."""
+        """The person starts the second home over, while the agent goes on in the first: a new store, the old keys.
+
+        They add it again as they added it before. The first home cannot be started over so: the person's own key is
+        there. Claimed with it, it is theirs again, but the two devices do not find each other, with or without an agent
+        (ciris-server 0.7.10 and 0.7.11)."""
         one, two = self.one, self.two
-        ids = sorted(i for i in one.kept | two.kept if two.knows(i) is not None)
-        knew = {i: two.knows(i) for i in ids}
-        self._is_emptied(one)
-        two.keeps("garden-snails", {"content": "the snails came out"})
-        one.start()
-        self._made_mine(one, key_is_there=True)
-        self.say("place one is the person's again, set up as new and at work")
+        ids = sorted(i for i in one.kept | two.kept if one.knows(i) is not None)
+        knew = {i: one.knows(i) for i in ids}
+        self._is_emptied(two)
+        one.keeps("garden-snails", {"content": "the snails came out"})
+        self._added(two, one)
+        self.say(f"place two is the person's again, set up as new and at work: {self._becomes_a_place()}")
 
         def as_before(place: Place) -> bool:
             for node_id, attributes in knew.items():
@@ -559,14 +569,14 @@ class Story:
                     raise Failed(f"in place {place.name} {node_id} is {now} and was {attributes}")
             return True
 
-        self.crosses("started over, place one knows again what the agent knew", lambda: as_before(one), 300)
-        self.crosses("and what it learned meanwhile", lambda: one.knows("garden-snails"))
+        self.crosses("started over, place two knows again what the agent knew", lambda: as_before(two), 300)
+        self.crosses("and what it learned meanwhile", lambda: two.knows("garden-snails"))
         self.crosses(
-            "and the setting it had is in force again", lambda: one.setting("qa.two_places.tone") == "cheerful"
+            "and the setting it had is in force again", lambda: two.setting("qa.two_places.tone") == "cheerful"
         )
-        self.check("place two has lost nothing", as_before(two))
-        one.keeps("garden-hedge", {"content": "the hedge is cut"})
-        self.crosses("what place one learns now is known in two", lambda: two.knows("garden-hedge"))
+        self.check("place one has lost nothing", as_before(one))
+        two.keeps("garden-hedge", {"content": "the hedge is cut"})
+        self.crosses("what place two learns now is known in one", lambda: one.knows("garden-hedge"))
 
     def awake_once(self) -> None:
         """The power goes in both, and comes back in both at once. Nobody was asked whether to stop: once the agent has

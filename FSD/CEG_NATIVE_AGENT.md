@@ -106,13 +106,17 @@ actions, the behaviour in the cognitive states. The log says so.
 | One place changed a node, the other forgot it | It is forgotten, however long the first was away |
 | It was written again after the forgetting had arrived | It is there |
 | A new place had set itself up before its key was added | What the agent says stands. What only the new place had is added |
-| A place was started over and its owner claimed it again with the same key | The same: what the agent says stands, what the place set up anew does not |
+| A place was started over and its owner added it again, as a device and as a place | The same: what the agent says stands, what the place set up anew does not |
 | A place was ended, went on as an agent of its own, and was added again | The same |
 | An edge | Never changes once it is there |
 | Somebody withdrew their consent in one place, and another renewed it before it had heard of that | The withdrawal stands. An agreement says when its person last agreed, and a renewal changes only its end |
 | Somebody wrote in one place only, and their 14 days ran out by the records of the other | Nothing. Only the place where they wrote last lets their time run out (`governance/consent/forgetting.py`) |
 
 Every place comes to the same result, in whatever order the rows arrive.
+
+**Start over on a device that was added, not on the one that holds the person's key.** That one cannot be added again,
+because no other device can sign for the person. Claimed with its own key it is theirs, but with ciris-server 0.7.11, as
+with those before it, their devices do not find each other then, with an agent or without one (CIRISServer#1161).
 
 **Forgetting** removes the content in every place, and with it the keys to all versions of it. What stays is a signed
 row that says that something was forgotten, without its name.
@@ -176,6 +180,9 @@ database, from before the update.
    for it holds stores that are sealed with a key from the database. Its own keys stay. Then take `CIRIS_DB_URL` out of
    its environment, start it, and claim it as the same person. It gets everything back from the second.
 
+**Step 5 does not work with ciris-server 0.7.11** (section 7: the first home holds the person's key, and does not find
+the second again: CIRISServer#1161). It did with the branches of 2026-12-27. Stay on the database until it is mended.
+
 After that nothing uses the database. What it held besides the kept nodes stays behind in it: tasks, thoughts,
 correlations, tickets, secrets, the audit chain, certificates of Wise Authorities, token revocations, and the accounts
 of others who sign in. **There is no copy of these yet.** Whoever needs one of them has to bring it over before the
@@ -236,7 +243,10 @@ restarts and stops both, and compares what is kept in the two stores. `two_place
 one PostgreSQL with the released agent and moves it as section 9 says. Both need a ciris-server with this in it, so CI
 can run them only once one is released.
 
-Both were run with the branches named at the top (2026-12-26 and 27, Linux, all on one machine):
+With ciris-server 0.7.11 as it is built for 3.1.5 (2026-12-28), two new homes: 28 of 28, "started over" on the added
+device. Moving 2,250 nodes took a home 72 seconds at half a processor core and 21 MB; 116 nodes took four seconds.
+
+Both were run before with the branches of 2026-12-26 and 27 (Linux, all on one machine):
 
 | Run | Outcome |
 |---|---|

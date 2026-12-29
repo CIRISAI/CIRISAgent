@@ -32,6 +32,9 @@ from .service import HAIntegrationService
 
 logger = logging.getLogger(__name__)
 
+#: In the list of devices that is in every thought's context and can be five minutes old, in place of a state.
+_NOT_READ = "ask ha_sensor_query"
+
 
 class HAToolService:
     """
@@ -399,7 +402,8 @@ Attributes contain extra info depending on entity type:
             # Context enrichment: run this tool automatically during context gathering
             # to provide available entities to the ASPDMA for action selection
             context_enrichment=True,
-            context_enrichment_params={"_cache_ttl": 300},  # 5 min TTL - entity lists rarely change
+            # Which devices there are changes rarely; how they stand does not, and is not said here.
+            context_enrichment_params={"_cache_ttl": 300, "names_only": True},
             documentation=ToolDocumentation(
                 quick_start="List entities: ha_list_entities (all) or ha_list_entities domain='light' (filtered)",
                 detailed_instructions="""
@@ -1123,7 +1127,7 @@ To control playback (pause, skip, stop), use ha_device_control:
             when_to_use="Use to see available music players, what's currently playing on each, and their entity IDs for targeting playback",
             # Context enrichment: run this to show available music players in context
             context_enrichment=True,
-            context_enrichment_params={"_cache_ttl": 300},  # 5 min TTL - player list rarely changes
+            context_enrichment_params={"_cache_ttl": 300, "names_only": True},
             parameters=ToolParameterSchema(
                 type="object",
                 properties={},
@@ -1715,11 +1719,12 @@ MA supports synchronized multi-room audio. If players are grouped:
         """Execute list entities."""
         domain = params.get("domain")
         include_unavailable = params.get("include_unavailable", False)
+        names_only = bool(params.get("names_only", False))
 
         if domain:
-            entities = await self.ha_service.get_sensors_by_domain(domain)
+            entities = await self.ha_service.get_sensors_by_domain(domain, fresh=not names_only)
         else:
-            entities = await self.ha_service.get_all_entities()
+            entities = await self.ha_service.get_all_entities(fresh=not names_only)
 
         # Filter out unavailable/unknown entities unless explicitly requested
         if not include_unavailable:
@@ -1786,7 +1791,7 @@ MA supports synchronized multi-room audio. If players are grouped:
                 "entities": [
                     {
                         "entity_id": e.entity_id,
-                        "state": e.state,
+                        "state": _NOT_READ if names_only else e.state,
                         "friendly_name": e.friendly_name,
                         "domain": e.domain,
                     }
@@ -2022,7 +2027,11 @@ MA supports synchronized multi-room audio. If players are grouped:
 
     async def _execute_ma_players(self, params: Dict[str, Any]) -> ToolExecutionResult:
         """Execute Music Assistant players list."""
-        result = await self.ha_service.ma_get_players()
+        names_only = bool(params.get("names_only", False))
+        result = await self.ha_service.ma_get_players(fresh=not names_only)
+        if names_only and "players" in result:
+            players = [{"entity_id": p["entity_id"], "name": p["name"], "state": _NOT_READ} for p in result["players"]]
+            result = {**result, "players": players}
 
         if "error" in result:
             return ToolExecutionResult(

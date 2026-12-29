@@ -20,6 +20,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **CIRIS opened again while it is still closing waits for the old one to go,** and no longer shows a window on an assistant that is about to leave.
 - **Ctrl-C and a system shutdown let the assistant finish its own stop,** and leave no window behind.
 - **CIRIS starts from a folder it may not write to,** for instance after `sudo pip install` or in a read-only container.
+- **Home Assistant: the assistant reads a device's state when you ask.** It could say "currently 20.5 °C" of a thermometer that had long been at 14, because reading any device made all the older readings count as new. And music that began to play after a moment was reported as not started.
 - **Web search that you leave out in the setup stays off** on Android.
 - **During setup, the app gets its answers** while CIRIS looks through its adapters. On a phone that had blocked everything for several seconds.
 - **An adapter of your own no longer hides those that come with CIRIS** when it was installed with `pip`.
@@ -30,8 +31,15 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 
 ### New
 - **One assistant on several of your devices** (CIRISAgent#840). It remembers the same, has the same settings and knows the same of what people agreed to on each of them. A change is on the others within seconds, and what was changed while a device was off arrives when it is back. What the assistant is to forget is gone everywhere. All of it goes between your own devices only, and besides the assistant only you can read it. It wakes up once, and is asked once before it stops, however many devices it runs on. What belongs to a device stays there: its adapters, AI providers and keys, its log, and its traces. The app has no page for it yet: `POST /v1/self/agents/{agent}/places` on the node of the device that is to join.
-- **For those who run an agent twice:** it no longer takes a Postgres that both share. How it works, how to move, and what it costs: `FSD/CEG_NATIVE_AGENT.md`.
+- **For those who run an agent twice:** it no longer takes a Postgres that both share. How it works and what it costs: `FSD/CEG_NATIVE_AGENT.md`. A pair that runs on one now should stay there: the last step of moving off it does not work yet.
 - **Every stop leaves one entry in the audit trail,** with who asked for it and what the assistant said to it.
+
+### Known limits
+- **On phones, a call still ends when you go to another app or lock the phone.** The others are told.
+- **If only one of you has this version, a call with a phone that has a lot to catch up on can still take long.**
+- **One assistant on several devices has no page in the app yet.**
+- **If you want to start over on one of several devices, update all of them first, and take one that you added later.** Then add it again. The device you set up first holds your key: after starting over there, your devices do not find each other again (CIRISServer#1161). That was so before.
+- The other limits of 3.1.4 below still hold.
 
 ## [3.1.4] - 2026-12-28
 

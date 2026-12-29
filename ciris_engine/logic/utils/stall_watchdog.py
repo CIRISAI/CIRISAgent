@@ -142,8 +142,6 @@ class StallWatchdog:
         """Arm the watchdog on the running loop. False when it cannot be armed."""
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            if self.path.exists() and self.path.stat().st_size > _MAX_FILE_BYTES:
-                self.path.unlink()
             # Unbuffered: what is written is on disk before the stall ends.
             self._file = open(self.path, "ab", buffering=0)  # noqa: SIM115 - held for the process's life
         except OSError as exc:
@@ -245,6 +243,9 @@ class StallWatchdog:
         if self._file is None:
             return False
         try:
+            # An app that is frozen ten times a day writes one each time, and its process can live for weeks.
+            if text.startswith("===") and os.fstat(self._file.fileno()).st_size > _MAX_FILE_BYTES:
+                os.ftruncate(self._file.fileno(), 0)
             self._file.write(text.encode("utf-8", errors="replace"))
         except OSError:
             return False

@@ -33,6 +33,12 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **For those who run an agent twice:** it no longer takes a Postgres that both share. How it works, how to move, and what it costs: `FSD/CEG_NATIVE_AGENT.md`.
 - **Every stop leaves one entry in the audit trail,** with who asked for it and what the assistant said to it.
 
+### Known limits
+- **On phones, a call still ends when you go to another app or lock the phone.** The others are told.
+- **If only one of you has this version, a call with a phone that has a lot to catch up on can still take long.**
+- **One assistant on several devices has no page in the app yet.** If you want to start over on one of them, update all of them first.
+- The other limits of 3.1.4 below still hold.
+
 ## [3.1.4] - 2026-12-28
 
 For everybody, with ciris-server 0.7.10 and ciris-client 0.8.2: 3.1.3 came out for Windows, macOS, Linux and servers, but not for `pip`, Android and the iPhone. If you come from 3.1.2, read 3.1.3 below as well. The server and the app have notes of their own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.10 and https://github.com/CIRISAI/CIRISClient/releases/tag/v0.8.2

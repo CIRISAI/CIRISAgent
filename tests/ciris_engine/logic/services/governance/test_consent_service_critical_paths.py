@@ -22,6 +22,13 @@ from ciris_engine.schemas.consent.core import ConsentCategory, ConsentImpactRepo
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 
 
+@pytest.fixture(autouse=True)
+def nothing_is_stored(monkeypatch):
+    """These tests have no store, in which the place's name and the agreements are."""
+    monkeypatch.setattr("ciris_engine.logic.persistence.models.agreements.this_place", lambda _: "here")
+    monkeypatch.setattr("ciris_engine.logic.services.governance.consent.decay.agreement_of", lambda _: None)
+
+
 @pytest.fixture
 def mock_time_service():
     """Create a mock time service."""

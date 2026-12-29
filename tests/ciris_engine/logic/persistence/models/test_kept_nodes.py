@@ -236,12 +236,11 @@ SETTINGS: Dict[Tuple[str, str], Optional[Tuple[str, bool]]] = {
     (ENGINE + "runtime/initialization_steps.py", "config_key"): ("adapter.sync.type", NOTE),
     (ENGINE + "runtime/adapter_manager.py", "config_key"): ("adapter.discord_1.type", NOTE),
     **{
-        (ENGINE + path, f"f'adapter.{{adapter_id}}.{what}'"): (f"adapter.discord_1.{what}", NOTE)
-        for path, parts in {
-            "runtime/adapter_manager.py": ("config", "type", "occurrence_id", "persist", "env_vars"),
-            "runtime/resume_helpers.py": ("config", "type", "occurrence_id", "persist"),
-        }.items()
-        for what in parts
+        (ENGINE + "runtime/adapter_manager.py", f"f'adapter.{{adapter_id}}.{what}'"): (
+            f"adapter.discord_1.{what}",
+            NOTE,
+        )
+        for what in ("config", "type", "occurrence_id", "persist", "env_vars")
     },
     (ENGINE + "services/runtime/adapter_configuration/service.py", "key"): ("adapter_config:discord:discord_1", NOTE),
     (ENGINE + "services/runtime/control_service/service.py", "backup_key"): ("backup_20261226_010203", NOTE),

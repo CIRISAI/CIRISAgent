@@ -29,6 +29,8 @@ class WeatherAdapter(Service):
     required for dynamic adapter loading via RuntimeAdapterManager.
     """
 
+    adapter_type = "weather"
+
     def __init__(self, runtime: Any, context: Optional[Any] = None, **kwargs: Any) -> None:
         """Initialize Weather adapter."""
         super().__init__(config=kwargs.get("adapter_config"))

@@ -24,6 +24,7 @@ from datetime import datetime
 
 from ciris_engine.logic.adapters import load_adapter
 from ciris_engine.logic.config import ConfigBootstrap
+from ciris_engine.logic.infrastructure.authorization.enabled_tools import prime_enabled_tools
 from ciris_engine.logic.registries.base import Priority, SelectionStrategy
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.registration import AdapterServiceRegistration
@@ -129,12 +130,21 @@ class AdapterInstance:
     loaded_at: datetime
     is_running: bool = False
     services_registered: List[str] = field(default_factory=list)
+    providers: List[Any] = field(default_factory=list)  # the services themselves, to take them off again
     lifecycle_task: Optional[asyncio.Task[Any]] = field(default=None, init=False)
     lifecycle_runner: Optional[asyncio.Task[Any]] = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         # services_registered is now properly initialized with default_factory
         pass
+
+
+def type_of(adapter: Any) -> str:
+    """The name of an adapter that came with the start: what it says itself, else what its class is called."""
+    said = getattr(type(adapter), "adapter_type", None)
+    return (
+        said if isinstance(said, str) else type(adapter).__name__.lower().replace("platform", "").replace("adapter", "")
+    )
 
 
 class AdapterManagerInterface:
@@ -291,6 +301,9 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             instance.is_running = auto_start
 
             self._register_adapter_services(instance)
+            # Whoever switches a tool on and asks for it at once was told "it is not one of the tools I may use here":
+            # the list of granted tools was read again only when a request found it more than a minute old.
+            await prime_enabled_tools(force=True)
 
             # Refresh context enrichment cache in background (non-blocking)
             # This ensures newly loaded adapter tools are cached immediately
@@ -438,6 +451,33 @@ class RuntimeAdapterManager(AdapterManagerInterface):
 
         return None  # Eligible for unload
 
+    def _take_over(self, adapter_id: str) -> None:
+        """Make a tool that came with the start one that can be taken off.
+
+        Such an adapter is not among the loaded ones, so switching it off said "already gone": it went on, and came back
+        with every start. Only those with nothing but tools: a chat platform has a connection of its own to end.
+        """
+        if adapter_id in self.loaded_adapters or not adapter_id.endswith("_bootstrap"):
+            return
+        for adapter in getattr(self.runtime, "adapters", None) or []:
+            if f"{type_of(adapter)}_bootstrap" != adapter_id or not hasattr(adapter, "get_services_to_register"):
+                continue
+            services = adapter.get_services_to_register()
+            if services and all(self._get_service_type_value(service) == ServiceType.TOOL for service in services):
+                name = type_of(adapter)
+                instance = AdapterInstance(
+                    adapter_id=adapter_id,
+                    adapter_type=name,
+                    adapter=adapter,
+                    config_params=AdapterConfig(adapter_type=name, enabled=True),
+                    loaded_at=self.time_service.now(),
+                    is_running=True,
+                )
+                instance.providers = [getattr(service, "provider", adapter) for service in services]
+                instance.services_registered = [self._build_service_key(service, instance) for service in services]
+                self.loaded_adapters[adapter_id] = instance
+            return
+
     async def _cancel_adapter_lifecycle_tasks(self, adapter_id: str, instance: AdapterInstance) -> None:
         """Cancel all lifecycle tasks for an adapter instance - no fallbacks, strict cancellation."""
         if hasattr(instance, "lifecycle_runner") and instance.lifecycle_runner is not None:
@@ -467,6 +507,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
 
         # Unregister services
         self._unregister_adapter_services(instance)
+        await prime_enabled_tools(force=True)
 
         # Remove from runtime adapters list (if present)
         if hasattr(self.runtime, "adapters"):
@@ -496,6 +537,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             f"adapter_manager_id={id(self)}"
         )
         try:
+            self._take_over(adapter_id)
             # Validate adapter eligibility - fail fast if not eligible
             eligibility_error = self._validate_adapter_unload_eligibility(adapter_id)
             if eligibility_error is not None:
@@ -1072,6 +1114,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             priority_group=getattr(reg, "priority_group", 0),
             strategy=getattr(reg, "strategy", SelectionStrategy.FALLBACK),
         )
+        instance.providers.append(provider)
         instance.services_registered.append(f"global:{service_key}")
         logger.info(f"Registered {service_key} from adapter {instance.adapter_id}")
 
@@ -1173,9 +1216,12 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 logger.warning("ServiceRegistry not available. Cannot unregister adapter services.")
                 return
 
-            for service_key in instance.services_registered:
-                logger.info(f"Would unregister service: {service_key} from adapter {instance.adapter_id}")
-
+            # They used to stay, "would unregister" said the log: a tool that was switched off went on until the next
+            # start, and one that was loaded again was there twice.
+            for provider in instance.providers:
+                self.runtime.service_registry.unregister_instance(provider)
+            logger.info(f"Took off {instance.services_registered} of adapter {instance.adapter_id}")
+            instance.providers.clear()
             instance.services_registered.clear()
 
         except Exception as e:

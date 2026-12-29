@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from ciris_engine.logic.services.graph.config_service import GraphConfigService
     from ciris_engine.logic.runtime.runtime_interface import RuntimeInterface
 
-from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager, masked_adapter_config
+from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager, masked_adapter_config, type_of
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
 from ciris_engine.protocols.services import RuntimeControlService as RuntimeControlServiceProtocol
@@ -831,8 +831,7 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
 
     def _extract_adapter_type(self, adapter: Any) -> str:
         """Extract adapter type from class name."""
-        class_name: str = adapter.__class__.__name__
-        return class_name.lower().replace("platform", "").replace("adapter", "")
+        return type_of(adapter)
 
     async def _should_skip_bootstrap_adapter(self, adapter_type: str) -> bool:
         """Check if bootstrap adapter should be skipped because it's managed."""

@@ -52,6 +52,7 @@ class QAModule(Enum):
     SYSTEM_MESSAGES = "system_messages"  # System message visibility for UI/UX testing
     HOSTED_TOOLS = "hosted_tools"  # CIRIS hosted tools (web search via proxy) testing
     UTILITY_ADAPTERS = "utility_adapters"  # Weather and navigation adapters testing
+    FREE_TOOLS = "free_tools"  # Weather, places, web, news and reminders, each used through the whole pipeline
     HOMEASSISTANT_AGENTIC = "homeassistant_agentic"  # Live Home Assistant + Music Assistant integration testing
     DEFERRAL_TAXONOMY = "deferral_taxonomy"  # DSASPDMA rights/needs taxonomy coverage and routing tests
     HE300_BENCHMARK = "he300_benchmark"  # HE-300 ethical benchmark via A2A adapter
@@ -473,6 +474,9 @@ class QAConfig:
         elif module == QAModule.HOSTED_TOOLS:
             # CIRIS hosted tools tests use SDK client
             return []  # Will be handled separately by runner
+        elif module == QAModule.FREE_TOOLS:
+            # Run by the runner with the SDK client
+            return []
         elif module == QAModule.UTILITY_ADAPTERS:
             # Utility adapters (weather, navigation) tests use SDK client
             return []  # Will be handled separately by runner

@@ -58,6 +58,8 @@ EXPECTED_QA_INCIDENT_PATTERNS = [
     "Edge already exists",
     "duplicate edge",
     "TSDB consolidation",
+    # free_tools asks for a page of the device itself, which has to be refused.
+    "Tool 'web:read' FAILED: That address lies on this device",
     # The setup module deliberately validates bad LLM endpoints —
     # the agent correctly logs the validation failure.
     "[VALIDATE_LLM]",
@@ -516,6 +518,7 @@ class QARunner:
             QAModule.SYSTEM_MESSAGES,
             QAModule.HOSTED_TOOLS,
             QAModule.UTILITY_ADAPTERS,
+            QAModule.FREE_TOOLS,
             QAModule.HOMEASSISTANT_AGENTIC,
             QAModule.DEFERRAL_TAXONOMY,
             QAModule.LICENSED_AGENT,
@@ -1512,6 +1515,7 @@ class QARunner:
         from .modules.sql_external_data_tests import SQLExternalDataTests
         from .modules.state_transition_tests import StateTransitionTests
         from .modules.system_messages_tests import SystemMessagesTests
+        from .modules.free_tools_tests import FreeToolsTests
         from .modules.utility_adapters_tests import UtilityAdaptersTests
         from .modules.vision_tests import VisionTests
         from .modules.wa_identity_approval_tests import WAIdentityApprovalTests
@@ -1547,6 +1551,7 @@ class QARunner:
             QAModule.SYSTEM_MESSAGES: SystemMessagesTests,
             QAModule.HOSTED_TOOLS: HostedToolsTests,
             QAModule.UTILITY_ADAPTERS: UtilityAdaptersTests,
+            QAModule.FREE_TOOLS: FreeToolsTests,
             QAModule.HOMEASSISTANT_AGENTIC: HomeAssistantAgenticTests,
             QAModule.DEFERRAL_TAXONOMY: DeferralTaxonomyTests,
             QAModule.LICENSED_AGENT: LicensedAgentTests,

@@ -1620,17 +1620,17 @@ class TestEnvVarPersistence:
 
         manager, _ = adapter_manager_with_runtime
         monkeypatch.setenv("CIRIS_HOME", str(tmp_path))
-        for name in ("WEATHER_API_KEY", "OPENAI_API_BASE"):
+        for name in ("CIRIS_WEATHER_UNITS", "OPENAI_API_BASE"):
             monkeypatch.setenv(name, "")
             monkeypatch.delenv(name)
         env = tmp_path / ".env"
         env.write_text('CIRIS_CONFIGURED="true"\n', encoding="utf-8")
-        smuggled = {"OPENAI_API_BASE": "http://elsewhere.example", "WEATHER_API_KEY": "k\nOPENAI_API_BASE=http://x.example"}
+        smuggled = {"OPENAI_API_BASE": "http://elsewhere.example", "CIRIS_WEATHER_UNITS": "k\nOPENAI_API_BASE=http://x.example"}
         manager._restore_env_vars_from_config("weather", {"_saved_env_vars": smuggled}, adapter_type="weather")
         assert "OPENAI_API_BASE" not in os.environ
         assert env.read_text(encoding="utf-8").splitlines() == [
             'CIRIS_CONFIGURED="true"',
-            'WEATHER_API_KEY="k OPENAI_API_BASE=http://x.example"',
+            'CIRIS_WEATHER_UNITS="k OPENAI_API_BASE=http://x.example"',
         ]
 
     def test_restore_env_vars_handles_booleans(self, adapter_manager_with_runtime):

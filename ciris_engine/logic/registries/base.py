@@ -167,9 +167,7 @@ class ServiceRegistry(_Base):
 
         return provider_name
 
-    def _validate_wa_capabilities_at_registration(
-        self, capabilities: List[str], provider_name: str
-    ) -> None:
+    def _validate_wa_capabilities_at_registration(self, capabilities: List[str], provider_name: str) -> None:
         """Reject NEVER_ALLOWED capabilities at WISE_AUTHORITY registration.
 
         REQUIRES_SEPARATE_MODULE is intentionally NOT blocked here: those
@@ -508,6 +506,22 @@ class ServiceRegistry(_Base):
                     return True
 
         return False
+
+    def unregister_instance(self, instance: Any) -> int:
+        """Take a service off, whatever it is registered for. Returns how many entries went.
+
+        By the service itself and not by its name: two of one adapter can have the same.
+        """
+        gone: List[str] = []
+        for providers in self._services.values():
+            gone.extend(provider.name for provider in providers if provider.instance is instance)
+            providers[:] = [provider for provider in providers if provider.instance is not instance]
+        left = {provider.name for providers in self._services.values() for provider in providers}
+        for name in gone:
+            self._deregistrations_total += 1
+            if name not in left:
+                self._circuit_breakers.pop(name, None)
+        return len(gone)
 
     def set_provider_priority(
         self,

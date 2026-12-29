@@ -126,9 +126,15 @@ async def fetch(
             raise NotFetched("The page only leads on to others, and never arrives.")
     except asyncio.TimeoutError:
         raise NotFetched("The site didn't answer in time.") from None
-    except aiohttp.ClientConnectorDNSError as error:
-        inside = isinstance(error.os_error, _NotPublic)
-        raise NotFetched(_INSIDE if inside else "There is no site of that name, or no network.") from None
+    except aiohttp.ClientConnectorError as error:
+        # Not ClientConnectorDNSError: the aiohttp on the iPhone (3.10.5) doesn't have it yet.
+        # And a wrong certificate has no `os_error` in any version, though it is one of these.
+        cause = getattr(error, "os_error", None)
+        if isinstance(cause, _NotPublic):
+            raise NotFetched(_INSIDE) from None
+        if isinstance(cause, socket.gaierror):
+            raise NotFetched("There is no site of that name, or no network.") from None
+        raise NotFetched(f"The site can't be reached ({type(error).__name__}).") from None
     except (aiohttp.ClientError, ValueError, OSError) as error:
         logger.info("a page could not be read: %s", type(error).__name__)
         raise NotFetched(f"The site can't be reached ({type(error).__name__}).") from None

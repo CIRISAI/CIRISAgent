@@ -2,6 +2,8 @@
 
 import asyncio
 import socket
+import ssl
+from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List
 
 import pytest
@@ -10,6 +12,7 @@ from aiohttp.test_utils import TestServer
 
 from ciris_engine.logic.utils import safe_fetch
 from ciris_engine.logic.utils.safe_fetch import NotFetched, PublicOnly, fetch, is_public
+from tests.fixtures.certificates import self_signed
 
 
 @pytest.mark.parametrize(
@@ -146,6 +149,20 @@ async def test_a_site_that_never_answers(site: TestServer) -> None:
 async def test_what_the_site_answered_is_said(site: TestServer, code: int, said: str) -> None:
     with pytest.raises(NotFetched, match=said):
         await fetch(str(site.make_url(f"/status/{code}")))
+
+
+async def test_a_certificate_that_nobody_has_signed(site: TestServer, tmp_path: Path) -> None:
+    """aiohttp's error for it names itself a connection error and has none of its parts."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(*self_signed(tmp_path))
+    app = web.Application()
+    server = TestServer(app, host="127.0.0.1", scheme="https")
+    await server.start_server(ssl=context)
+    try:
+        with pytest.raises(NotFetched, match="can't be reached"):
+            await fetch(str(server.make_url("/")))
+    finally:
+        await server.close()
 
 
 async def test_nobody_there() -> None:

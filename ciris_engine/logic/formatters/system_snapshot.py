@@ -1,5 +1,8 @@
+from datetime import datetime, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from ciris_engine.logic.utils.location_utils import get_user_location
 from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot
 
 from ._localized import label_localizer
@@ -76,6 +79,17 @@ def format_continuity_summary(continuity: ContinuitySummary, language: Optional[
     return "\n".join(lines)
 
 
+def _where_the_person_lives(utc: str) -> str:
+    """The person's own clock: "at six" and "tomorrow" go by it. Nothing when they haven't said where they live."""
+    zone = get_user_location().timezone
+    try:
+        now = datetime.fromisoformat(utc.replace("Z", "+00:00"))
+        here = (now if now.tzinfo else now.replace(tzinfo=timezone.utc)).astimezone(ZoneInfo(zone or ""))
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return ""
+    return f"  {zone} (where the person lives): {here:%A} {here.isoformat(timespec='seconds')}"
+
+
 def format_system_snapshot(system_snapshot: SystemSnapshot, language: Optional[str] = None) -> str:
     """Summarize core system counters for LLM prompt context.
 
@@ -118,6 +132,8 @@ def format_system_snapshot(system_snapshot: SystemSnapshot, language: Optional[s
     if hasattr(system_snapshot, "current_time_utc") and system_snapshot.current_time_utc:
         lines.append(f"{localizer('prompts.formatters.time_header', 'Time of System Snapshot')}:")
         lines.append(f"  UTC: {system_snapshot.current_time_utc}")
+        if own := _where_the_person_lives(str(system_snapshot.current_time_utc)):
+            lines.append(own)
         if hasattr(system_snapshot, "current_time_chicago") and system_snapshot.current_time_chicago:
             lines.append(f"  Chicago: {system_snapshot.current_time_chicago}")
         if hasattr(system_snapshot, "current_time_tokyo") and system_snapshot.current_time_tokyo:

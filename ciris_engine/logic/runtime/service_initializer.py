@@ -737,6 +737,8 @@ class ServiceInitializer:
         await self.task_scheduler_service.start()
         self._services_started_count += 1
         _log_service_started(18, "TaskScheduler")
+        if self.secrets_tool_service is not None:
+            self.secrets_tool_service.reminders.scheduler = self.task_scheduler_service
 
         # Initialize TSDB consolidation service BEFORE maintenance
         # This ensures we consolidate any missed windows before maintenance runs

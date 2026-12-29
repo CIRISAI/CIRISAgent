@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     env:

@@ -188,6 +188,18 @@ TOOL_DEFINITIONS: Dict[str, ToolInfo] = {
 }
 ```
 
+### Numbers and Their Units
+
+A number goes from the person through the model and its checks to your device, and back. Everybody has to read the same
+in it.
+
+- What a person would say in percent is in percent, 0 to 100. Convert it in your adapter.
+- Every other number names its unit in its description: kelvin, seconds, °C.
+- What you return has the names and units of what you take, and one number per property.
+
+Home Assistant keeps brightness as 0 to 255. Told as 77, 30 percent was taken for 77 percent, and the lamp ended at 12
+(CIRISAgent#1521). `ciris_adapters/home_assistant/schemas.py` (`in_our_units`) shows the conversion.
+
 ### Keys a Person Gives in the Chat
 
 An API key somebody writes into a chat never reaches the model; it sees a reference. If your tool asks another service and
@@ -464,9 +476,9 @@ Before submitting your adapter:
 - [ ] Context enrichment enabled for status/list tools
 - [ ] Pydantic models for all configuration (no `Dict[str, Any]`)
 - [ ] `get_service_metadata()` declares data sources
-- [ ] `requires_approval=True` for destructive/financial tools (metadata only — it
-      gates nothing, #942; if the tool needs a real gate, add a deterministic one
-      on its own execution path)
+- [ ] `requires_approval=True` for destructive/financial tools (a gate since #942:
+      such a tool runs only after a Wise Authority has approved it for that task)
+- [ ] Numbers in the unit a person would say, the same in parameters and results
 - [ ] Unit tests for all tools
 - [ ] README.md documenting purpose and usage
 - [ ] Consider: Does this serve equitable access?

@@ -168,7 +168,7 @@ def _put_as() -> JSONDict:
 def is_put(agent: str) -> bool:
     """Whether everything the agent keeps here was put as this agent, by this version, and nothing stayed out since."""
     noted = _put_as()
-    return noted.get("agent") == agent and noted.get("version") == CIRIS_VERSION
+    return noted.get("agent") == agent and noted.get("software") == CIRIS_VERSION
 
 
 def something_stayed_out() -> None:
@@ -186,7 +186,8 @@ def note_put(agent: Optional[str]) -> None:
             id=_PUT,
             type=NodeType.CONFIG,
             scope=GraphScope.LOCAL,
-            attributes={"agent": agent, "version": CIRIS_VERSION},
+            # Not `version`: that is a number in every node, and the app's memory page fails on a word in its place.
+            attributes={"agent": agent, "software": CIRIS_VERSION},
             updated_by="agent_graph",
         ),
         TimeService(),

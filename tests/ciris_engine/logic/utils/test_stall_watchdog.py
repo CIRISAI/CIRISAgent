@@ -231,6 +231,25 @@ def test_what_an_earlier_process_wrote_is_kept(tmp_path: Path) -> None:
     assert path.read_text() == earlier
 
 
+def test_the_file_begins_anew_when_it_is_large(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "stall_stacks.log"
+    path.write_text("an earlier run\n" * 100)
+    monkeypatch.setattr(stall_watchdog, "_MAX_FILE_BYTES", 1000)
+
+    async def scenario() -> None:
+        dog = StallWatchdog(path, threshold_s=0.4)
+        assert dog.start()
+        await asyncio.sleep(0.15)
+        _block_until_the_dump_is_written(path)
+        await asyncio.sleep(0.3)
+        dog.stop()
+
+    asyncio.run(scenario())
+    text = path.read_text()
+    assert "an earlier run" not in text and text.startswith("=== ")
+    assert any(_REPORT.match(line) for line in text.splitlines()), "what belongs to these stacks stays with them"
+
+
 # ── it does no harm ─────────────────────────────────────────────────────────
 
 _FROZEN = """

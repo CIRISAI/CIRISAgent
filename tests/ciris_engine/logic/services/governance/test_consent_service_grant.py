@@ -24,6 +24,12 @@ from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.core import ConsentCategory, ConsentRequest, ConsentStatus, ConsentStream
 
 
+@pytest.fixture(autouse=True)
+def the_place_has_a_name(monkeypatch):
+    """It is kept in the store, and these tests have none."""
+    monkeypatch.setattr("ciris_engine.logic.persistence.models.agreements.this_place", lambda _: "here")
+
+
 @pytest.fixture
 def mock_time_service():
     """Create a mock time service."""

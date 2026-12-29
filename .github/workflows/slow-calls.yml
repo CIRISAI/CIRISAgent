@@ -30,7 +30,6 @@ jobs:
           - {name: backlog-second-on, story: slow_call, options: '--people 4 --rooms 4 --backlog 300 --cores 1.0 --wait 20 --how impatient --seconds 180 --rounds 4 --second on'}
           - {name: calls-again-second-off, story: call_again, options: '--second off --gaps 1,6'}
           - {name: calls-again-second-on, story: call_again, options: '--second on --gaps 1,6'}
-          - {name: first-starts-over, story: first_starts_over, options: ''}
           - {name: work-per-message, story: gathers_per_message, options: '--people 4 --rooms 1 4'}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

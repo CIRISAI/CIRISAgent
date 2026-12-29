@@ -316,12 +316,18 @@ def _extract_adapter_ids_from_configs(all_configs: Dict[str, Any]) -> Set[str]:
 
 
 def _get_bootstrap_adapter_ids(runtime: Any) -> Set[str]:
-    """Get adapter IDs already loaded from bootstrap."""
+    """What the start has loaded: by the adapters' ids where they have one, and by the names they are enabled by.
+
+    Without the names an adapter from CIRIS_ADAPTER was loaded a second time, as the start gives it no id.
+    """
+    from ciris_engine.logic.runtime.adapter_manager import name_of
+
     bootstrap_ids: Set[str] = set()
     for adapter in runtime.adapters:
         adapter_id = getattr(adapter, "adapter_id", None)
         if adapter_id:
             bootstrap_ids.add(adapter_id)
+        bootstrap_ids.add(name_of(adapter))
     return bootstrap_ids
 
 

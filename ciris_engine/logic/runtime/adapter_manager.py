@@ -147,6 +147,15 @@ def type_of(adapter: Any) -> str:
     )
 
 
+def name_of(adapter: Any) -> str:
+    """The name an adapter is enabled by (CIRIS_ADAPTER): that of its folder."""
+    parts = type(adapter).__module__.split(".")
+    for folder in ("ciris_adapters", "adapters"):
+        if folder in parts[:-1]:
+            return parts[parts.index(folder) + 1]
+    return type_of(adapter)
+
+
 class AdapterManagerInterface:
     """Interface for runtime adapter management operations"""
 
@@ -464,7 +473,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 continue
             services = adapter.get_services_to_register()
             if services and all(self._get_service_type_value(service) == ServiceType.TOOL for service in services):
-                name = type_of(adapter)
+                name = name_of(adapter)
                 instance = AdapterInstance(
                     adapter_id=adapter_id,
                     adapter_type=name,

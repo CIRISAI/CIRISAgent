@@ -24,8 +24,11 @@ Like every connection it shows the address of your network.
 
 Most of these services are run by volunteers or public institutions for everybody. The assistant asks them one question
 after the other where they want that, keeps their answers as long as they allow, and leaves them alone for a while when
-they refuse. **Open-Meteo, Transitous and the FOSSGIS servers are meant for non-commercial use**: whoever runs CIRIS for a
-business names servers of their own or switches these off.
+they refuse. **Open-Meteo and Transitous don't allow commercial use, and FOSSGIS only where its servers are no substantial
+part of the offer**: whoever runs CIRIS for a business names servers of their own or switches these off.
+
+An error on the map can be reported, or put right, at [openstreetmap.org/fixthemap](https://www.openstreetmap.org/fixthemap).
+Transitous names the timetables it is made of at [transitous.org/sources](https://transitous.org/sources/).
 
 ## Services of your own
 

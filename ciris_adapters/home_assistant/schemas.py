@@ -127,6 +127,7 @@ class HAResultingState(BaseModel):
     state: str = Field(..., description="The entity's state value (on, off, ...)")
     brightness_pct: Optional[int] = Field(default=None, ge=0, le=100, description="Light brightness in percent")
     volume_pct: Optional[int] = Field(default=None, ge=0, le=100, description="A player's volume in percent")
+    is_volume_muted: Optional[bool] = Field(default=None, description="Whether a player is muted")
     percentage: Optional[int] = Field(default=None, ge=0, le=100, description="A fan's speed in percent")
     temperature: Optional[float] = Field(default=None, description="What a thermostat is set to")
     temperature_unit: Optional[str] = Field(
@@ -155,10 +156,12 @@ class HAResultingState(BaseModel):
             return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
         mode, temperature = attributes.get("color_mode"), attributes.get("temperature")
+        muted = attributes.get("is_volume_muted")
         return cls(
             state=state,
             brightness_pct=_int("brightness_pct"),
             volume_pct=_int("volume_pct"),
+            is_volume_muted=muted if isinstance(muted, bool) else None,
             percentage=_int("percentage"),
             temperature=float(temperature) if isinstance(temperature, (int, float)) else None,
             color_mode=mode if isinstance(mode, str) else None,

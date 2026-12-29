@@ -25,7 +25,7 @@ class Home:
 
     def __init__(self) -> None:
         self.brightness, self.kelvin = 255, 2700
-        self.volume, self.target, self.unit = 0.8, 19.0, "°C"
+        self.volume, self.muted, self.target, self.unit = 0.8, False, 19.0, "°C"
         self.asked: List[Dict[str, Any]] = []
         self.url = ""
 
@@ -35,7 +35,7 @@ class Home:
         return {"entity_id": LAMP, "state": "on", "attributes": {"friendly_name": "Lamp", **kept}}
 
     def player(self) -> Dict[str, Any]:
-        kept = {"friendly_name": "Kitchen", "volume_level": self.volume, "is_volume_muted": False}
+        kept = {"friendly_name": "Kitchen", "volume_level": self.volume, "is_volume_muted": self.muted}
         return {"entity_id": PLAYER, "state": "playing", "attributes": kept}
 
     def thermostat(self) -> Dict[str, Any]:
@@ -57,6 +57,13 @@ class Home:
     async def volume_set(self, request: web.Request) -> web.Response:
         self.asked.append(await request.json())
         self.volume = self.asked[-1]["volume_level"]
+        return web.json_response([self.player()])
+
+    async def volume_mute(self, request: web.Request) -> web.Response:
+        self.asked.append(await request.json())
+        if "is_volume_muted" not in self.asked[-1]:
+            return web.json_response({"message": "required key not provided"}, status=400)
+        self.muted = self.asked[-1]["is_volume_muted"]
         return web.json_response([self.player()])
 
     async def set_temperature(self, request: web.Request) -> web.Response:
@@ -82,6 +89,7 @@ async def home() -> AsyncIterator[Home]:
     app.router.add_get("/api/config", home.config)
     app.router.add_post("/api/services/light/turn_on", home.turn_on)
     app.router.add_post("/api/services/media_player/volume_set", home.volume_set)
+    app.router.add_post("/api/services/media_player/volume_mute", home.volume_mute)
     app.router.add_post("/api/services/climate/set_temperature", home.set_temperature)
     server = TestServer(app, host="127.0.0.1")
     await server.start_server()
@@ -156,9 +164,19 @@ async def test_the_warmth_is_asked_and_told_in_kelvin(tool: HAToolService, home:
 async def test_a_volume_is_asked_and_told_in_percent(tool: HAToolService, home: Home) -> None:
     out = await _do(tool, PLAYER, "volume_set", volume_pct=35)
     assert out.success and home.asked == [{"entity_id": PLAYER, "volume_level": 0.35}]
-    assert out.data["state"] == {"state": "playing", "volume_pct": 35}
+    assert out.data["state"] == {"state": "playing", "volume_pct": 35, "is_volume_muted": False}
     (player,) = (await tool.ha_service.ma_get_players())["players"]
     assert player["attributes"] == {"friendly_name": "Kitchen", "volume_pct": 35, "is_volume_muted": False}
+
+
+@pytest.mark.parametrize(
+    "ask, muted", [("volume_mute", True), ("mute", True), ("volume_unmute", False), ("unmute", False)]
+)
+async def test_a_player_is_told_which_of_the_two(tool: HAToolService, home: Home, ask: str, muted: bool) -> None:
+    home.muted = not muted
+    out = await _do(tool, PLAYER, ask)
+    assert out.success and home.asked == [{"entity_id": PLAYER, "is_volume_muted": muted}]
+    assert out.data["state"] == {"state": "playing", "volume_pct": 80, "is_volume_muted": muted}
 
 
 @pytest.mark.parametrize("unit, target", [("°C", 21), ("°F", 70)])

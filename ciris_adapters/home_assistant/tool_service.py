@@ -77,6 +77,7 @@ class HAToolService:
                             "volume_down",
                             "volume_set",
                             "volume_mute",
+                            "volume_unmute",
                             # Cover actions
                             "open_cover",
                             "close_cover",
@@ -148,7 +149,7 @@ This tool (ha_device_control) is for device control, NOT for starting new music!
 - **media_previous_track** - Go to previous
 - **volume_up** / **volume_down** - Adjust volume
 - **volume_set** - Set the volume (requires volume_pct)
-- **volume_mute** - Mute/unmute
+- **volume_mute** / **volume_unmute** - Mute / unmute
 - **turn_on** / **turn_off** - Power device on/off (NOT for stopping music!)
 
 ### light.*
@@ -1516,6 +1517,7 @@ MA supports synchronized multi-room audio. If players are grouped:
             "next": "media_next_track",
             "previous": "media_previous_track",
             "mute": "volume_mute",
+            "unmute": "volume_unmute",
             # Cover aliases
             "open": "open_cover",
             "close": "close_cover",
@@ -1542,6 +1544,7 @@ MA supports synchronized multi-room audio. If players are grouped:
             "volume_up",
             "volume_down",
             "volume_mute",
+            "volume_unmute",
             "volume_set",
             # Cover
             "open_cover",
@@ -1634,6 +1637,11 @@ MA supports synchronized multi-room audio. If players are grouped:
         # Fan parameters
         if "percentage" in params:
             kwargs["percentage"] = params["percentage"]
+
+        if action in ("volume_mute", "volume_unmute"):
+            # One service in Home Assistant, which has to be told which of the two.
+            kwargs["is_volume_muted"] = action == "volume_mute"
+            action = "volume_mute"
 
         result = await self.ha_service.control_device(entity_id, action, **kwargs)
 

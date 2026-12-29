@@ -242,6 +242,8 @@ setup(
     install_requires=requirements,
     extras_require={
         "dev": dev_requirements,
+        # The weather from IPFS, without anybody's service: it unpacks the arrays (ciris_adapters/weather/ipfs_forecast.py)
+        "ipfs": ["numpy>=1.26", "numcodecs>=0.13"],
     },
     python_requires=">=3.10",
     classifiers=[

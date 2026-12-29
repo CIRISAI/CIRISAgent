@@ -386,6 +386,15 @@ class SlowCall(Pair):
             rooms = self.groups(args.rooms)
             for p in everybody:
                 self.writes(p, rooms, 3 * len(rooms), f"from {p.name}")
+        if args.second:  # the caller's other device, which takes no part
+            spare = self.spare
+            self._added(spare, one)
+            until("the second device to have the chat", lambda: spare.try_ask("GET", self._messages())[0] == 200, 180)
+            for room in rooms:
+                until("the second device to have the rooms", lambda: spare.try_ask("GET", self._messages(room))[0] == 200, 300)
+            if args.second == "off":
+                spare.stop()
+            self.say(f"   {one.name} has a second device, and it is {args.second}")
         self.say(f"new and quick: a message crosses in {self.crossing(one, two, 'hello two'):.1f} s, back in {self.crossing(two, one, 'hello one'):.1f} s")
         self.t0 = time.monotonic()
         self.a_call("new stores, quick devices", "patient", 60)
@@ -545,6 +554,7 @@ def main() -> int:
     parser.add_argument("--relays", type=int, default=1, choices=[1, 2, 3])
     parser.add_argument("--people", type=int, default=2, choices=[2, 3, 4], help="the two who call each other, and others who are quick")
     parser.add_argument("--rooms", type=int, default=0, help="group rooms with everybody in them")
+    parser.add_argument("--second", choices=["on", "off"], default="", help="the caller has another device, which takes no part")
     parser.add_argument("--backlog", type=int, default=0, help="messages the others write in them while the two are away")
     args = parser.parse_args()
     if args.rows and [n for n in os.listdir("/sys/class/net") if n != "lo" and open(f"/sys/class/net/{n}/operstate").read().strip() == "up"]:
@@ -552,18 +562,19 @@ def main() -> int:
     out = args.out.resolve()
     Slow.prepare()
     new = (Path(args.new[0]), args.new[1])
-    people = [Person(n, out, new) for n in range(1, args.people + 1)]
+    places = [Person(n, out, new) for n in range(1, args.people + 1 + bool(args.second))]
+    people = places[: args.people]
     relays = [Relay(out, args.new[1], n) for n in range(1, args.relays + 1)]
-    with Star(people) as networks:  # type: ignore[arg-type]
+    with Star(places) as networks:  # type: ignore[arg-type]
         try:
             environ = dict(os.environ)
             for r in relays:
                 r.start(environ)
-            for n, p in enumerate(people, 1):
+            for n, p in enumerate(places, 1):
                 p.also["CIRIS_MAIL_FORWARDERS"] = relays[0].key
                 p.dials = ",".join(f"10.77.{n}.3:{r.port}" for r in relays)
             story = SlowCall(people[0], people[1], networks)
-            story.people, story.results = people, []
+            story.people, story.spare, story.results = people, places[-1], []  # type: ignore[attr-defined]
             rc = told(story, lambda: story.tell_it(args), out)
             (out / "results.json").write_text(json.dumps(story.results, indent=1))
             return rc

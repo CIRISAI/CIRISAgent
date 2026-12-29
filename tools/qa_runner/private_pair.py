@@ -119,7 +119,7 @@ class Person(Versioned):
 
     def __init__(self, number: int, out: Path, version: Tuple[Path, str]) -> None:
         super().__init__(1, out, dials=f"10.77.{number}.3:4242")
-        self.name = ("", "one", "two", "three", "four")[number]
+        self.name = ("", "one", "two", "three", "four", "five")[number]
         self.address, self.network = f"10.77.{number}.1", f"ciris-{self.name}"
         self.dir = out / self.name
         self.home = self.dir / "home"

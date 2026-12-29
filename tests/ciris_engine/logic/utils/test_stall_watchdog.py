@@ -6,8 +6,10 @@ prevent.
 """
 
 import asyncio
+import ctypes
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -65,7 +67,7 @@ def test_a_loop_that_keeps_turning_writes_nothing(tmp_path: Path) -> None:
     assert path.read_text() == ""
 
 
-def test_stop_disarms_the_timer(tmp_path: Path) -> None:
+def test_stop_ends_the_watch(tmp_path: Path) -> None:
     path = tmp_path / "stall_stacks.log"
 
     async def scenario() -> None:
@@ -126,43 +128,35 @@ def test_an_unwritable_path_does_not_stop_startup(tmp_path: Path) -> None:
 
 # ── every dump is dated, and every dump is reported ─────────────────────────
 #
-# A bundle from a phone on 3.0.9 held two dumps headed only "Timeout (0:00:02)!"
-# and no line about either in latest.log or incidents_latest.log. The stall
-# there ended just after the timer fired (a 2.005 s database open against a 2 s
-# threshold), which is the case `_block_until_the_dump_is_written` reproduces:
-# the old report waited for the loop to be a whole threshold late for a sleep
-# of a quarter of it, so a stall of 0.75 to 1.0 of the threshold wrote stacks
-# and said nothing.
+# A bundle from a phone on 3.0.9 held two dumps without a date and no line about
+# either in latest.log or incidents_latest.log.
 
 _HEADER = re.compile(
-    r"^=== (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) pid (\d+) ciris-agent (\S+): the event loop turned\..*===$"
+    r"^=== (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) pid (\d+) ciris-agent (\S+): the event loop has not turned for .*===$"
 )
 _REPORT = re.compile(r"^\^ (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) pid (\d+) ciris-agent (\S+): Event loop stalled")
 
 
 def _block_until_the_dump_is_written(path: Path, dumps: int = 1, limit_s: float = 10.0) -> str:
-    """Hold the loop until the timer has fired, then return at once. The file as it stood then."""
+    """Hold the loop until the stacks are on disk, then return at once. The file as it stood then."""
     deadline = time.monotonic() + limit_s
     while time.monotonic() < deadline:
         text = path.read_text()
-        if text.count("Timeout (") >= dumps and "most recent call first" in text:
-            time.sleep(0.02)  # let the C thread finish the last frame
-            return path.read_text()
+        if len(_headers(text)) >= dumps:
+            return text
         time.sleep(0.005)
-    raise AssertionError("the timer never fired")
+    raise AssertionError("no stacks were written")
 
 
 def _utc(stamp: str) -> datetime:
     return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
 
 
-def _dumps_with_the_line_above(text: str) -> list[tuple[str, str]]:
-    """(line directly above, dump heading) for each dump in the file."""
-    lines = text.splitlines()
-    return [(lines[i - 1] if i else "", line) for i, line in enumerate(lines) if line.startswith("Timeout (")]
+def _headers(text: str) -> "list[re.Match[str]]":
+    return [match for match in map(_HEADER.match, text.splitlines()) if match]
 
 
-def test_a_dump_is_dated_before_the_stall_and_reported_after_it(
+def test_a_dump_is_dated_during_the_stall_and_reported_after_it(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     path = tmp_path / "stall_stacks.log"
@@ -182,29 +176,27 @@ def test_a_dump_is_dated_before_the_stall_and_reported_after_it(
         dog = asyncio.run(scenario())
     ended = datetime.now(timezone.utc)
 
-    # While the loop was still held, the dump already had its dated line: a
-    # process that never turns its loop again leaves a dump that can be placed.
-    ((above, heading),) = _dumps_with_the_line_above(during[0])
-    match = _HEADER.match(above)
-    assert match, f"the line above {heading!r} is not a dated line: {above!r}"
-    stamp, pid, version = match.groups()
+    # While the loop was still held, the dump was there with its date: a process
+    # that never turns its loop again leaves one that can be placed.
+    (header,) = _headers(during[0])
+    stamp, pid, version = header.groups()
     assert int(pid) == os.getpid() and version == CIRIS_VERSION
-    assert began - timedelta(seconds=1) <= _utc(stamp) <= ended
+    assert began <= _utc(stamp) + timedelta(milliseconds=1) and _utc(stamp) <= ended
+    # The loop's thread comes first, at the call that holds it.
+    first = during[0].split("Thread 0x", 2)[1]
+    assert "[the event loop]" in first and "_block_until_the_dump_is_written" in first
 
     # Once the loop turned: one WARNING, and a dated line directly below the stacks.
     assert dog.stalls_seen == 1
     warnings = [r for r in caplog.records if r.levelname == "WARNING" and "Event loop stalled" in r.message]
-    assert len(warnings) == 1 and "Stacks at the 0.4 s mark" in warnings[0].message
+    assert len(warnings) == 1 and f"Stacks: {path}" in warnings[0].message
     text = path.read_text()
     reports = [m for m in map(_REPORT.match, text.splitlines()) if m]
     assert len(reports) == 1 and int(reports[0].group(2)) == os.getpid() and reports[0].group(3) == CIRIS_VERSION
     assert _utc(stamp) <= _utc(reports[0].group(1)) <= ended
-    # One dated line per dump: the lines of timers that did not fire are gone.
-    assert sum(1 for line in text.splitlines() if line.startswith("=== ")) == 1
-    assert "_block_until_the_dump_is_written" in text
 
 
-def test_each_of_two_dumps_has_its_own_dated_line(tmp_path: Path) -> None:
+def test_each_of_two_stalls_has_its_own_dump(tmp_path: Path) -> None:
     path = tmp_path / "stall_stacks.log"
 
     async def scenario() -> StallWatchdog:
@@ -212,6 +204,7 @@ def test_each_of_two_dumps_has_its_own_dated_line(tmp_path: Path) -> None:
         assert dog.start()
         await asyncio.sleep(0.15)
         _block_until_the_dump_is_written(path, dumps=1)
+        time.sleep(0.5)  # it goes on, and is written down once
         await asyncio.sleep(0.5)
         _block_until_the_dump_is_written(path, dumps=2)
         await asyncio.sleep(0.3)
@@ -219,30 +212,8 @@ def test_each_of_two_dumps_has_its_own_dated_line(tmp_path: Path) -> None:
         return dog
 
     dog = asyncio.run(scenario())
-    pairs = _dumps_with_the_line_above(path.read_text())
-    assert dog.stalls_seen == 2 and len(pairs) == 2
-    stamps = [_HEADER.match(above) for above, _ in pairs]
-    assert all(stamps), pairs
-    assert _utc(stamps[0].group(1)) < _utc(stamps[1].group(1))  # type: ignore[union-attr]
-
-
-def test_a_turning_loop_keeps_one_dated_line_not_one_per_beat(tmp_path: Path) -> None:
-    path = tmp_path / "stall_stacks.log"
-    seen: list[str] = []
-
-    async def scenario() -> None:
-        dog = StallWatchdog(path, threshold_s=0.4)
-        assert dog.start()
-        for _ in range(15):
-            await asyncio.sleep(0.1)
-            seen.append(path.read_text())
-        dog.stop()
-
-    asyncio.run(scenario())
-    # Many timers were armed; the file never held more than the current one's line.
-    assert len({text for text in seen}) > 3
-    assert all(text.count("\n") == 1 and _HEADER.match(text.strip()) for text in seen)
-    assert path.read_text() == ""
+    one, two = _headers(path.read_text())
+    assert dog.stalls_seen == 2 and _utc(one.group(1)) < _utc(two.group(1))
 
 
 def test_what_an_earlier_process_wrote_is_kept(tmp_path: Path) -> None:
@@ -254,46 +225,107 @@ def test_what_an_earlier_process_wrote_is_kept(tmp_path: Path) -> None:
         dog = StallWatchdog(path, threshold_s=0.4)
         assert dog.start()
         await asyncio.sleep(0.3)
-        assert path.read_text().startswith(earlier)
         dog.stop()
 
     asyncio.run(scenario())
     assert path.read_text() == earlier
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="no flock: the file is always append-only there")
-def test_a_second_writer_only_appends_and_still_reports(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """Two agents started from one directory share logs/: the one without the lock must never cut the file."""
-    import fcntl
-
+def test_the_file_begins_anew_when_it_is_large(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "stall_stacks.log"
-    path.write_text("")
-    other = open(path, "ab", buffering=0)  # the other agent: it holds the lock, and writes as it goes
-    fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    path.write_text("an earlier run\n" * 100)
+    monkeypatch.setattr(stall_watchdog, "_MAX_FILE_BYTES", 1000)
+
+    async def scenario() -> None:
+        dog = StallWatchdog(path, threshold_s=0.4)
+        assert dog.start()
+        await asyncio.sleep(0.15)
+        _block_until_the_dump_is_written(path)
+        await asyncio.sleep(0.3)
+        dog.stop()
+
+    asyncio.run(scenario())
+    text = path.read_text()
+    assert "an earlier run" not in text and text.startswith("=== ")
+    assert any(_REPORT.match(line) for line in text.splitlines()), "what belongs to these stacks stays with them"
+
+
+# ── it does no harm ─────────────────────────────────────────────────────────
+
+_FROZEN = """
+import asyncio, sys, threading, time
+from pathlib import Path
+from ciris_engine.logic.utils.stall_watchdog import StallWatchdog
+
+def deeper(n: int) -> int:
+    return n if n == 0 else deeper(n - 1) + 1
+
+def busy() -> None:
+    while True:
+        [deeper(i) for i in range(30)]
+
+async def main() -> None:
+    dog = StallWatchdog(Path(sys.argv[1]), threshold_s=0.2)
+    assert dog.start()
+    for _ in range(8):
+        threading.Thread(target=busy, daemon=True).start()
+    print("runs", flush=True)
+    while dog.stalls_seen < int(sys.argv[2]):
+        await asyncio.sleep(0.01)
+    print("survived", flush=True)
+
+asyncio.run(main())
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no SIGSTOP there")
+def test_a_process_that_was_frozen_goes_on(tmp_path: Path) -> None:
+    """A phone freezes an app in the background and lets it go on. Up to 3.1.4 the stacks were read then while all
+    threads began to run again, and the process could die of it (2 of 8 times with 12 s of standing still)."""
+    freezes = 12
+    child = subprocess.Popen(
+        [sys.executable, "-c", _FROZEN, str(tmp_path / "stall_stacks.log"), str(freezes)],
+        cwd=str(Path(stall_watchdog.__file__).resolve().parents[3]),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert child.stdout is not None and child.stdout.readline() == "runs\n"
+        for _ in range(3 * freezes):
+            if child.poll() is not None:
+                break
+            time.sleep(0.15)
+            child.send_signal(signal.SIGSTOP)
+            time.sleep(0.35)
+            child.send_signal(signal.SIGCONT)
+        assert child.stdout.readline() == "survived\n"
+        assert child.wait(20) == 0
+    finally:
+        child.kill()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the call is the C library's sleep")
+def test_a_call_that_holds_the_gil_is_named(tmp_path: Path) -> None:
+    """The thread that takes the stacks gets the GIL when that call returns, and finds the caller still at it."""
+    path = tmp_path / "stall_stacks.log"
+
+    def a_library_that_never_lets_go() -> None:
+        ctypes.PyDLL(None).usleep(1_200_000)
 
     async def scenario() -> StallWatchdog:
         dog = StallWatchdog(path, threshold_s=0.4)
         assert dog.start()
         await asyncio.sleep(0.15)
-        other.write(b"=== the other agent's line ===\n")
-        await asyncio.sleep(0.25)
-        assert dog.stalls_seen == 0  # the file grew, and it was not this process's timer
-        _block_until_the_dump_is_written(path)
+        a_library_that_never_lets_go()
         await asyncio.sleep(0.3)
         dog.stop()
         return dog
 
-    try:
-        with caplog.at_level("WARNING", logger=stall_watchdog.__name__):
-            dog = asyncio.run(scenario())
-    finally:
-        other.close()
+    dog = asyncio.run(scenario())
     text = path.read_text()
-    assert dog.stalls_seen == 1
-    assert "=== the other agent's line ===\n" in text
-    assert not any(_HEADER.match(line) for line in text.splitlines())
-    assert any(_REPORT.match(line) for line in text.splitlines())
-    assert any("Event loop stalled" in r.message for r in caplog.records)
+    assert dog.stalls_seen == 1 and "the GIL was held" in text
+    if _headers(text):  # else the loop was quicker, and the log says that there are no stacks
+        assert "a_library_that_never_lets_go" in text.split("Thread 0x", 2)[1]
 
 
 def test_announce_says_armed_once_there_is_a_log(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -350,7 +382,7 @@ async def main() -> None:
                         enable_incident_capture=True, time_service=TimeService())
     await asyncio.sleep(0.15)
     stacks = logs / "stall_stacks.log"
-    while "Timeout (" not in stacks.read_text():
+    while "most recent call first" not in stacks.read_text():
         time.sleep(0.005)
     await asyncio.sleep(0.3)
     logging.shutdown()
@@ -376,7 +408,6 @@ def test_the_armed_line_and_the_stall_reach_the_main_log_and_the_incidents_log(t
     main_log = (logs / "latest.log").read_text()
     incidents = (logs / "incidents_latest.log").read_text()
     assert "Stall watchdog armed since" in main_log
-    assert "Event loop stalled" in main_log and "Stacks at the 0.4 s mark" in main_log
+    assert "Event loop stalled" in main_log and "Stacks: " in main_log
     assert "Event loop stalled" in incidents
-    (above, _), *_ = _dumps_with_the_line_above((logs / "stall_stacks.log").read_text())
-    assert _HEADER.match(above)
+    assert _headers((logs / "stall_stacks.log").read_text())

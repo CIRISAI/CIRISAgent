@@ -92,13 +92,15 @@ class TestShutdownHelpers:
 
         runtime = Mock(spec=CIRISRuntime)
         runtime.agent_identity = Mock()
-        runtime.agent_identity.core_profile = Mock()
-        runtime.agent_identity.identity_metadata = Mock()
-        runtime.agent_identity.identity_metadata.modification_count = 5
+        stored = Mock()
+        stored.identity_metadata.modification_count = 5
         runtime.identity_manager = Mock()
         runtime.identity_manager._save_identity_to_graph = AsyncMock()
 
-        await CIRISRuntime._update_identity_with_shutdown_reference(runtime, shutdown_node_id="shutdown_test_123")
+        with patch("ciris_engine.logic.persistence.models.identity.retrieve_agent_identity", return_value=stored):
+            await CIRISRuntime._update_identity_with_shutdown_reference(runtime, shutdown_node_id="shutdown_test_123")
+
+        assert runtime.agent_identity is stored
 
         assert runtime.agent_identity.core_profile.last_shutdown_memory == "shutdown_test_123"
         assert runtime.agent_identity.identity_metadata.modification_count == 6

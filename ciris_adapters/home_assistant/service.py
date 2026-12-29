@@ -36,10 +36,11 @@ from .schemas import (
     DetectionEvent,
     EventType,
     HAAutomationResult,
-    HAResultingState,
     HADeviceState,
     HAEventType,
     HANotification,
+    HAResultingState,
+    in_our_units,
 )
 
 logger = logging.getLogger(__name__)
@@ -127,10 +128,9 @@ class HAIntegrationService:
         self.sensitivity = float(os.getenv("EVENT_DETECTION_SENSITIVITY", "0.7"))
 
         # State
-        self._entity_cache: Dict[str, HADeviceState] = {}
-        self._entity_list_cache: List[HADeviceState] = []  # Full list cache for get_all_entities
-        self._cache_timestamp: Optional[datetime] = None  # Per-entity cache timestamp
-        self._list_cache_timestamp: Optional[datetime] = None  # Full list cache timestamp
+        # Which devices there are, and what they are called. How one of them stands is read whenever it is asked.
+        self._entity_list_cache: List[HADeviceState] = []
+        self._list_cache_timestamp: Optional[datetime] = None
         self._cache_ttl = 30  # seconds
         self._detection_tasks: Dict[str, asyncio.Task[None]] = {}
         self._event_history: List[DetectionEvent] = []
@@ -534,18 +534,15 @@ class HAIntegrationService:
     # ========== Device Control ==========
 
     async def get_device_state(self, entity_id: str, _retry: bool = True) -> Optional[HADeviceState]:
-        """Get the current state of a Home Assistant entity."""
+        """Read the current state of a Home Assistant entity.
+
+        Up to 3.1.4 it could come from a cache whose one timestamp every other read renewed: the assistant said
+        "currently 20.5" of a thermometer that had long been at 14, and a player that had begun to play stayed "idle"
+        for the five seconds in which ``ma_play`` looks whether it does.
+        """
         if not self.ha_token:
             return None
         await self._ensure_initialized()
-
-        # Check cache first (skip cache if we're in a retry after token refresh)
-        if _retry and entity_id in self._entity_cache:
-            cached = self._entity_cache[entity_id]
-            if self._cache_timestamp:
-                age = (datetime.now(timezone.utc) - self._cache_timestamp).total_seconds()
-                if age < self._cache_ttl:
-                    return cached
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -573,8 +570,6 @@ class HAIntegrationService:
                             attributes=data.get("attributes", {}),
                             domain=entity_id.split(".")[0] if "." in entity_id else "",
                         )
-                        self._entity_cache[entity_id] = state
-                        self._cache_timestamp = datetime.now(timezone.utc)
                         return state
                     elif response.status == 401 and _retry:
                         logger.warning(f"[HA] get_device_state: 401 for {entity_id} - attempting token refresh")
@@ -589,24 +584,77 @@ class HAIntegrationService:
         return None
 
     #: The actions whose requested state can be read back, and the state each asks for.
-    _TARGET_STATES = {"turn_on": "on", "turn_off": "off"}
+    _TARGET_STATES = {
+        "turn_on": "on",
+        "turn_off": "off",
+        "open_cover": "open",
+        "close_cover": "closed",
+        "lock": "locked",
+        "unlock": "unlocked",
+    }
+
+    #: These ask for the value they are given, whatever state the entity is in.
+    _TARGET_VALUES = frozenset({"volume_set", "volume_mute", "set_temperature", "set_percentage"})
+
+    #: A lamp keeps some values in steps of its own: what it says afterwards can be a little beside what was asked.
+    _STEPS = {"brightness_pct": 1, "color_temp_kelvin": 50}
 
     async def _read_back(self, entity_id: str) -> Optional[HAResultingState]:
-        """The entity's state read fresh from HA (never the cache); None when it cannot be read."""
-        self._entity_cache.pop(entity_id, None)
+        """The entity's state after an action; None when it cannot be read."""
         current = await self.get_device_state(entity_id)
         if current is None:
             return None
-        return HAResultingState.from_state(current.state, current.attributes or {})
+        return await self._with_unit(HAResultingState.from_state(current.state, current.attributes or {}))
+
+    async def _comes_to(self, entity_id: str, action: str, kwargs: Dict[str, Any]) -> Optional[HAResultingState]:
+        """The entity's state once it is what was asked for; None when it doesn't come to that.
+
+        Some say so a moment after the call: a player's volume was right, and the person was told that it had failed.
+        """
+        if action not in self._TARGET_STATES and action not in self._TARGET_VALUES and action != "set_hvac_mode":
+            return None
+        for wait in (0.0, 0.3, 0.7, 1.0):
+            await asyncio.sleep(wait)
+            current = await self._read_back(entity_id)
+            if current is None or self._is_requested_state(current, action, kwargs):
+                return current
+        return None
+
+    async def _with_unit(self, state: HAResultingState) -> HAResultingState:
+        if state.temperature is not None:
+            state.temperature_unit = await self.temperature_unit()
+        return state
+
+    async def temperature_unit(self) -> Optional[str]:
+        """The unit Home Assistant is set to, "°C" or "°F": a thermostat says a number and not in which."""
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"{self.ha_url}/api/config", headers=self._get_headers(), timeout=aiohttp.ClientTimeout(total=10)
+                ) as response:
+                    said = await response.json() if response.status == 200 else {}
+            unit = (said.get("unit_system") or {}).get("temperature")
+        except Exception as e:
+            logger.warning(f"[HA] The unit of temperatures could not be read: {e}")
+            return None
+        return unit if isinstance(unit, str) else None
 
     def _is_requested_state(self, current: HAResultingState, action: str, kwargs: Dict[str, Any]) -> bool:
         """Whether ``current`` already is what ``action`` with ``kwargs`` asks for. An action with no readable target
         (toggle, media, ...) or any requested attribute that differs is False: the call stays a failure."""
-        target = self._TARGET_STATES.get(action)
-        if target is None or current.state != target:
+        asked = in_our_units(kwargs)
+        target = asked.pop("hvac_mode", None) if action == "set_hvac_mode" else self._TARGET_STATES.get(action)
+        if current.state != target and not (asked and action in self._TARGET_VALUES):
             return False
         shown = current.model_dump()
-        return all(key in shown and shown[key] == wanted for key, wanted in kwargs.items())
+
+        def is_there(key: str, wanted: Any) -> bool:
+            now, step = shown.get(key), self._STEPS.get(key)
+            if step is None or now is None or not isinstance(wanted, (int, float)):
+                return key in shown and now == wanted
+            return bool(abs(now - wanted) <= step)
+
+        return all(is_there(key, wanted) for key, wanted in asked.items())
 
     async def control_device(
         self, entity_id: str, action: str, _retry: bool = True, **kwargs: Any
@@ -691,29 +739,27 @@ class HAIntegrationService:
                     resulting: Optional[HAResultingState] = None
                     if success:
                         # The state HA reports back for this entity: what the call actually left it at (phone run 3:
-                        # the judges had no way to see that brightness 3 is 1%).
+                        # the judges had no way to see that brightness 3 of 255 is 1%).
                         for changed in response_data:
                             if isinstance(changed, dict) and changed.get("entity_id") == entity_id:
-                                resulting = HAResultingState.from_state(
-                                    str(changed.get("state", "unknown")), changed.get("attributes") or {}
-                                )
+                                said = str(changed.get("state", "unknown")), changed.get("attributes") or {}
+                                resulting = await self._with_unit(HAResultingState.from_state(*said))
                                 break
-                        if resulting is None:
-                            resulting = await self._read_back(entity_id)
+                        if resulting is None or not self._is_requested_state(resulting, action, kwargs):
+                            came = await self._comes_to(entity_id, action, kwargs)
+                            resulting = came or resulting or await self._read_back(entity_id)
                     if status == 200 and not response_data:
                         # Nothing changed. An entity already in the requested state is not a failure (phone run 2,
                         # 2026-12-14: the lamp already on at 128 read as "had no effect", the task failed and deferred).
-                        current = await self._read_back(entity_id)
-                        if current is not None and self._is_requested_state(current, action, kwargs):
-                            logger.info(
-                                f"[HA DEVICE CONTROL] '{entity_id}' already at {current.summary()}; nothing to change"
-                            )
+                        current = await self._comes_to(entity_id, action, kwargs)
+                        if current is not None:
+                            logger.info(f"[HA DEVICE CONTROL] '{entity_id}' is at {current.summary()}, as asked")
                             logger.info("=" * 60)
                             return HAAutomationResult(
                                 entity_id=entity_id,
                                 action=action,
                                 success=True,
-                                note=f"already at {current.summary()}",
+                                note=f"now at {current.summary()}",
                                 resulting_state=current,
                             )
 
@@ -951,23 +997,24 @@ class HAIntegrationService:
             return result
         return False
 
-    async def get_all_entities(self, _retry: bool = True) -> List[HADeviceState]:
-        """Get all Home Assistant entities. Returns cached results if fresh."""
+    async def get_all_entities(self, fresh: bool = False, _retry: bool = True) -> List[HADeviceState]:
+        """Get all Home Assistant entities. From the cache where their names are enough.
+
+        With ``fresh`` their states are wanted: they are read now, and where they cannot be, that is an error."""
         if not self.ha_token:
             # Set re-auth flag when called without token (e.g., during context enrichment)
             self._needs_reauth = True
             self._reauth_reason = "No Home Assistant token configured. Please authenticate."
             return []
 
-        # Return cached results if still fresh (uses list-specific timestamp)
-        if self._list_cache_timestamp and self._entity_list_cache:
+        if not fresh and self._list_cache_timestamp and self._entity_list_cache:
             age = (datetime.now(timezone.utc) - self._list_cache_timestamp).total_seconds()
             if age < self._cache_ttl:
                 return self._entity_list_cache
 
         # Ensure we're initialized (respects max retry limit)
         if not await self._ensure_initialized():
-            return self._entity_list_cache  # Return stale cache if available, else empty
+            return self._what_there_was(fresh)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -989,17 +1036,14 @@ class HAIntegrationService:
                                 domain=entity.get("entity_id", "").split(".")[0],
                             )
                             result.append(state)
-                            self._entity_cache[state.entity_id] = state
-                        now = datetime.now(timezone.utc)
-                        self._cache_timestamp = now
-                        self._list_cache_timestamp = now
+                        self._list_cache_timestamp = datetime.now(timezone.utc)
                         self._entity_list_cache = result
                         logger.info(f"[HA] get_all_entities: Retrieved {len(result)} entities")
                         return result
                     elif response.status == 401 and _retry:
                         logger.warning("[HA] get_all_entities: 401 - attempting token refresh")
                         if await self._try_refresh_token():
-                            return await self.get_all_entities(_retry=False)
+                            return await self.get_all_entities(fresh, _retry=False)
                         logger.error("[HA] get_all_entities: Token refresh failed")
                     else:
                         body = await response.text()
@@ -1007,11 +1051,17 @@ class HAIntegrationService:
         except Exception as e:
             logger.error(f"[HA] get_all_entities: Exception - {e}")
 
-        return self._entity_list_cache  # Return stale cache on failure
+        return self._what_there_was(fresh)
 
-    async def get_sensors_by_domain(self, domain: str) -> List[HADeviceState]:
+    def _what_there_was(self, fresh: bool) -> List[HADeviceState]:
+        """Home Assistant gave no list. An old one is good for names, and says nothing about how things stand."""
+        if fresh:
+            raise ConnectionError("Home Assistant did not answer, so the states of its devices are not known")
+        return self._entity_list_cache
+
+    async def get_sensors_by_domain(self, domain: str, fresh: bool = False) -> List[HADeviceState]:
         """Get all entities in a specific domain (sensor, light, switch, etc.)."""
-        entities = await self.get_all_entities()
+        entities = await self.get_all_entities(fresh)
         return [e for e in entities if e.domain == domain]
 
     # ========== Music Assistant Functionality ==========
@@ -1301,7 +1351,7 @@ class HAIntegrationService:
             logger.error(f"[MA] Play exception: {e}")
             return {"success": False, "error": str(e)}
 
-    async def ma_get_players(self) -> Dict[str, Any]:
+    async def ma_get_players(self, fresh: bool = True) -> Dict[str, Any]:
         """Get all Music Assistant players via HA entity query.
 
         Finds all media_player entities that belong to Music Assistant.
@@ -1311,13 +1361,13 @@ class HAIntegrationService:
         """
         try:
             # Get all media_player entities and filter for MA players
-            entities = await self.get_all_entities()
+            entities = await self.get_all_entities(fresh)
             ma_players = [
                 {
                     "entity_id": e.entity_id,
                     "name": e.friendly_name,
                     "state": e.state,
-                    "attributes": e.attributes,
+                    "attributes": in_our_units(e.attributes),
                 }
                 for e in entities
                 if e.domain == "media_player"
@@ -1770,6 +1820,5 @@ class HAIntegrationService:
         """Clean up resources."""
         for camera_name in list(self._detection_tasks.keys()):
             await self.stop_event_detection(camera_name)
-        self._entity_cache.clear()
         self._entity_list_cache.clear()
         logger.info("HAIntegrationService cleaned up")

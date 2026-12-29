@@ -13,7 +13,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from ciris_adapters.home_assistant.schemas import in_our_units
+from ciris_adapters.home_assistant.schemas import HAResultingState, in_our_units
 from ciris_adapters.home_assistant.service import HAIntegrationService
 from ciris_adapters.home_assistant.tool_service import HAToolService
 
@@ -193,6 +193,35 @@ async def test_without_its_unit_a_temperature_is_told_all_the_same(tool: HAToolS
     home.unit = ""
     out = await _do(tool, THERMOSTAT, "set_temperature", temperature=21)
     assert out.success and out.data["state"] == {"state": "heat", "temperature": 21}
+
+
+@pytest.mark.parametrize(
+    "action, given, state, attributes, already",
+    [
+        ("set_temperature", {"temperature": 21}, "heat", {"temperature": 21.0}, True),
+        ("set_temperature", {"temperature": 21}, "heat", {"temperature": 19.0}, False),
+        ("set_temperature", {}, "heat", {"temperature": 19.0}, False),
+        ("set_hvac_mode", {"hvac_mode": "heat"}, "heat", {}, True),
+        ("set_hvac_mode", {"hvac_mode": "heat"}, "off", {}, False),
+        ("set_hvac_mode", {}, "off", {}, False),
+        ("volume_set", {"volume_level": 0.35}, "playing", {"volume_level": 0.35}, True),
+        ("volume_set", {"volume_level": 0.35}, "playing", {"volume_level": 0.8}, False),
+        ("volume_mute", {"is_volume_muted": True}, "playing", {"is_volume_muted": True}, True),
+        ("volume_mute", {"is_volume_muted": True}, "playing", {"is_volume_muted": False}, False),
+        ("set_percentage", {"percentage": 40}, "on", {"percentage": 40}, True),
+        ("close_cover", {}, "closed", {}, True),
+        ("close_cover", {}, "open", {}, False),
+        ("lock", {}, "locked", {}, True),
+        ("unlock", {}, "locked", {}, False),
+        ("media_play", {}, "playing", {}, False),
+        ("stop_cover", {}, "closed", {}, False),
+    ],
+)
+def test_what_is_already_so_is_no_failure(
+    tool: HAToolService, action: str, given: Dict[str, Any], state: str, attributes: Dict[str, Any], already: bool
+) -> None:
+    current = HAResultingState.from_state(state, attributes)
+    assert tool.ha_service._is_requested_state(current, action, given) is already
 
 
 async def test_what_is_read_speaks_of_percent_as_well(tool: HAToolService, home: Home) -> None:

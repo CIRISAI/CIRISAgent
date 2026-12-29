@@ -584,7 +584,17 @@ class HAIntegrationService:
         return None
 
     #: The actions whose requested state can be read back, and the state each asks for.
-    _TARGET_STATES = {"turn_on": "on", "turn_off": "off"}
+    _TARGET_STATES = {
+        "turn_on": "on",
+        "turn_off": "off",
+        "open_cover": "open",
+        "close_cover": "closed",
+        "lock": "locked",
+        "unlock": "unlocked",
+    }
+
+    #: These ask for the value they are given, whatever state the entity is in.
+    _TARGET_VALUES = frozenset({"volume_set", "volume_mute", "set_temperature", "set_percentage"})
 
     #: A lamp keeps some values in steps of its own: what it says afterwards can be a little beside what was asked.
     _STEPS = {"brightness_pct": 1, "color_temp_kelvin": 50}
@@ -613,8 +623,9 @@ class HAIntegrationService:
     def _is_requested_state(self, current: HAResultingState, action: str, kwargs: Dict[str, Any]) -> bool:
         """Whether ``current`` already is what ``action`` with ``kwargs`` asks for. An action with no readable target
         (toggle, media, ...) or any requested attribute that differs is False: the call stays a failure."""
-        target = self._TARGET_STATES.get(action)
-        if target is None or current.state != target:
+        asked = in_our_units(kwargs)
+        target = asked.pop("hvac_mode", None) if action == "set_hvac_mode" else self._TARGET_STATES.get(action)
+        if current.state != target and not (asked and action in self._TARGET_VALUES):
             return False
         shown = current.model_dump()
 
@@ -624,7 +635,7 @@ class HAIntegrationService:
                 return key in shown and now == wanted
             return bool(abs(now - wanted) <= step)
 
-        return all(is_there(key, wanted) for key, wanted in kwargs.items())
+        return all(is_there(key, wanted) for key, wanted in asked.items())
 
     async def control_device(
         self, entity_id: str, action: str, _retry: bool = True, **kwargs: Any

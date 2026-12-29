@@ -127,10 +127,9 @@ class HAIntegrationService:
         self.sensitivity = float(os.getenv("EVENT_DETECTION_SENSITIVITY", "0.7"))
 
         # State
-        self._entity_cache: Dict[str, HADeviceState] = {}
-        self._entity_list_cache: List[HADeviceState] = []  # Full list cache for get_all_entities
-        self._cache_timestamp: Optional[datetime] = None  # Per-entity cache timestamp
-        self._list_cache_timestamp: Optional[datetime] = None  # Full list cache timestamp
+        # Which devices there are, and what they are called. How one of them stands is read whenever it is asked.
+        self._entity_list_cache: List[HADeviceState] = []
+        self._list_cache_timestamp: Optional[datetime] = None
         self._cache_ttl = 30  # seconds
         self._detection_tasks: Dict[str, asyncio.Task[None]] = {}
         self._event_history: List[DetectionEvent] = []
@@ -534,18 +533,15 @@ class HAIntegrationService:
     # ========== Device Control ==========
 
     async def get_device_state(self, entity_id: str, _retry: bool = True) -> Optional[HADeviceState]:
-        """Get the current state of a Home Assistant entity."""
+        """Read the current state of a Home Assistant entity.
+
+        Up to 3.1.4 it could come from a cache whose one timestamp every other read renewed: the assistant said
+        "currently 20.5" of a thermometer that had long been at 14, and a player that had begun to play stayed "idle"
+        for the five seconds in which ``ma_play`` looks whether it does.
+        """
         if not self.ha_token:
             return None
         await self._ensure_initialized()
-
-        # Check cache first (skip cache if we're in a retry after token refresh)
-        if _retry and entity_id in self._entity_cache:
-            cached = self._entity_cache[entity_id]
-            if self._cache_timestamp:
-                age = (datetime.now(timezone.utc) - self._cache_timestamp).total_seconds()
-                if age < self._cache_ttl:
-                    return cached
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -573,8 +569,6 @@ class HAIntegrationService:
                             attributes=data.get("attributes", {}),
                             domain=entity_id.split(".")[0] if "." in entity_id else "",
                         )
-                        self._entity_cache[entity_id] = state
-                        self._cache_timestamp = datetime.now(timezone.utc)
                         return state
                     elif response.status == 401 and _retry:
                         logger.warning(f"[HA] get_device_state: 401 for {entity_id} - attempting token refresh")
@@ -592,8 +586,7 @@ class HAIntegrationService:
     _TARGET_STATES = {"turn_on": "on", "turn_off": "off"}
 
     async def _read_back(self, entity_id: str) -> Optional[HAResultingState]:
-        """The entity's state read fresh from HA (never the cache); None when it cannot be read."""
-        self._entity_cache.pop(entity_id, None)
+        """The entity's state after an action; None when it cannot be read."""
         current = await self.get_device_state(entity_id)
         if current is None:
             return None
@@ -951,23 +944,24 @@ class HAIntegrationService:
             return result
         return False
 
-    async def get_all_entities(self, _retry: bool = True) -> List[HADeviceState]:
-        """Get all Home Assistant entities. Returns cached results if fresh."""
+    async def get_all_entities(self, fresh: bool = False, _retry: bool = True) -> List[HADeviceState]:
+        """Get all Home Assistant entities. From the cache where their names are enough.
+
+        With ``fresh`` their states are wanted: they are read now, and where they cannot be, that is an error."""
         if not self.ha_token:
             # Set re-auth flag when called without token (e.g., during context enrichment)
             self._needs_reauth = True
             self._reauth_reason = "No Home Assistant token configured. Please authenticate."
             return []
 
-        # Return cached results if still fresh (uses list-specific timestamp)
-        if self._list_cache_timestamp and self._entity_list_cache:
+        if not fresh and self._list_cache_timestamp and self._entity_list_cache:
             age = (datetime.now(timezone.utc) - self._list_cache_timestamp).total_seconds()
             if age < self._cache_ttl:
                 return self._entity_list_cache
 
         # Ensure we're initialized (respects max retry limit)
         if not await self._ensure_initialized():
-            return self._entity_list_cache  # Return stale cache if available, else empty
+            return self._what_there_was(fresh)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -989,17 +983,14 @@ class HAIntegrationService:
                                 domain=entity.get("entity_id", "").split(".")[0],
                             )
                             result.append(state)
-                            self._entity_cache[state.entity_id] = state
-                        now = datetime.now(timezone.utc)
-                        self._cache_timestamp = now
-                        self._list_cache_timestamp = now
+                        self._list_cache_timestamp = datetime.now(timezone.utc)
                         self._entity_list_cache = result
                         logger.info(f"[HA] get_all_entities: Retrieved {len(result)} entities")
                         return result
                     elif response.status == 401 and _retry:
                         logger.warning("[HA] get_all_entities: 401 - attempting token refresh")
                         if await self._try_refresh_token():
-                            return await self.get_all_entities(_retry=False)
+                            return await self.get_all_entities(fresh, _retry=False)
                         logger.error("[HA] get_all_entities: Token refresh failed")
                     else:
                         body = await response.text()
@@ -1007,11 +998,17 @@ class HAIntegrationService:
         except Exception as e:
             logger.error(f"[HA] get_all_entities: Exception - {e}")
 
-        return self._entity_list_cache  # Return stale cache on failure
+        return self._what_there_was(fresh)
 
-    async def get_sensors_by_domain(self, domain: str) -> List[HADeviceState]:
+    def _what_there_was(self, fresh: bool) -> List[HADeviceState]:
+        """Home Assistant gave no list. An old one is good for names, and says nothing about how things stand."""
+        if fresh:
+            raise ConnectionError("Home Assistant did not answer, so the states of its devices are not known")
+        return self._entity_list_cache
+
+    async def get_sensors_by_domain(self, domain: str, fresh: bool = False) -> List[HADeviceState]:
         """Get all entities in a specific domain (sensor, light, switch, etc.)."""
-        entities = await self.get_all_entities()
+        entities = await self.get_all_entities(fresh)
         return [e for e in entities if e.domain == domain]
 
     # ========== Music Assistant Functionality ==========
@@ -1301,7 +1298,7 @@ class HAIntegrationService:
             logger.error(f"[MA] Play exception: {e}")
             return {"success": False, "error": str(e)}
 
-    async def ma_get_players(self) -> Dict[str, Any]:
+    async def ma_get_players(self, fresh: bool = True) -> Dict[str, Any]:
         """Get all Music Assistant players via HA entity query.
 
         Finds all media_player entities that belong to Music Assistant.
@@ -1311,7 +1308,7 @@ class HAIntegrationService:
         """
         try:
             # Get all media_player entities and filter for MA players
-            entities = await self.get_all_entities()
+            entities = await self.get_all_entities(fresh)
             ma_players = [
                 {
                     "entity_id": e.entity_id,
@@ -1770,6 +1767,5 @@ class HAIntegrationService:
         """Clean up resources."""
         for camera_name in list(self._detection_tasks.keys()):
             await self.stop_event_detection(camera_name)
-        self._entity_cache.clear()
         self._entity_list_cache.clear()
         logger.info("HAIntegrationService cleaned up")

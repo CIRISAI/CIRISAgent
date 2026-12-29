@@ -20,6 +20,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **CIRIS opened again while it is still closing waits for the old one to go,** and no longer shows a window on an assistant that is about to leave.
 - **Ctrl-C and a system shutdown let the assistant finish its own stop,** and leave no window behind.
 - **CIRIS starts from a folder it may not write to,** for instance after `sudo pip install` or in a read-only container.
+- **Home Assistant: the assistant reads a device's state when you ask.** It could say "currently 20.5 °C" of a thermometer that had long been at 14, because reading any device made all the older readings count as new. And music that began to play after a moment was reported as not started.
 - **Web search that you leave out in the setup stays off** on Android.
 - **During setup, the app gets its answers** while CIRIS looks through its adapters. On a phone that had blocked everything for several seconds.
 - **An adapter of your own no longer hides those that come with CIRIS** when it was installed with `pip`.
@@ -37,7 +38,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **On phones, a call still ends when you go to another app or lock the phone.** The others are told.
 - **If only one of you has this version, a call with a phone that has a lot to catch up on can still take long.**
 - **One assistant on several devices has no page in the app yet.**
-- **If you want to start over on one of several devices, update all of them first, and take one that you added later.** Then add it again. The device you set up first holds your key: after starting over there, your devices do not find each other again. That was so before.
+- **If you want to start over on one of several devices, update all of them first, and take one that you added later.** Then add it again. The device you set up first holds your key: after starting over there, your devices do not find each other again (CIRISServer#1161). That was so before.
 - The other limits of 3.1.4 below still hold.
 
 ## [3.1.4] - 2026-12-28

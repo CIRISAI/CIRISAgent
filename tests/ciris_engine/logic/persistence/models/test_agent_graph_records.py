@@ -240,6 +240,7 @@ class TestPuttingAgain:
         note_put("agent-1")
         assert is_put("agent-1") and not is_put("agent-2")
         assert not written_before.nodes, "a note of this place's: another one has put nothing"
+        assert "version" not in _attributes("agent_records/put"), "the app reads a number there, or no page at all"
 
     def test_an_update_puts_it_once_more(
         self, records_engine: EngineWithRecords, monkeypatch: pytest.MonkeyPatch

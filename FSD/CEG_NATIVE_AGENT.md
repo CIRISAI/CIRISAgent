@@ -116,7 +116,7 @@ Every place comes to the same result, in whatever order the rows arrive.
 
 **Start over on a device that was added, not on the one that holds the person's key.** That one cannot be added again,
 because no other device can sign for the person. Claimed with its own key it is theirs, but with ciris-server 0.7.11, as
-with those before it, their devices do not find each other then, with an agent or without one.
+with those before it, their devices do not find each other then, with an agent or without one (CIRISServer#1161).
 
 **Forgetting** removes the content in every place, and with it the keys to all versions of it. What stays is a signed
 row that says that something was forgotten, without its name.
@@ -181,7 +181,7 @@ database, from before the update.
    its environment, start it, and claim it as the same person. It gets everything back from the second.
 
 **Step 5 does not work with ciris-server 0.7.11** (section 7: the first home holds the person's key, and does not find
-the second again). It did with the branches of 2026-12-27. Until a later server mends that, stay on the database.
+the second again: CIRISServer#1161). It did with the branches of 2026-12-27. Stay on the database until it is mended.
 
 After that nothing uses the database. What it held besides the kept nodes stays behind in it: tasks, thoughts,
 correlations, tickets, secrets, the audit chain, certificates of Wise Authorities, token revocations, and the accounts

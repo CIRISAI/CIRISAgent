@@ -153,7 +153,9 @@ class FromOneDatabase(Story):
 
     def the_first_moves_out(self) -> None:
         """Its home has more than the database: stores of the node's own, sealed with a key that is in there. So the
-        person starts the home over, which leaves the keys and nothing else."""
+        person starts the home over, which leaves the keys and nothing else.
+
+        With ciris-server 0.7.11 the two homes do not find each other after that (CIRISServer#1161)."""
         one, two = self.one, self.two
         held = self.in_the_database()
         self._is_emptied(one)

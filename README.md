@@ -132,11 +132,9 @@ other dual license, for anyone.
 
 ## Code signing policy
 
-Windows installers are not signed yet. CIRIS is applying to the SignPath Foundation, and
-this policy takes effect with the first signed release.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+Windows installers are signed with Azure Artifact Signing, and the publisher they show is
+CIRIS L3C. This policy takes effect with the first signed release. An installer without a
+signature was released before it.
 
 - **What is signed:** `CIRIS-Setup-<version>-x64.exe`, built by GitHub Actions from a
   release tag of this repository and attached to its

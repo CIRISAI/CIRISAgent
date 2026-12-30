@@ -25,6 +25,9 @@ import zipfile
 from pathlib import Path
 from typing import Dict, List, Mapping, Set
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.dev.ios_bundle import put, refused_by_the_app  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 IOS = ROOT / "apps" / "ios"
 BUNDLE = IOS / "Resources.zip"
@@ -124,10 +127,10 @@ def write(bundle: Path, tree: Path, wheels: List[Path]) -> None:
         for entry in old.infolist():
             inside = entry.filename.startswith(INSIDE)
             if not inside or entry.filename[len(INSIDE) :].split("/")[0] not in every:
-                z.writestr(entry, old.read(entry))
+                put(z, entry, old.read(entry))
         for files in fresh.values():
             for name, content in sorted(files.items()):
-                z.writestr(INSIDE + name, content)
+                put(z, INSIDE + name, content)
     new.replace(bundle)
     for package, files in fresh.items():
         there = [tree / top for top in gone[package] if (tree / top).exists()]
@@ -143,7 +146,7 @@ def main() -> int:
     if "--write" in sys.argv[1:]:
         with tempfile.TemporaryDirectory() as tmp:
             write(BUNDLE, TREE, _download(Path(tmp)))
-    found = differences(BUNDLE, wanted)
+    found = differences(BUNDLE, wanted) + refused_by_the_app(BUNDLE)
     for line in found[:40]:
         print(f"::error::iPhone bundle: {line}")
     if found:

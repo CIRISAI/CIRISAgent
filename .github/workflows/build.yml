@@ -1159,6 +1159,7 @@ jobs:
       server_ref: v0.7.11
     permissions:
       contents: read
+      id-token: write   # lets the installer job log in to Azure by OIDC when it signs
 
   # Headless wheel (no desktop JAR) for server-only deployments.
   # Tagged py3-none-any so it's a universal fallback.

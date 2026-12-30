@@ -20,7 +20,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 # Set once the runtime is up, so Android's memory-pressure callback -- which
 # arrives on whatever thread Chaquopy calls from -- can report into the running
@@ -265,7 +265,7 @@ def _test_ctypes_load(so_path: str) -> bool:
         ctypes.CDLL(so_path)
         print("[6/6] ctypes.CDLL: SUCCESS")
         return True
-    except OSError as e:
+    except Exception as e:  # half a file is no OSError to Chaquopy's loader, which reads it first
         print(f"[6/6] ctypes.CDLL: FAILED - {e}")
         _print_ctypes_failure_diagnosis()
         return False
@@ -351,6 +351,7 @@ def setup_pydantic_core() -> bool:
 
     # Step 3: Check if already extracted
     so_path = _find_existing_so(pydantic_core_dir)
+    found = bool(so_path)
     if so_path:
         print(f"[3/6] Found existing .so: {Path(so_path).name}")
     else:
@@ -378,7 +379,13 @@ def setup_pydantic_core() -> bool:
     print("[6/6] Testing native library load...")
 
     if not _test_ctypes_load(so_path):
-        return False
+        if not found:
+            return False
+        # Kept from a start that ended in the middle of writing it: without this, no start would ever get past here.
+        print("[6/6] Extracting it once more...")
+        so_path = _extract_from_imy(arch, chaquopy_base.parent, extract_dir)
+        if not so_path or not _test_ctypes_load(so_path):
+            return False
 
     if _test_python_import():
         return True
@@ -387,9 +394,28 @@ def setup_pydantic_core() -> bool:
     return False
 
 
+def _copy_asset(stream: Any, target: Path) -> int:
+    """Write an open asset to a file without its bytes passing through Python. Returns how many there were."""
+    from java import jclass
+
+    source = jclass("java.nio.channels.Channels").newChannel(stream)
+    out = jclass("java.io.FileOutputStream")(str(target))
+    try:
+        written = 0
+        while True:
+            more = out.getChannel().transferFrom(source, written, 1 << 24)
+            if more <= 0:
+                return written
+            written += more
+    finally:
+        out.close()
+        source.close()
+
+
 def _extract_from_imy(arch: str, data_dir: Path, extract_dir: Path) -> str:
     """Extract pydantic_core from .imy asset to filesystem."""
     import glob
+    import shutil
     import zipfile
 
     try:
@@ -408,40 +434,22 @@ def _extract_from_imy(arch: str, data_dir: Path, extract_dir: Path) -> str:
         imy_asset_path = f"chaquopy/requirements-{arch}.imy"
         print(f"    Opening: {imy_asset_path}")
 
-        input_stream = asset_manager.open(imy_asset_path)
-
-        # Read all bytes
-        from java.io import ByteArrayOutputStream
-
-        buffer = bytearray(8192)
-        baos = ByteArrayOutputStream()
-
-        while True:
-            bytes_read = input_stream.read(buffer)
-            if bytes_read == -1:
-                break
-            baos.write(buffer, 0, bytes_read)
-
-        input_stream.close()
-        imy_bytes = bytes(baos.toByteArray())
-        baos.close()
-
-        print(f"    Read {len(imy_bytes):,} bytes from .imy")
-
-        # Write to temp file
+        # Java copies it, in a few calls. Read into memory these 43 MB took more than 100 MB of it for a moment, too much
+        # for some phones, and in pieces of 8 KB through Python 6 to 15 s on a test machine.
         temp_imy = data_dir / f"temp_requirements_{arch}.imy"
-        with open(temp_imy, "wb") as f:
-            f.write(imy_bytes)
+        size = _copy_asset(asset_manager.open(imy_asset_path), temp_imy)
+        print(f"    Copied {size:,} bytes of .imy")
 
-        # Extract pydantic_core to the extract directory
-        extract_dir.mkdir(parents=True, exist_ok=True)
-        extracted_files = []
-
+        # Beside its place first, then moved there whole: a start that is ended here leaves nothing that looks finished.
+        fresh = extract_dir / "fresh"
+        shutil.rmtree(fresh, ignore_errors=True)
+        fresh.mkdir(parents=True)
         with zipfile.ZipFile(temp_imy, "r") as zf:
-            for name in zf.namelist():
-                if name.startswith("pydantic_core/"):
-                    zf.extract(name, extract_dir)
-                    extracted_files.append(name)
+            extracted_files = [name for name in zf.namelist() if name.startswith("pydantic_core/")]
+            zf.extractall(fresh, extracted_files)
+        shutil.rmtree(extract_dir / "pydantic_core", ignore_errors=True)
+        os.replace(fresh / "pydantic_core", extract_dir / "pydantic_core")
+        shutil.rmtree(fresh, ignore_errors=True)
 
         # Clean up temp file
         temp_imy.unlink()
@@ -1322,27 +1330,50 @@ def node_enter_foreground() -> str:
     return wake_node("host:android").model_dump_json()
 
 
+def _say_if_storage_is_full(error: Exception) -> None:
+    """Whatever failed: with nowhere left to write, that is the reason, and one the person can do something about.
+
+    An update unpacks its libraries again, so it meets this too. The engine says it by itself (DiskSpaceError).
+    """
+    import shutil
+
+    if type(error).__name__ == "DiskSpaceError":
+        return
+    try:
+        free_mb = shutil.disk_usage(CHAQUOPY_BASE_PATH if os.path.isdir(CHAQUOPY_BASE_PATH) else "/data").free / 1048576
+    except OSError:
+        return  # not known; what failed is said all the same
+    if free_mb < 100:
+        print(f"[FATAL_CODE] disk_space free_mb={free_mb:.1f} required_mb=250", flush=True)
+
+
 def main():
     """Main entrypoint for Android app."""
     import threading
 
+    global _pydantic_ready
     logger.info("CIRIS Mobile - Full On-Device Runtime (LLM Remote)")
-    setup_android_environment()
-    # After the environment, never before: importing ciris_engine reads env at import time (see
-    # setup_android_environment). Then hash in the background, overlapping the runtime's start instead of delaying it.
-    _start_background_integrity()
-
-    # "Run without AI" (CIRISAgent#1149): the owner chose a node with no brain.
-    # The node serves in this thread on the wizard's home and key alias; no
-    # runtime, no API adapter, no LLM. The client talks to the node on :4243.
-    from ciris_engine import node_only
-
-    _node_only = node_only.node_only_config()
-    if _node_only is not None:
-        logger.info("Run without AI: starting ciris-server node only (no runtime)")
-        node_only.run_headless(_node_only)
-
     try:
+        # Tried when this module was imported, and an import happens once in a process. Another start tries it again.
+        if not _pydantic_ready:
+            _pydantic_ready = setup_pydantic_core()
+            if not _pydantic_ready:
+                raise RuntimeError("one of its libraries could not be unpacked")
+        setup_android_environment()
+        # After the environment, never before: importing ciris_engine reads env at import time (see
+        # setup_android_environment). Then hash in the background, overlapping the runtime's start instead of delaying it.
+        _start_background_integrity()
+
+        # "Run without AI" (CIRISAgent#1149): the owner chose a node with no brain.
+        # The node serves in this thread on the wizard's home and key alias; no
+        # runtime, no API adapter, no LLM. The client talks to the node on :4243.
+        from ciris_engine import node_only
+
+        _node_only = node_only.node_only_config()
+        if _node_only is not None:
+            logger.info("Run without AI: starting ciris-server node only (no runtime)")
+            node_only.run_headless(_node_only)
+
         asyncio.run(start_mobile_runtime())
     except KeyboardInterrupt:
         logger.info("Server stopped by user")
@@ -1352,6 +1383,7 @@ def main():
         logger.error(f"Server error: {e}", exc_info=True)
         # Output fatal error in a format the mobile UI can detect and display
         error_msg = str(e)
+        _say_if_storage_is_full(e)
         print(f"[FATAL] {error_msg}", flush=True)
         print(f"[FATAL_EXIT] CIRIS cannot start: {error_msg}", flush=True)
         import sys

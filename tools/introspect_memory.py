@@ -80,23 +80,26 @@ async def _wait_for_server(base_url: str, timeout_seconds: int = 90) -> bool:
     return False
 
 
-async def _get_auth_token(base_url: str, retries: int = 30) -> str:
-    import httpx
+def _repo_on_the_path() -> None:
+    """Run as a script, tools/ is on the path and the repository is not."""
+    root = str(Path(__file__).parent.parent)
+    if root not in sys.path:
+        sys.path.insert(0, root)
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        for _ in range(retries):
-            try:
-                for username in ["admin", "owner"]:
-                    response = await client.post(
-                        f"{base_url}/v1/auth/login",
-                        json={"username": username, "password": "qa_test_password_12345"},
-                    )
-                    if response.status_code == 200:
-                        return response.json().get("access_token", "")
-            except Exception:
-                pass
-            await asyncio.sleep(0.5)
-    return ""
+
+async def _get_auth_token(base_url: str, *usernames: str) -> str:
+    """A token for the first of these users that is let in, or ""."""
+    _repo_on_the_path()
+    from tools.qa_runner.node_claim import sign_in
+
+    return (await sign_in(base_url, usernames, "qa_test_password_12345"))[0]
+
+
+async def _is_first_run(base_url: str) -> bool:
+    _repo_on_the_path()
+    from tools.qa_runner.node_claim import needs_setup
+
+    return await needs_setup(base_url)
 
 
 async def _complete_setup(base_url: str, port: int, homes: Optional[List[Optional[str]]] = None, since: Optional[float] = None) -> bool:
@@ -118,8 +121,7 @@ async def _complete_setup(base_url: str, port: int, homes: Optional[List[Optiona
     # Every node is always claimed: claim with the node's PIN first, as the
     # wizard does (tools/qa_runner/node_claim.py), or setup is not attempted.
     project_root = Path(__file__).parent.parent
-    if str(project_root) not in sys.path:
-        sys.path.insert(0, str(project_root))  # run as a script: tools/ is on the path, the repo is not
+    _repo_on_the_path()
     from tools.qa_runner.node_claim import claim_like_the_wizard
 
     homes = homes or [os.environ.get("CIRIS_HOME"), str(project_root), os.path.expanduser("~/ciris")]
@@ -388,13 +390,14 @@ def main(
                 shutdown_process()
                 return 1
 
-            token = asyncio.run(_get_auth_token(base_url))
-            if not token:
-                print("No auth token yet, attempting first-run setup...")
-                setup_ok = asyncio.run(_complete_setup(base_url, port, since=launched_at))
-                if setup_ok:
-                    print("Setup completed; retrying authentication...")
-                    token = asyncio.run(_get_auth_token(base_url))
+            if asyncio.run(_is_first_run(base_url)):
+                print("First run: setting it up...")
+                token = ""
+                if asyncio.run(_complete_setup(base_url, port, since=launched_at)):
+                    print("Setup completed; signing in...")
+                    token = asyncio.run(_get_auth_token(base_url, "owner"))
+            else:
+                token = asyncio.run(_get_auth_token(base_url, "owner", "admin"))
             if not token:
                 print("ERROR: Could not authenticate with QA credentials")
                 shutdown_process()

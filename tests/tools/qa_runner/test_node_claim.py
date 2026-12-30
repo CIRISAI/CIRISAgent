@@ -431,3 +431,56 @@ def test_the_setup_module_logs_in_as_the_nodes_owner():
     login = next(t for t in cases if t.endpoint == "/v1/auth/login")
     assert login.payload == {"username": "someone", "password": "theirs"} and login.expected_status == 200
     assert QAConfig().admin_username == node_claim.QA_HARNESS_USER
+
+
+class Door:
+    """A node's sign-in from ciris-server 0.7.11 on: five wrong passwords make the next one wait, the right one too."""
+
+    def __init__(self, user: str = "owner") -> None:
+        self.user, self.now, self.wrong, self.open_at = user, 0.0, 0, 0.0
+        self.waits: List[float] = []
+
+    def answer(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/setup/status":
+            return httpx.Response(200, json={"data": {"setup_required": True, "is_first_run": True}})
+        if self.now < self.open_at:
+            return httpx.Response(429, json={"detail": "Wait a moment.", "retry_after_secs": self.open_at - self.now})
+        if json.loads(request.content)["username"] == self.user:
+            return httpx.Response(200, json={"access_token": "let in"})
+        self.wrong += 1
+        self.open_at = self.now + (2.0 ** (self.wrong - 4) if self.wrong >= 5 else 0.0)
+        return httpx.Response(401, json={"detail": "invalid credentials"})
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture
+def door(monkeypatch: pytest.MonkeyPatch) -> Door:
+    here, client = Door(), httpx.AsyncClient
+    monkeypatch.setattr(
+        node_claim.httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(here.answer), **kw)
+    )
+    monkeypatch.setattr(node_claim.asyncio, "sleep", here.sleep)
+    monkeypatch.setattr(node_claim.time, "monotonic", lambda: here.now)
+    return here
+
+
+@pytest.mark.asyncio
+async def test_whether_a_setup_is_due_is_asked_and_not_tried_out(door: Door) -> None:
+    assert await node_claim.needs_setup(BRAIN) and door.wrong == 0
+
+
+@pytest.mark.asyncio
+async def test_a_sign_in_waits_as_long_as_the_node_says(door: Door) -> None:
+    """Every half second it would be refused as many times as it tries: the memory benchmark of 3.1.5 was."""
+    door.wrong, door.open_at = 9, 32.0
+    assert await node_claim.sign_in(BRAIN, ["owner"], "right") == ("let in", 200)
+    assert door.waits == [32.0]
+
+
+@pytest.mark.asyncio
+async def test_a_sign_in_that_is_never_let_in_ends(door: Door) -> None:
+    token, status = await node_claim.sign_in(BRAIN, ["nobody"], "wrong", within_s=30.0)
+    assert token == "" and status in (401, 429) and door.now >= 30.0

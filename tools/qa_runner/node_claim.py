@@ -26,7 +26,7 @@ import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import httpx
 
@@ -37,6 +37,52 @@ CLAIM_PIN_FILE = "claim_pin"
 #: The QA runner's setup user. A real first-run user, like any wizard user; the
 #: traces say they are QA through `run_kind`, never through the name.
 QA_HARNESS_USER = "qa-harness-user"
+
+
+async def needs_setup(base_url: str) -> bool:
+    """Whether nobody has set this agent up yet: asked, not found out by signing in.
+
+    Since ciris-server 0.7.11 a handful of wrong passwords make the next sign-in wait, also with the right one. A tool
+    that tried sixty before it set the agent up was kept out for longer than it tried afterwards.
+    """
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        answer = await client.get(f"{base_url}/v1/setup/status")
+    answer.raise_for_status()
+    return bool(answer.json()["data"]["setup_required"])
+
+
+def _told_to_wait(answer: httpx.Response) -> float:
+    """The seconds a refused sign-in names; the node says them in its answer and not in a header."""
+    try:
+        body = answer.json()
+    except ValueError:
+        return 2.0
+    places = [body, body.get("detail")] if isinstance(body, dict) else []
+    named = [place["retry_after_secs"] for place in places if isinstance(place, dict) and "retry_after_secs" in place]
+    return float(named[0]) if named else 2.0
+
+
+async def sign_in(base_url: str, usernames: Sequence[str], password: str, within_s: float = 60.0) -> Tuple[str, int]:
+    """A token, or "" and the last status when nobody let us in. Waits between two tries as long as it is told to."""
+    status, end = 0, time.monotonic() + within_s
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        while time.monotonic() < end:
+            pause = 0.5
+            for username in usernames:
+                try:
+                    answer = await client.post(
+                        f"{base_url}/v1/auth/login", json={"username": username, "password": password}
+                    )
+                except httpx.HTTPError:
+                    continue
+                status = answer.status_code
+                if status == 200:
+                    return str(answer.json().get("access_token", "")), status
+                if status == 429:
+                    pause = _told_to_wait(answer)
+                    break
+            await asyncio.sleep(pause)
+    return "", status
 
 
 def owner_key_alias(label: str) -> str:

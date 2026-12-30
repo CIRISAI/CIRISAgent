@@ -122,7 +122,7 @@ def test_bare_sqlite_path_resolution_carries_no_options(
     # that backs `tmp_path` (tests/conftest.py:39-59), which makes any
     # tmp_path dependency a flake magnet.
     monkeypatch.setenv(core.DB_INIT_LOCK_TIMEOUT_ENV, "30s")
-    dsn, _sentinel = core._persist_dsn_and_sentinel("/var/lib/ciris/engine.db")
+    dsn = core._persist_dsn("/var/lib/ciris/engine.db")
     assert "options" not in dsn
 
 
@@ -160,8 +160,8 @@ def test_dsn_resolution_is_stable_across_calls(
     """
     monkeypatch.setenv(core.DB_INIT_LOCK_TIMEOUT_ENV, "45s")
     url = "postgresql://ciris:pw@db:5432/ciris_db"
-    first, _ = core._persist_dsn_and_sentinel(url)
-    second, _ = core._persist_dsn_and_sentinel(url)
+    first = core._persist_dsn(url)
+    second = core._persist_dsn(url)
     assert first == second
     assert "lock_timeout" in first
 

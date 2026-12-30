@@ -28,6 +28,7 @@ callers that assemble a line themselves.
 
 from __future__ import annotations
 
+import errno
 import re
 from pathlib import Path
 from typing import Mapping
@@ -90,7 +91,14 @@ def write_env_file(path: Path, content: str) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        try:
+            os.replace(tmp, path)
+        except OSError as error:
+            if error.errno != errno.EBUSY:
+                raise
+            # A container can have mounted this one file. It can't be exchanged then, only written.
+            path.write_text(content, encoding="utf-8")
+            tmp.unlink(missing_ok=True)
     except BaseException:
         try:
             tmp.unlink(missing_ok=True)

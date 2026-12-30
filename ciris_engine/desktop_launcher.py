@@ -26,6 +26,9 @@ from ciris_engine.logic.utils import win_console as _win_console
 #: The running desktop app, so an upgrade can close it.
 _desktop_proc: Optional["subprocess.Popen[bytes]"] = None
 
+#: How long the app may take over its own end after Ctrl-C.
+APP_STOP_SECS = 5.0
+
 _win_console.setup()
 
 logger = logging.getLogger(__name__)
@@ -477,16 +480,22 @@ def _open_desktop_stderr_log(env: Dict[str, str]) -> Optional[IO[bytes]]:
         return None
 
 
-def launch_desktop_app(server_url: str = "http://localhost:8080") -> int:
+def launch_desktop_app(
+    server_url: str = "http://localhost:8080", told_to_stop: Optional[threading.Event] = None
+) -> int:
     """
     Launch the CIRIS Desktop application.
 
     Args:
         server_url: URL of the running CIRIS API server
+        told_to_stop: Set, together with stop_desktop_app(), when the launcher is to end; the app doesn't stay open then
 
     Returns:
         Exit code from the desktop app
     """
+    if told_to_stop is not None and told_to_stop.is_set():
+        return 0
+
     # Check for desktop JAR first — if missing, guide to headless mode
     # (avoids telling users to install Java when desktop isn't available)
     jar_path = find_desktop_jar()
@@ -536,6 +545,8 @@ def launch_desktop_app(server_url: str = "http://localhost:8080") -> int:
         finally:
             if stderr_log:
                 stderr_log.close()  # the child holds its own handle
+        if told_to_stop is not None and told_to_stop.is_set():
+            stop_desktop_app()  # told while the app was being started: there was nothing to stop yet
         threading.Thread(
             target=watch_ui_heartbeat,
             args=(_desktop_proc, ui_heartbeat_path(env), _report_ui),
@@ -545,6 +556,13 @@ def launch_desktop_app(server_url: str = "http://localhost:8080") -> int:
         return _desktop_proc.wait()
     except KeyboardInterrupt:
         print("\nShutting down...")
+        # Ctrl-C reaches the app as well. A signal to this process alone doesn't, and its window stayed with nothing behind it.
+        stop_desktop_app()
+        if _desktop_proc is not None:
+            try:
+                _desktop_proc.wait(timeout=APP_STOP_SECS)
+            except subprocess.TimeoutExpired:
+                _desktop_proc.kill()
         return 0
     except Exception as e:
         print(f"ERROR: Failed to launch desktop app: {e}", file=sys.stderr)

@@ -100,6 +100,18 @@ async def update_identity_with_shutdown_reference(runtime: Any, shutdown_node_id
     if not runtime.agent_identity or not hasattr(runtime.agent_identity, "core_profile"):
         return
 
+    # The copy in memory is from the start of this process, and all of it is written: what was changed in the graph since,
+    # by an admin or in another place the agent runs in, would be undone (CIRISAgent#840). (What a Wise Authority approves
+    # is a node of its own and is not touched here.) Where the graph has none any more, its owner took it back, and what
+    # this process remembers is not written again.
+    from ciris_engine.logic.persistence.models.identity import retrieve_agent_identity
+
+    stored = retrieve_agent_identity()
+    if stored is None:
+        logger.warning("The graph has no identity of the agent's that can be read; this stop is not entered in it")
+        return
+    runtime.agent_identity = stored
+
     runtime.agent_identity.core_profile.last_shutdown_memory = shutdown_node_id
 
     # Increment modification count
@@ -171,3 +183,36 @@ async def create_startup_node(runtime: Any) -> None:
 
     except Exception as e:
         logger.error(f"Failed to create startup node: {e}")
+
+
+async def record_the_stop(runtime: Any, emergency: bool = False) -> None:
+    """One entry in the signed, hash-chained audit trail for a stop: why, and what the agent said to it.
+
+    Who asks over the API is recorded when they ask (``system_shutdown_request``), and the agent's objection when it
+    objects (``shutdown_objection``). Its agreement was recorded nowhere, and neither was a stop by a signal, by the app
+    on this device, for an upgrade or after an error. Called where all of them meet, once the agent has answered and
+    while the audit service still runs. A failure is logged, never raised: the stop goes on.
+    """
+    audit = getattr(runtime, "audit_service", None)
+    if audit is None:
+        logger.warning("No audit service: this stop is not on the audit trail")
+        return
+    manager = getattr(runtime, "_shutdown_manager", None)
+    reason = getattr(runtime, "_shutdown_reason", None) or (manager.get_shutdown_reason() if manager else None)
+    said = "not_asked" if emergency else determine_shutdown_consent_status(runtime)
+    try:
+        from ciris_engine.schemas.services.graph.audit import AuditEventData
+
+        await audit.log_event(
+            "system_shutdown",
+            AuditEventData(
+                outcome=said,
+                severity="warning" if emergency or said in ("rejected", "no_response") else "info",
+                action="system_shutdown",
+                resource="system",
+                reason=str(reason) if reason else "no reason was given",
+                metadata={"emergency": emergency},
+            ),
+        )
+    except Exception as e:  # noqa: BLE001 - recording must not keep the agent from stopping
+        logger.error("This stop is not on the audit trail: %s: %s", type(e).__name__, e)

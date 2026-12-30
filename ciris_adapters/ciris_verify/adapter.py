@@ -182,8 +182,8 @@ class CIRISVerifyAdapter(Service):
             # Access AuthenticationService via runtime property
             auth_service = getattr(self.runtime, "authentication_service", None)
             if auth_service and hasattr(auth_service, "_migrate_wa_keys_to_verify"):
-                await auth_service._migrate_wa_keys_to_verify()
-                logger.info("WA key migration to CIRISVerify completed")
+                if await auth_service._migrate_wa_keys_to_verify():
+                    logger.info("WA key migration to CIRISVerify completed")
             else:
                 logger.debug("AuthenticationService not available for WA key migration")
         except Exception as e:

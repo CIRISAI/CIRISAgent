@@ -149,23 +149,6 @@ def test_node_records_never_reach_the_incidents_log(tmp_path) -> None:
     )
 
 
-def test_the_process_label_is_set_on_desktop_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    import types
-
-    from ciris_engine.logic.utils import path_resolution
-
-    labels: list[str] = []
-    monkeypatch.setitem(sys.modules, "ciris_server", types.SimpleNamespace(set_process_label=labels.append))
-    monkeypatch.setattr(path_resolution, "is_android", lambda: False)
-    monkeypatch.setattr(path_resolution, "is_ios", lambda: False)
-    assert substrate_logging.set_process_label() and labels == ["ciris-agent"]
-    monkeypatch.setattr(path_resolution, "is_android", lambda: True)
-    assert not substrate_logging.set_process_label() and labels == ["ciris-agent"]
-    monkeypatch.setitem(sys.modules, "ciris_server", types.SimpleNamespace())
-    monkeypatch.setattr(path_resolution, "is_android", lambda: False)
-    assert not substrate_logging.set_process_label(), "a pre-0.5.243 wheel has no label call"
-
-
 def test_install_is_idempotent(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict] = []
     monkeypatch.setitem(

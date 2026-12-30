@@ -4,6 +4,9 @@
 **Status**: DRAFT
 **Target Release**: 1.4.8
 
+This is about processes that share one database. An agent that runs in places with stores of their own decides once in
+another way: `FSD/CEG_NATIVE_AGENT.md`, section 8.
+
 ## Overview
 
 This FSD defines how multi-occurrence agents handle wakeup and shutdown operations using a canary deployment pattern mirroring CIRISManager's approach.

@@ -26,7 +26,6 @@ from .config_migration import (
     should_skip_cognitive_migration,
 )
 from .resume_helpers import (
-    auto_enable_android_adapters_for_resume,
     auto_enable_environment_adapters_for_resume,
     initialize_core_services_for_resume,
     initialize_identity_for_resume,
@@ -73,7 +72,6 @@ __all__ = [
     "save_cognitive_behaviors_to_graph",
     "should_skip_cognitive_migration",
     # Resume helpers
-    "auto_enable_android_adapters_for_resume",
     "auto_enable_environment_adapters_for_resume",
     "initialize_core_services_for_resume",
     "initialize_identity_for_resume",

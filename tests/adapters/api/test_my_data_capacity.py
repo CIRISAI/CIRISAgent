@@ -24,10 +24,8 @@ import pytest
 from ciris_engine.logic.adapters.api.routes.my_data import (
     TAU_ATTESTED,
     TAU_ISOLATED,
-    _community_grant_edge,
     _k_eff_terms,
     _lambda_from_wise_authority,
-    _newest_community_trust_row,
     _occurrence_trust_edge,
     _probe_service_health,
     _reachable_peer_edge,
@@ -175,101 +173,6 @@ def test_lambda_matches_class_name() -> None:
 # trust edge — τ semantics
 # ---------------------------------------------------------------------------
 
-_SENTINEL = "ciris:canonical-community:pending"
-
-
-def _attestation_page(rows: list) -> str:
-    return json.dumps({"items": rows})
-
-
-def _row(att_type: str, user_id: str, asserted_at: str = "2026-06-12T00:00:00Z", att_id: str = "a1") -> dict:
-    return {
-        "attestation_type": att_type,
-        "asserted_at": asserted_at,
-        "attestation_id": att_id,
-        "attestation_envelope": {
-            "dimension": "consent:community_trust:v1",
-            "claim": {"user_id": user_id},
-        },
-    }
-
-
-def _engine_with(rows: list) -> Any:
-    """Mock engine whose ``list_scores`` returns ``rows`` as a ScoresPage.
-
-    Site 1 (``_newest_community_trust_row``) reads via persist ``list_scores``
-    (the 2.9.7 migration — the durable newest-by-(subject, dimension) V106
-    seek), NOT ``list_attestations``. ``rows`` must be supplied newest-first:
-    the substrate seek returns newest-first and the code takes ``items[0]``
-    with ``limit=1`` (no Python-side sort). The ScoresPage envelope is
-    ``{"items": [...]}`` — same shape ``_attestation_page`` produces.
-    """
-    engine = MagicMock()
-    engine.list_scores.return_value = _attestation_page(rows)
-    return engine
-
-
-def test_newest_community_trust_row_newest_wins() -> None:
-    # list_scores returns newest-first; the code takes items[0] (limit=1).
-    rows = [
-        _row("withdraws", "new", asserted_at="2026-06-10T00:00:00Z", att_id="a2"),
-        _row("scores", "old", asserted_at="2026-06-01T00:00:00Z", att_id="a1"),
-    ]
-    newest = _newest_community_trust_row(_engine_with(rows), "key-1")
-    assert newest is not None
-    assert newest["attestation_type"] == "withdraws"
-
-
-def test_newest_community_trust_row_read_error_returns_none() -> None:
-    """A list_scores read error is swallowed → None (defensive; pre-0.5.117
-    wheels lack list_scores). No filter-fallback retry: dimension_exact is
-    honored natively at the substrate since persist v17.5.2 (CIRISPersist#461).
-    """
-    engine = MagicMock()
-    engine.list_scores.side_effect = Exception("federation_invalid_argument")
-    assert _newest_community_trust_row(engine, "key-1") is None
-
-
-def test_newest_community_trust_row_empty() -> None:
-    assert _newest_community_trust_row(_engine_with([]), "key-1") is None
-
-
-def _patched_grant_env(engine: Any, key_id: Optional[str] = "key-1"):
-    return (
-        patch("ciris_engine.logic.persistence.models.graph.get_persist_engine", return_value=engine),
-        patch("ciris_engine.logic.runtime.edge_runtime.get_federation_address", return_value=key_id),
-    )
-
-
-def test_community_grant_edge_directed_grant_counts() -> None:
-    p1, p2 = _patched_grant_env(_engine_with([_row("scores", "ciris:community")]))
-    with p1, p2:
-        assert _community_grant_edge() is True
-
-
-def test_community_grant_edge_sentinel_is_not_an_edge() -> None:
-    """The interim self-authored grant is precisely the solipsism τ discounts."""
-    p1, p2 = _patched_grant_env(_engine_with([_row("scores", _SENTINEL)]))
-    with p1, p2:
-        assert _community_grant_edge() is False
-
-
-def test_community_grant_edge_revocation_severs() -> None:
-    # Newest-first: the recants row is the head → edge is severed.
-    rows = [
-        _row("recants", "ciris:community", asserted_at="2026-06-10T00:00:00Z", att_id="a2"),
-        _row("scores", "ciris:community", asserted_at="2026-06-01T00:00:00Z", att_id="a1"),
-    ]
-    p1, p2 = _patched_grant_env(_engine_with(rows))
-    with p1, p2:
-        assert _community_grant_edge() is False
-
-
-def test_community_grant_edge_no_engine() -> None:
-    p1, p2 = _patched_grant_env(None)
-    with p1, p2:
-        assert _community_grant_edge() is False
-
 
 @pytest.mark.parametrize(
     "peers, reachable",
@@ -292,25 +195,10 @@ def test_reachable_peer_edge_survives_a_failing_read(monkeypatch: pytest.MonkeyP
     assert _reachable_peer_edge() is False
 
 
-def test_occurrence_trust_edge_prefers_community_grant() -> None:
-    with patch("ciris_engine.logic.adapters.api.routes.my_data._community_grant_edge", return_value=True):
-        assert _occurrence_trust_edge(MagicMock()) == (True, "community_grant")
-
-
-def test_occurrence_trust_edge_falls_back_to_peer() -> None:
-    with (
-        patch("ciris_engine.logic.adapters.api.routes.my_data._community_grant_edge", return_value=False),
-        patch("ciris_engine.logic.adapters.api.routes.my_data._reachable_peer_edge", return_value=True),
-    ):
-        assert _occurrence_trust_edge(MagicMock()) == (True, "peer")
-
-
-def test_occurrence_trust_edge_isolated() -> None:
-    with (
-        patch("ciris_engine.logic.adapters.api.routes.my_data._community_grant_edge", return_value=False),
-        patch("ciris_engine.logic.adapters.api.routes.my_data._reachable_peer_edge", return_value=False),
-    ):
-        assert _occurrence_trust_edge(MagicMock()) == (False, "none")
+@pytest.mark.parametrize("reachable, edge", [(True, (True, "peer")), (False, (False, "none"))])
+def test_occurrence_trust_edge_is_a_reachable_peer(reachable: bool, edge: tuple[bool, str]) -> None:
+    with patch("ciris_engine.logic.adapters.api.routes.my_data._reachable_peer_edge", return_value=reachable):
+        assert _occurrence_trust_edge(MagicMock()) == edge
 
 
 # ---------------------------------------------------------------------------

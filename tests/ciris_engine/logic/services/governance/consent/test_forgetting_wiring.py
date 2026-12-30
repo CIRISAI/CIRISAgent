@@ -22,7 +22,7 @@ from ciris_engine.logic.handlers.memory import memorize_handler
 from ciris_engine.logic.handlers.memory.memorize_handler import MemorizeHandler
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import handle_user_consent
 from ciris_engine.logic.persistence import add_graph_node, get_graph_node
-from ciris_engine.logic.persistence.models.agreements import agreement_of
+from ciris_engine.logic.persistence.models.agreements import agreement_of, all_agreements, this_place
 from ciris_engine.logic.persistence.models.graph import get_nodes_by_type
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.governance.adaptive_filter import AdaptiveFilterService
@@ -264,7 +264,9 @@ def test_a_new_person_gets_the_record_the_service_reads(test_db: str, clock: Clo
     _person_node(ANA, clock)
     agreement = agreement_of(ANA)
     assert agreement is not None and agreement.stream == ConsentStream.TEMPORARY and not agreement.told
-    assert [n.id for n in get_nodes_by_type("consent", GraphScope.LOCAL)] == [f"consent/{ANA}"]
+    written = {n.id for n in get_nodes_by_type("consent", GraphScope.LOCAL)}
+    assert written == {f"consent/{ANA}", "consent_forgetting/this place"}, "and what this place is called"
+    assert [a.person for a in all_agreements()] == [ANA] and agreement.renewed_in == this_place(clock)
 
 
 @pytest.mark.asyncio
@@ -427,9 +429,11 @@ async def test_the_filter_forgets_them_under_every_name(clock: Clock) -> None:
     service._config.user_profiles[ANA] = profile(ANA, ANA)
     assert await service.forget_people([ANA]) == 2 and not service.knows(ANA)
     assert set(service._config.user_profiles) == {BEN, f"anon_{hashed(BEN)}"}
-    assert ANA not in str(config.set_config.await_args) and hashed(ANA) not in str(config.set_config.await_args)
+    saved = config.set_config.await_args_list
+    assert [call.kwargs["key"] for call in saved] == ["adaptive_filter.config", "adaptive_filter.profiles"]
+    assert ANA not in str(saved) and hashed(ANA) not in str(saved)
     assert await service.forget_people([ANA]) == 0
-    config.set_config.assert_awaited_once()
+    assert config.set_config.await_count == 2, "nothing to save"
 
 
 @pytest.mark.asyncio

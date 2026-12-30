@@ -192,7 +192,7 @@ def set_ciris_services_disabled(disabled: bool) -> bool:
 
     try:
         # Read existing content
-        content = env_path.read_text()
+        content = env_path.read_text(encoding="utf-8")
         lines = content.splitlines()
 
         # Remove existing CIRIS_SERVICES_DISABLED line
@@ -203,7 +203,7 @@ def set_ciris_services_disabled(disabled: bool) -> bool:
         new_lines.append(f"{CIRIS_SERVICES_DISABLED_VAR}={value}")
 
         # Write back
-        env_path.write_text("\n".join(new_lines) + "\n")
+        write_env_file(env_path, "\n".join(new_lines) + "\n")
         logger.info(f"Set CIRIS_SERVICES_DISABLED={value} in .env")
         return True
 
@@ -565,7 +565,7 @@ def read_enabled_adapters_from_env() -> list[str]:
         return []
 
     try:
-        content = env_path.read_text()
+        content = env_path.read_text(encoding="utf-8")
         for line in content.splitlines():
             line = line.strip()
             if line.startswith(f"{CIRIS_ADAPTER_VAR}="):
@@ -597,7 +597,7 @@ def write_enabled_adapters_to_env(adapters: list[str]) -> bool:
 
     try:
         if env_path.exists():
-            content = env_path.read_text()
+            content = env_path.read_text(encoding="utf-8")
             lines = content.splitlines()
         else:
             lines = []
@@ -609,7 +609,7 @@ def write_enabled_adapters_to_env(adapters: list[str]) -> bool:
         adapters_str = ",".join(adapters)
         new_lines.append(f"{CIRIS_ADAPTER_VAR}={adapters_str}")
 
-        env_path.write_text("\n".join(new_lines) + "\n")
+        write_env_file(env_path, "\n".join(new_lines) + "\n")
         logger.info(f"Wrote {len(adapters)} adapters to {CIRIS_ADAPTER_VAR}")
         return True
 

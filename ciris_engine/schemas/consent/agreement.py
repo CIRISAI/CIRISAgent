@@ -31,6 +31,12 @@ class Agreement(BaseModel):
     expires_at: Optional[datetime] = Field(None, description="When a temporary agreement ends; None: it does not")
     revoked: bool = Field(False, description="They withdrew once; a new agreement leaves this standing")
     decay_initiated: Optional[datetime] = Field(None, description="When they last withdrew")
+    agreed_at: Optional[datetime] = Field(
+        None, description="When they last agreed to something; None: from before 3.1.5, which did not write it down"
+    )
+    renewed_in: Optional[str] = Field(
+        None, description="The place the agent runs in where they wrote last (``agreements.this_place``)"
+    )
     told: bool = Field(True, description="They have read what a temporary agreement means")
     forget_before: Optional[datetime] = Field(
         None, description="What is older than this is forgotten, or is about to be"
@@ -44,6 +50,7 @@ class Agreement(BaseModel):
     @field_validator(
         "expires_at",
         "decay_initiated",
+        "agreed_at",
         "forget_before",
         "forgotten_at",
         "look_again_at",
@@ -55,7 +62,13 @@ class Agreement(BaseModel):
         return value or None
 
     @field_validator(
-        "expires_at", "decay_initiated", "forget_before", "forgotten_at", "look_again_at", "chat_rows_tried_at"
+        "expires_at",
+        "decay_initiated",
+        "agreed_at",
+        "forget_before",
+        "forgotten_at",
+        "look_again_at",
+        "chat_rows_tried_at",
     )
     @classmethod
     def _in_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
@@ -73,13 +86,23 @@ class Agreement(BaseModel):
 
     def over(self, now: datetime) -> bool:
         """It has run out or was withdrawn, and no new one has begun."""
-        return self.stream == ConsentStream.TEMPORARY and self.expires_at is not None and self.expires_at <= now
+        ended = self.ended_at()
+        return self.stream == ConsentStream.TEMPORARY and ended is not None and ended <= now
+
+    def ended_at(self) -> Optional[datetime]:
+        """When it ends or has ended; None: it does not."""
+        return self.decay_initiated if self.withdrawn() else self.expires_at
 
     def withdrawn(self) -> bool:
-        """It ended because its person withdrew it, and no new one has begun since."""
-        if not self.revoked or self.decay_initiated is None or self.expires_at is None:
+        """It ended because its person withdrew it, and they have not agreed to a new one since.
+
+        That it was renewed later means nothing: one agent can run in several places (CIRISAgent#840), and what it
+        renews in one by itself, before it has heard of the withdrawal in another, does not take back their word."""
+        if not self.revoked or self.decay_initiated is None:
             return False
-        return self.expires_at <= self.decay_initiated
+        if self.agreed_at is not None:
+            return self.agreed_at <= self.decay_initiated
+        return self.expires_at is not None and self.expires_at <= self.decay_initiated
 
     def broken_off(self) -> bool:
         """The forgetting was begun and did not come to its end."""
@@ -89,7 +112,8 @@ class Agreement(BaseModel):
         """What came before the end of this agreement is gone."""
         if self.broken_off() or self.forgotten_at is None:
             return False
-        return self.expires_at is None or self.forgotten_at >= self.expires_at
+        ended = self.ended_at()
+        return ended is None or self.forgotten_at >= ended
 
 
 __all__ = ["Agreement", "NO_ONE_PERSON", "TEMPORARY_TERM"]

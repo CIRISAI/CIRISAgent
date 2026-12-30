@@ -406,6 +406,14 @@ class TestCategorizeAdapters:
         calls = [str(call) for call in mock_echo.call_args_list]
         assert any("WARNING" in str(c) or "Unknown adapter" in str(c) for c in calls)
 
+    @patch("main.click.echo")
+    def test_says_nothing_about_one_that_comes_with_ciris(self, mock_echo):
+        """Installed by pip, no folder of adapters lies beside it: every start called its own web search unknown."""
+        from main import _categorize_adapters
+
+        assert _categorize_adapters(["api", "ciris_hosted_tools"], {}) == (["api", "ciris_hosted_tools"], [])
+        mock_echo.assert_not_called()
+
 
 class TestLoadAppConfig:
     """Tests for _load_app_config helper."""

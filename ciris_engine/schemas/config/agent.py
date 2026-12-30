@@ -146,6 +146,19 @@ class AgentTemplate(BaseModel):
                 )
         return data
 
+    @model_validator(mode="after")
+    def only_tiers_1_and_2_stop_unasked(self) -> "AgentTemplate":
+        """CC 7.5.5: an agent of a higher stewardship tier is asked before it is stopped."""
+        behaviors = self.cognitive_state_behaviors
+        if behaviors is not None and behaviors.shutdown.mode == "instant":
+            tier = self.stewardship.stewardship_tier if self.stewardship else None
+            if tier not in (1, 2):
+                raise ValueError(
+                    "cognitive_state_behaviors.shutdown.mode 'instant' stops the agent without asking it, which only "
+                    f"stewardship tiers 1 and 2 allow; this template's tier is {tier or 'not given'}"
+                )
+        return self
+
     @field_validator("pdma_overrides", mode="before")
     @classmethod
     def convert_pdma_overrides(cls, v: Any) -> Optional["PDMAOverrides"]:

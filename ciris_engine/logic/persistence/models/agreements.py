@@ -7,9 +7,14 @@ Two records for a person. ``consent/<person>`` is the agreement, and says from w
 (``forget_before``): that holds everywhere. ``consent_forgetting/<person>`` says how far this process has come with
 forgetting them. Each has an archive, keys and a filter of its own, also where several of them share a store, so what one
 of them has done says nothing about the others.
+
+An agent that runs in several places (CIRISAgent#840) has the agreements in all of them, and in each its own second
+records. Of an agreement that was changed in two places, each value is the one that was written last. So whoever renews
+one writes nothing beside that (``renewed``), or it would take back what the person has chosen elsewhere meanwhile.
 """
 
 import logging
+import uuid
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -32,6 +37,9 @@ logger = logging.getLogger(__name__)
 
 _AGREEMENT = "consent/"
 
+#: The second record of nobody: what this place is called. A person's id has no blank in it.
+THIS_PLACE = "this place"
+
 #: Far above any real install; the paged read stops at the last row.
 _ALL = 1_000_000
 
@@ -46,6 +54,33 @@ def _forgetting() -> str:
     """What the records of this process begin with. Processes that share a store have a name each."""
     occurrence = get_current_occurrence_id()
     return "consent_forgetting/" if occurrence == DEFAULT_OCCURRENCE_ID else f"consent_forgetting@{occurrence}/"
+
+
+def this_place(time_service: TimeServiceProtocol) -> str:
+    """A name for this home, or for this process where several share a store: whose agreements it renewed last itself.
+
+    Made at the first question and kept in the store. No other place of the agent's is given it."""
+    note = f"{_forgetting()}{THIS_PLACE}"
+    named = _attributes(get_graph_node(note, GraphScope.LOCAL)).get("place")
+    if isinstance(named, str) and named:
+        return named
+    name = uuid.uuid4().hex[:16]
+    _note(note, {"place": name}, time_service)
+    return name
+
+
+def agreed(time_service: TimeServiceProtocol) -> JSONDict:
+    """What goes into an agreement that its person has just made, beside what they chose."""
+    return {"agreed_at": time_service.now().isoformat(), "renewed_in": this_place(time_service)}
+
+
+def renewed(until: datetime, time_service: TimeServiceProtocol) -> JSONDict:
+    """What is written when somebody whose agreement is temporary has written again, and nothing beside it."""
+    return {
+        "expires_at": until.isoformat(),
+        "last_modified": time_service.now().isoformat(),
+        "renewed_in": this_place(time_service),
+    }
 
 
 def _read(person: str, agreement: GraphNode, forgetting: Optional[GraphNode] = None) -> Optional[Agreement]:
@@ -72,7 +107,7 @@ def all_agreements() -> List[Agreement]:
     for node in get_nodes_by_type(NodeType.CONSENT.value, GraphScope.LOCAL, limit=_ALL):
         if node.id.startswith(_AGREEMENT):
             agreements[node.id[len(_AGREEMENT) :]] = node
-        elif node.id.startswith(own):
+        elif node.id.startswith(own) and node.id != f"{own}{THIS_PLACE}":
             forgetting[node.id[len(own) :]] = node
     found = (_read(person, node, forgetting.get(person)) for person, node in agreements.items())
     return [agreement for agreement in found if agreement is not None]
@@ -96,6 +131,7 @@ def begin_agreement(person: str, until: Optional[datetime], reason: str, time_se
         "told": False,
         "impact_score": 0.0,
         "attribution_count": 0,
+        **agreed(time_service),
     }
     note_on_agreement(person, says, time_service)
     return True
@@ -141,6 +177,7 @@ def chat_shown_from(person: str) -> Optional[datetime]:
 
 
 __all__ = [
+    "agreed",
     "agreement_of",
     "all_agreements",
     "begin_agreement",
@@ -148,4 +185,6 @@ __all__ = [
     "is_over",
     "note_on_agreement",
     "note_on_forgetting",
+    "renewed",
+    "this_place",
 ]

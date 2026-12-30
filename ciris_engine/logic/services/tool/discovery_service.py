@@ -13,7 +13,7 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Type, cast
+from typing import Any, Dict, List, Optional, Set, Tuple, Type, cast
 
 from ciris_engine.logic.runtime.adapter_loader import AdapterLoader
 from ciris_engine.schemas.adapters.discovery import AdapterAvailabilityStatus, AdapterDiscoveryReport
@@ -147,6 +147,7 @@ class AdapterDiscoveryService:
         # Create loaders for each path and track manifest->loader mapping
         self._loaders: List[AdapterLoader] = []
         self._manifest_loaders: Dict[str, AdapterLoader] = {}  # manifest_name -> loader
+        self._from_the_package: Set[str] = set()  # found through the installed `ciris_adapters`, without a loader
         for path in self._get_all_paths():
             if self.refuses_agent_writable_root(path):
                 if path.exists():
@@ -166,45 +167,44 @@ class AdapterDiscoveryService:
         """Get all discovery paths in priority order."""
         return self.DISCOVERY_PATHS + self.extra_paths
 
-    def discover_adapters(self) -> List[ServiceManifest]:
-        """Discover all adapter manifests from all discovery paths.
+    def _the_package_is_scanned(self) -> bool:
+        """Is one of the folders the installed `ciris_adapters` itself? Only when CIRIS is run from its source."""
+        roots = self.bundled_roots()
+        return any(loader.services_dir.resolve() in roots for loader in self._loaders)
 
-        Falls back to importlib-based discovery on Android where filesystem
-        paths don't exist (Chaquopy virtual filesystem).
+    def discover_adapters(self) -> List[ServiceManifest]:
+        """Discover all adapter manifests: those CIRIS came with, then those in the folders for the person's own.
+
+        Installed by pip, or on a phone, CIRIS has its adapters inside its package, and no folder above is that
+        package: they are looked for there. The first of a name wins, so none of the person's own takes the place of
+        one that came with CIRIS.
 
         Returns:
             List of discovered ServiceManifest objects
         """
-        all_manifests: List[ServiceManifest] = []
-        seen_names: set[str] = set()
-
-        # Try filesystem-based discovery first
+        found: List[Tuple[Optional[AdapterLoader], ServiceManifest]] = []
+        if not self._the_package_is_scanned():
+            found.extend((None, manifest) for manifest in self._discover_via_importlib())
         for loader in self._loaders:
-            manifests = loader.discover_services()
-            for manifest in manifests:
-                # Skip duplicates (first occurrence wins)
-                if manifest.module.name in seen_names:
-                    logger.debug(f"Skipping duplicate adapter: {manifest.module.name} from {loader.services_dir}")
-                    continue
+            found.extend((loader, manifest) for manifest in loader.discover_services())
 
-                seen_names.add(manifest.module.name)
-                all_manifests.append(manifest)
-                # Track which loader handles this manifest
-                self._manifest_loaders[manifest.module.name] = loader
+        by_name: Dict[str, ServiceManifest] = {}
+        for origin, manifest in found:
+            name = manifest.module.name
+            if name in by_name:
+                logger.debug(f"Skipping duplicate adapter: {name} from {origin.services_dir if origin else 'package'}")
+                continue
+            by_name[name] = manifest
+            if origin is None:
+                self._from_the_package.add(name)
+            else:
+                self._manifest_loaders[name] = origin
 
-        # If no loaders found adapters, try importlib-based discovery (Android/Chaquopy)
-        if not all_manifests:
-            importlib_manifests = self._discover_via_importlib()
-            for manifest in importlib_manifests:
-                if manifest.module.name not in seen_names:
-                    seen_names.add(manifest.module.name)
-                    all_manifests.append(manifest)
-
-        logger.info(f"AdapterDiscoveryService: discovered {len(all_manifests)} adapters")
-        return all_manifests
+        logger.info(f"AdapterDiscoveryService: discovered {len(by_name)} adapters")
+        return list(by_name.values())
 
     def _discover_via_importlib(self) -> List[ServiceManifest]:
-        """Discover adapters using importlib (for Android/Chaquopy virtual filesystem).
+        """Discover the adapters inside the installed package (pip, and Android's virtual file system).
 
         Returns:
             List of discovered ServiceManifest objects
@@ -270,6 +270,9 @@ class AdapterDiscoveryService:
         Returns:
             The service class or None if not found
         """
+        if manifest.module.name in self._from_the_package:
+            return self._load_class_via_importlib(manifest.module.name, class_path)
+
         loader = self._manifest_loaders.get(manifest.module.name)
         if not loader:
             # Manifest wasn't discovered by us, try to find a loader for it

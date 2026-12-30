@@ -401,7 +401,7 @@ async def test_the_local_shutdown_stops_the_runtime_and_reaches_no_exit_and_leav
     shutdown_manager.register_global_shutdown_handler(told_runtime)
     runtime = SimpleNamespace(shutdown_service=service, _shutdown_in_progress=False)
 
-    armed = initiate_force_shutdown(runtime, "Local shutdown requested (Android SmartStartup)")
+    armed = initiate_force_shutdown(runtime, "A program on this device asked CIRIS to stop (local-shutdown)")
     assert armed is service and runtime._shutdown_in_progress is True
     assert service._emergency_started is False  # armed: the route answers 200 before anything stops
     armed.release_emergency_stop()

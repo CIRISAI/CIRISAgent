@@ -1,5 +1,6 @@
 package ai.ciris.mobile
 
+import ai.ciris.mobile.shared.platform.PythonRuntime
 import ai.ciris.mobile.shared.platform.errorForLog
 import android.app.Notification
 import android.app.NotificationChannel
@@ -12,16 +13,21 @@ import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -87,6 +93,45 @@ class PythonRuntimeService : Service() {
             if (hold) service.acquireMulticastLock() else service.releaseMulticastLock()
         }
 
+        /**
+         * What a first start unpacks (43 MB of archive for a moment, 110 MB of libraries), with room for the data that
+         * follows. Without it the start failed halfway and the screen went on waiting at "3/8", for ten minutes and
+         * after every new try (a phone in the field, 2026-12-30).
+         */
+        private const val FIRST_START_NEEDS_MB = 250
+
+        /** There once a first start has unpacked everything big. */
+        private const val UNPACKED = "chaquopy/AssetFinder/requirements/ciris_server/_native.abi3.so"
+
+        /** Longer than the start screen's pause between two questions, shorter than anybody takes to press Retry. */
+        private const val ASKED_ANEW_MS = 4_000L
+
+        /** Why the last start ended, or null while one is under way or none was asked for. */
+        @Volatile
+        private var endedBecause: String? = null
+
+        @Volatile
+        private var lastAskedMs = 0L
+
+        /**
+         * The start screen asks this about once a second while it waits, and says that CIRIS has ended after five
+         * reasons in a row. Until 3.1.5 nobody answered it, and a start that had failed was waited for.
+         *
+         * While it shows an error it asks nothing. So a question after a silence is its Retry, and only that starts
+         * CIRIS again: the app has no other way to tell this service of it.
+         */
+        fun endedWhy(): String? {
+            val now = SystemClock.elapsedRealtime()
+            val anew = now - lastAskedMs > ASKED_ANEW_MS
+            lastAskedMs = now
+            val why = endedBecause ?: return null
+            if (!anew) return why
+            val service = instance ?: return why
+            Log.i(TAG, "Asked anew after a start that ended: starting CIRIS again")
+            service.startRuntime()
+            return null
+        }
+
         /** Update the ongoing notification's text, when the service is running. */
         fun showStatus(text: String) {
             val service = instance ?: return
@@ -115,6 +160,7 @@ class PythonRuntimeService : Service() {
         super.onCreate()
         Log.i(TAG, "Service created")
         instance = this
+        PythonRuntime.runtimeEnded = ::endedWhy
         createNotificationChannel()
     }
 
@@ -160,18 +206,47 @@ class PythonRuntimeService : Service() {
         stoppedByTimeLimit = false
         acquireMulticastLock()
 
+        startRuntime()
+
+        return START_NOT_STICKY
+    }
+
+    /** Start the runtime, or attach to the one that runs in this process ([startServer]). */
+    private fun startRuntime() {
+        endedBecause = null
+        lastAskedMs = SystemClock.elapsedRealtime()  // the first question of a new wait is no Retry
         serviceScope.launch {
             try {
+                awaitRoom()
                 initializePython()
                 startServer()
                 updateNotification(NodeLifecycle.STATUS_RUNNING)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start Python runtime: ${errorForLog(e)}")
+                endedBecause = errorForLog(e)
                 updateNotification("Error: ${e.message}")
             }
         }
+    }
 
-        return START_NOT_STICKY
+    /**
+     * Before the first start of an installation unpacks anything: is there room for it? If not, the start screen says so
+     * (it reads these two lines as it reads the engine's own, `directory_setup.py`), again after each Retry, and the
+     * start goes on by itself as soon as there is.
+     */
+    private suspend fun awaitRoom() {
+        if (File(filesDir, UNPACKED).exists()) return
+        while (true) {
+            val freeMb = filesDir.usableSpace / (1024.0 * 1024.0)
+            if (freeMb >= FIRST_START_NEEDS_MB) return
+            val free = String.format(Locale.US, "%.1f", freeMb)
+            Log.w(TAG, "No room to unpack CIRIS: $free MB free, $FIRST_START_NEEDS_MB MB needed")
+            PythonRuntime.forwardLogLine("[FATAL_CODE] disk_space free_mb=$free required_mb=$FIRST_START_NEEDS_MB")
+            PythonRuntime.forwardLogLine("[FATAL_EXIT] CIRIS cannot start: $free MB of storage left")
+            delay(2_000)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -247,10 +322,13 @@ class PythonRuntimeService : Service() {
     // ========================================================================
 
     private fun initializePython() {
-        if (!Python.isStarted()) {
-            Log.i(TAG, "Initializing Python runtime...")
-            Python.start(AndroidPlatform(this))
-            Log.i(TAG, "Python runtime started")
+        // One at a time: two starts can come in the same moment, and Python starts once in a process.
+        synchronized(runtimeEntered) {
+            if (!Python.isStarted()) {
+                Log.i(TAG, "Initializing Python runtime...")
+                Python.start(AndroidPlatform(this))
+                Log.i(TAG, "Python runtime started")
+            }
         }
     }
 

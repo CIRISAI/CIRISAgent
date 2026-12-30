@@ -161,6 +161,38 @@ def _standing_guidance_ids(segments: Sequence[PromptSegment], language: Optional
     return {s.segment_id for s in candidates if s.text in shipped}
 
 
+def _standing_identity_ids(segments: Sequence[PromptSegment], hit: Set[str], language: Optional[str]) -> Set[str]:
+    """Ids, among those ``hit``, of the identity segments whose text is the agent's own stored identity.
+
+    A request can quote it: somebody pastes the agent's description back at it, and the wakeup ritual's first step
+    says who the agent is in the identity's own words. Nothing travelled from the request then. Before this the check
+    that holds a draft against the identity was made without it, and in a harness run, where the guard refuses the
+    prompt instead, an agent with the ritual never woke up.
+
+    As with the guidance the label is not trusted: the text has to be a piece of the block that the stored identity
+    renders to. Approved amendments are segments of their own and cut that block in pieces, each amendment after a dash.
+    """
+    candidates = [s for s in segments if s.segment_id in hit and s.kind == SegmentKind.IDENTITY_BASE]
+    if not candidates:
+        return set()
+    try:
+        from ciris_engine.logic.formatters.identity import format_core_identity_block
+        from ciris_engine.logic.persistence.models.identity import retrieve_agent_identity
+
+        stored = retrieve_agent_identity()
+        if stored is None:
+            return set()
+        profile = stored.core_profile
+        blocks = [
+            _normalise(format_core_identity_block(stored.agent_id, profile.description, profile.role_description, lang))
+            for lang in (language, None)
+        ]
+    except Exception as exc:  # noqa: BLE001 - an unreadable identity exempts nothing: the segment stays probed
+        logger.warning("[CONTEXT-GUARD] stored identity could not be read (%s); it is probed", type(exc).__name__)
+        return set()
+    return {s.segment_id for s in candidates if any(_normalise(s.text).strip("- ") in block for block in blocks)}
+
+
 class ContextPolicyViolation(Exception):
     """A call's segments break the context policy (raised in FAIL_CLOSED mode)."""
 
@@ -587,6 +619,8 @@ class PromptAssembler:
                     if k not in withheld_ids and trust[k] != TrustLevel.UNTRUSTED and k not in residual
                 }
                 leaks = leaks + self._leak_violations(stage, shown, trusted_targets, residual, action, masks)
+            own = _standing_identity_ids(kept, {v.segment_id for v in leaks if v.segment_id}, call.language)
+            leaks = [v for v in leaks if v.segment_id not in own]
             if leaks:
                 if mode == AssemblyMode.FAIL_CLOSED:
                     raise ContextPolicyViolation(stage, leaks)

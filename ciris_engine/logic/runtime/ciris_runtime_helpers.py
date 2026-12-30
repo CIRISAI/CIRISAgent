@@ -62,6 +62,7 @@ else:
 
 
 # Import runtime utilities
+from ciris_engine.logic.runtime.shutdown_continuity import record_the_stop
 from ciris_engine.logic.utils.shutdown_manager import is_global_shutdown_requested, wait_for_global_shutdown_async
 
 # Service priority mapping for clean lookup
@@ -764,6 +765,7 @@ async def finalize_runtime_execution(runtime: Any, pending_tasks: Set[Any]) -> N
 # ============================================================================
 
 EMERGENCY_PROCESSOR_STOP_SECONDS = 5.0
+EMERGENCY_AUDIT_SECONDS = 2.0
 EMERGENCY_HANDLER_SECONDS = 5.0
 EMERGENCY_ADAPTER_STOP_SECONDS = 15.0
 EMERGENCY_SERVICE_STOP_SECONDS = 15.0
@@ -821,6 +823,7 @@ async def execute_emergency_stop_sequence(runtime: Any) -> None:
         runtime._shutdown_event.set()
     try:
         await run_bounded("agent processor", halt_agent_processor(runtime), EMERGENCY_PROCESSOR_STOP_SECONDS + 1.0)
+        await run_bounded("audit entry", record_the_stop(runtime, emergency=True), EMERGENCY_AUDIT_SECONDS)
         await run_bounded("adapters", handle_adapter_shutdown_cleanup(runtime), EMERGENCY_ADAPTER_STOP_SECONDS)
         await run_bounded("services", execute_service_shutdown_sequence(runtime), EMERGENCY_SERVICE_STOP_SECONDS)
         await runtime._release_substrate()  # bounded inside: node fold 35 s, edge 15 s

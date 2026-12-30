@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from typing import Any, Optional
 
 # Skip early FFI verification to avoid tokio runtime hang during Python import lock
 # Binary self-verification still runs when get_license_status() is called
@@ -80,7 +81,6 @@ def main() -> None:
     else:
         # Start server then launch desktop app
         _run_desktop_mode()
-
 
 
 def _started_from_exe_launcher() -> bool:
@@ -198,8 +198,39 @@ def _explain_server_death(exit_code: int, port: int) -> None:
     print(f"{'=' * 72}\n", file=sys.stderr)
 
 
+def _close_when_told(told_to_stop: threading.Event) -> None:
+    """SIGTERM and SIGHUP close CIRIS as closing its window does: the app goes, then the agent stops, and we wait for it.
+
+    By default they end this launcher where it stands, and the agent and the window go on with nobody to end them.
+    """
+    import signal
+
+    from ciris_engine.desktop_launcher import stop_desktop_app
+
+    def told(signum: int, frame: Any) -> None:
+        told_to_stop.set()
+        stop_desktop_app()
+
+    for name in ("SIGTERM", "SIGHUP"):
+        sig = getattr(signal, name, None)
+        if sig is not None and signal.getsignal(sig) == signal.SIG_DFL:  # `nohup` has it ignored: so it stays
+            signal.signal(sig, told)
+
+
+def _wait_without_a_window(server_proc: "subprocess.Popen[bytes]", told_to_stop: threading.Event) -> None:
+    """CIRIS runs until it ends by itself, or somebody presses Ctrl-C or ends this launcher."""
+    try:
+        while server_proc.poll() is None and not told_to_stop.wait(0.5):
+            pass
+    except KeyboardInterrupt:
+        pass
+
+
 def _wait_for_server_health(
-    server_url: str, server_proc: "subprocess.Popen[bytes]", timeout: float = 60.0
+    server_url: str,
+    server_proc: "subprocess.Popen[bytes]",
+    timeout: float = 60.0,
+    told_to_stop: Optional[threading.Event] = None,
 ) -> bool:
     """Wait for server to be healthy (responding to startup-status).
 
@@ -210,9 +241,10 @@ def _wait_for_server_health(
         server_url: Base URL of the server
         server_proc: The server subprocess to monitor for early exit
         timeout: Maximum seconds to wait
+        told_to_stop: Set when this launcher is to end; nobody waits any longer then
 
     Returns:
-        True if server became healthy, False if timed out or process died
+        True if server became healthy, False if timed out, process died or we are to stop
     """
     import json
     import time
@@ -228,7 +260,7 @@ def _wait_for_server_health(
 
     while time.time() - start < timeout:
         # Check if server process died
-        if server_proc.poll() is not None:
+        if server_proc.poll() is not None or (told_to_stop is not None and told_to_stop.is_set()):
             return False
 
         attempt += 1
@@ -290,11 +322,21 @@ def _run_desktop_mode() -> None:
     from ciris_engine.desktop_server import DesktopServer, end
     from ciris_engine.logic.utils.path_resolution import get_ciris_home
 
-    from ciris_engine.upgrade import STOP_DEADLINE_SECS, register_running, start_watch
+    from ciris_engine.upgrade import (
+        STOP_DEADLINE_SECS,
+        mark_closing,
+        register_running,
+        start_watch,
+        wait_for_one_that_is_closing,
+    )
 
     home = get_ciris_home()
+    # It has STOP_DEADLINE_SECS to stop by itself, twice on Windows, and then it is ended.
+    wait_for_one_that_is_closing(home, 2 * STOP_DEADLINE_SECS + 10)
     # Before the server starts: an app opened beside this launcher looks here for who has the home.
     register_running(home, [sys.executable, "-m", "ciris_engine.cli", *sys.argv[1:]])
+    told_to_stop = threading.Event()
+    _close_when_told(told_to_stop)
     desktop_server = DesktopServer(
         lambda: subprocess.Popen(
             [sys.executable, str(main_py), "--adapter", "api", "--port", str(port)],
@@ -331,7 +373,9 @@ def _run_desktop_mode() -> None:
     def _close_for_upgrade(reason: str) -> None:
         # The server child has its own watcher and stops itself; close the UI so
         # this launcher can exit and release ciris-agent.exe.
-        print(f"\nCIRIS is closing for an upgrade: {reason}. Start it again when the upgrade finishes.", file=sys.stderr)
+        print(
+            f"\nCIRIS is closing for an upgrade: {reason}. Start it again when the upgrade finishes.", file=sys.stderr
+        )
         stopping_for_upgrade.set()
         desktop_server.close()
         from ciris_engine.desktop_launcher import stop_desktop_app
@@ -344,7 +388,8 @@ def _run_desktop_mode() -> None:
         # Wait for server to be actually healthy before launching desktop
         # This prevents the desktop app from trying to start its own server
         print("Waiting for server to be ready...")
-        if not _wait_for_server_health(server_url, server_proc, timeout=60.0):
+        healthy = _wait_for_server_health(server_url, server_proc, timeout=60.0, told_to_stop=told_to_stop)
+        if not healthy and not told_to_stop.is_set():
             # Check if process crashed while we were waiting
             exit_code = server_proc.poll()
             if exit_code is not None:
@@ -360,31 +405,25 @@ def _run_desktop_mode() -> None:
             print("\nLaunching CIRIS Desktop...")
             os.environ[BACKEND_BY_LAUNCHER_ENV] = "1"
             desktop_server.watch()  # a reset ends the agent while the window stays open: start it again
-            exit_code = launch_desktop_app(server_url=server_url)
+            exit_code = launch_desktop_app(server_url=server_url, told_to_stop=told_to_stop)
 
         except ImportError as e:
             print(f"Desktop launcher not available: {e}", file=sys.stderr)
             print(f"\nServer running at: {server_url}")
             print("Press Ctrl+C to stop...")
             exit_code = 0
-            # Keep running until interrupted
-            try:
-                server_proc.wait()
-            except KeyboardInterrupt:
-                pass
+            _wait_without_a_window(server_proc, told_to_stop)
         except Exception as e:
             print(f"ERROR: Failed to launch desktop app: {e}", file=sys.stderr)
             print(f"\nServer still running at: {server_url}")
             print("Press Ctrl+C to stop...")
             exit_code = 1
-            try:
-                server_proc.wait()
-            except KeyboardInterrupt:
-                pass
+            _wait_without_a_window(server_proc, told_to_stop)
 
     finally:
         # Shutdown server
         print("\nShutting down server...")
+        mark_closing(home)
         desktop_server.close()
         server_proc = desktop_server.process  # the one a reset started, if there was one
         if stopping_for_upgrade.is_set():
@@ -399,7 +438,8 @@ def _run_desktop_mode() -> None:
         # to reclaim. Same deadline as a stop for upgrade.
         end(server_proc, port, STOP_DEADLINE_SECS)
 
-    sys.exit(exit_code)
+    # Told to stop and stopped: no failure, whatever the app's process says about its end.
+    sys.exit(0 if told_to_stop.is_set() else exit_code)
 
 
 def _run_server_mode() -> None:

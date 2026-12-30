@@ -105,6 +105,11 @@ def _startup_attestation_budget() -> float:
     return 20.0
 
 
+#: What the check at the start may ask of the network, all of it together. Only with Verify 27.3.0 and later; the refresh
+#: leaves it out and has the library's own eight seconds. Somebody on a slow line sees their assistant sooner, and the
+#: level that needs the registry comes with the refresh.
+STARTUP_NETWORK_TIMEOUT_MS = 3000
+
 # Kept for the import-time default and for callers that only want a number to
 # print. Anything ENFORCING the budget must call _startup_attestation_budget()
 # so a late override is honoured.
@@ -1733,16 +1738,19 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             last_health_check=current_time,
         )
 
-    async def _migrate_wa_keys_to_verify(self) -> None:
+    async def _migrate_wa_keys_to_verify(self) -> bool:
         """Migrate existing WA signing keys to CIRISVerify.
 
         This handles the transition to TPM/Keystore protected keys:
         User WAs (admin, etc.): rotate keys since old keys were discarded
            (no prior signatures exist, so rotation is safe)
+
+        True when every account that needs a key has one.
         """
         if not has_verifier():
             logger.debug("CIRISVerify not available - skipping key migration")
-            return
+            return False
+        from ciris_adapters.ciris_verify import AttestationInProgressError
 
         try:
             verifier = get_verifier()
@@ -1773,8 +1781,13 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
                     await self.update_wa(wa.wa_id, pubkey=new_pubkey)
                     logger.info(f"Auto-rotated signing key for WA {wa.wa_id} ({wa.name})")
 
+            return True
+        except AttestationInProgressError:
+            # The first attestation holds the keys while it runs. Nothing waits for them, so nobody waits here either.
+            logger.info("The accounts' signing keys are looked at again at the next start: the attestation is running")
         except Exception as e:
             logger.warning(f"WA key migration failed (non-fatal): {e}")
+        return False
 
     def _register_agent_pubkey_with_persist(self) -> None:
         """Register the agent's CIRISVerify-managed Ed25519 pubkey with
@@ -2081,6 +2094,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         play_integrity_token: Optional[str] = None,
         play_integrity_nonce: Optional[str] = None,
         force_refresh: bool = False,
+        network_timeout_ms: Optional[int] = None,
     ) -> AttestationResult:
         """Run full attestation check and cache the result.
 
@@ -2092,6 +2106,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             play_integrity_token: Optional Google Play Integrity token
             play_integrity_nonce: Nonce used for Play Integrity request
             force_refresh: Force re-run even if cache is valid
+            network_timeout_ms: One limit for everything the check asks of the network; None leaves it to CIRISVerify
 
         Returns:
             AttestationResult with all verification details
@@ -2123,6 +2138,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
                     mode=mode,
                     play_integrity_token=play_integrity_token,
                     play_integrity_nonce=play_integrity_nonce,
+                    network_timeout_ms=network_timeout_ms,
                 )
                 # Cache the result
                 result.cached_at = self._get_current_time()
@@ -2143,6 +2159,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         mode: str,
         play_integrity_token: Optional[str],
         play_integrity_nonce: Optional[str],
+        network_timeout_ms: Optional[int] = None,
     ) -> AttestationResult:
         """Internal method to run attestation via CIRISVerify.
 
@@ -2153,6 +2170,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             mode: Attestation mode ("full" or "partial")
             play_integrity_token: Optional Play Integrity token
             play_integrity_nonce: Optional Play Integrity nonce
+            network_timeout_ms: One limit for everything the check asks of the network
 
         Returns:
             AttestationResult with verification data
@@ -2167,6 +2185,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         verify_result = await run_verification_thread(
             get_verifier=self.get_verifier,
             attestation_mode=attestation_mode,
+            network_timeout_ms=network_timeout_ms,
         )
 
         # Build and return attestation result
@@ -2451,7 +2470,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         logger.info(f"[attestation] Starting background attestation check on instance={hex(id(self))}...")
         attestation_start = asyncio.get_event_loop().time()
         try:
-            result = await self.run_attestation(mode="full")
+            result = await self.run_attestation(mode="full", network_timeout_ms=STARTUP_NETWORK_TIMEOUT_MS)
             elapsed = asyncio.get_event_loop().time() - attestation_start
             # Store as baseline for degradation detection
             self._baseline_attestation = result

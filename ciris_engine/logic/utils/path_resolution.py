@@ -1017,7 +1017,7 @@ def sync_env_var(var_name: str, value: str, persist_to_file: bool = True) -> boo
     Raises:
         ValueError: If var_name contains invalid characters
     """
-    import re
+    from ciris_engine.logic.utils.env_file import write_env_file
 
     # Validate var_name to prevent injection
     if not _validate_env_var_name(var_name):
@@ -1057,7 +1057,7 @@ def sync_env_var(var_name: str, value: str, persist_to_file: bool = True) -> boo
 
     try:
         # Read current contents - path is now verified safe
-        raw_content = env_path.read_text()
+        raw_content = env_path.read_text(encoding="utf-8")
 
         # SECURITY: Parse and sanitize existing content to break taint chain.
         # This ensures we don't pass through any malicious content from the file.
@@ -1071,7 +1071,7 @@ def sync_env_var(var_name: str, value: str, persist_to_file: bool = True) -> boo
         clean_content = _reconstruct_env_content(env_vars)
 
         # Write back - content is now fully sanitized
-        env_path.write_text(clean_content)
+        write_env_file(env_path, clean_content)
         logger.info(f"[env_sync] Persisted {var_name} to .env file")
         return True
 

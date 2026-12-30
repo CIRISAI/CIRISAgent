@@ -243,7 +243,7 @@ async def local_shutdown(request: Request, background_tasks: BackgroundTasks) ->
         )
 
     # Initiate shutdown
-    reason = "Local shutdown requested (Android SmartStartup)"
+    reason = "A program on this device asked CIRIS to stop (local-shutdown)"
     logger.warning(f"[LOCAL_SHUTDOWN] Initiating IMMEDIATE shutdown: {reason}")
     # Answer first, then stop: the caller waits for this port to stop answering.
     background_tasks.add_task(initiate_force_shutdown(runtime, reason).release_emergency_stop)

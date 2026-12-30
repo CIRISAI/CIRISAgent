@@ -26,6 +26,7 @@ None of this restricts anything. Wide tool access is intended; these tests only
 keep the disclosure of it true.
 """
 
+import asyncio
 import re
 from pathlib import Path
 from typing import Set
@@ -427,6 +428,6 @@ async def test_every_adapter_setup_offers_is_in_the_report_under_that_name() -> 
     from ciris_engine.logic.adapters.api.routes.setup.helpers import _get_available_adapters
 
     report = await build_tool_disclosure()
-    offered = {adapter.id for adapter in _get_available_adapters()}
+    offered = {adapter.id for adapter in await asyncio.to_thread(_get_available_adapters)}
     assert "reddit" in offered
     assert not offered - {group.adapter_id for group in report.adapters}

@@ -4,7 +4,6 @@ Service initialization for CIRIS Agent runtime.
 Handles the initialization of all core services.
 """
 
-import asyncio
 import json
 import logging
 import os
@@ -301,77 +300,8 @@ class ServiceInitializer:
 
     async def initialize_memory_service(self, config: Any) -> None:
         """Initialize the memory service."""
-        # Initialize secrets service first (memory service depends on it)
-        import os
-        from pathlib import Path
-
-        # Use configurable secrets key path from essential config
-        keys_dir = Path(self.essential_config.security.secrets_key_path)
-        keys_dir.mkdir(parents=True, exist_ok=True)
-
-        # Load or generate master key. Atomic write (.tmp + fsync + os.replace)
-        # protects against asyncio cancellation mid-write — see RCA-secrets-
-        # master-key-zero-byte for the incident this guards against.
-        # TODO(phase-split): pull master-key bootstrap into an earlier phase
-        # (INFRASTRUCTURE) so it doesn't share a timeout boundary with DB
-        # connect at all. Atomic write makes the file safe even under
-        # cancellation; phase split would prevent the cancellation entirely.
-        # Note: Hardware-backed key protection is handled by CIRISVerify's unified signer
-        # 2.9.7 (#896): persist's Engine owns the runtime encryption key
-        # (auto-initialized via secrets_rotate_master_key); the on-disk file
-        # bootstrap is retained for operational continuity (.ciris_keys layout
-        # is documented + monitored) but the bytes are no longer plumbed into
-        # SecretsService.
-        master_key_path = keys_dir / "secrets_master.key"
-        await self._load_or_create_master_key(master_key_path)
-
-        # Create README if it doesn't exist. Plain-text (.txt) on purpose:
-        # runtime code paths must not emit/reference .md files (D27 — keeps
-        # runtime free of Markdown surfaces; CIRISAgent#807). Content is
-        # informational only and reads identically as .txt.
-        readme_path = keys_dir / "README.txt"
-        if not readme_path.exists():
-            readme_content = """# CIRIS Keys Directory
-
-This directory contains critical cryptographic keys for the CIRIS system.
-
-## Files
-
-### secrets_master.key
-- **Purpose**: Master encryption key for the SecretsService
-- **Type**: 256-bit symmetric key
-- **Usage**: Used to derive per-secret encryption keys via PBKDF2
-- **Algorithm**: AES-256-GCM encryption
-- **Critical**: Loss of this key means all encrypted secrets become unrecoverable
-
-### audit_signing_private.pem
-- **Purpose**: Private key for signing audit log entries
-- **Type**: RSA 2048-bit private key
-- **Usage**: Creates digital signatures for non-repudiation
-- **Critical**: Keep this key secure - compromise allows forging audit entries
-
-### audit_signing_public.pem
-- **Purpose**: Public key for verifying audit signatures
-- **Type**: RSA 2048-bit public key
-- **Usage**: Verifies signatures on audit entries
-- **Note**: Can be shared publicly for verification purposes
-
-## Security Notes
-
-1. **Permissions**: All key files should have restrictive permissions (600)
-2. **Backup**: Regularly backup these keys to secure offline storage
-3. **Rotation**: Consider key rotation policies for long-running deployments
-4. **Access**: Only the CIRIS process should access these keys
-
-## DO NOT
-- Commit these files to version control
-- Share the private keys or master key
-- Store copies in insecure locations
-"""
-            async with aiofiles.open(readme_path, "w") as f:
-                await f.write(readme_content)
-            logger.info("Created .ciris_keys/README.txt")
-
+        # Initialize secrets service first (memory service depends on it). Persist holds its key; the folder `.ciris_keys`
+        # with a key of the agent's own had no reader since 2.9.7, and an installation nobody may write to didn't start for it.
         if self.time_service is None:
             raise RuntimeError("TimeService must be initialized before SecretsService")
 
@@ -413,6 +343,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
             raise RuntimeError("TimeService must be initialized before GraphConfigService")
         self.config_service = GraphConfigService(self.memory_service, self.time_service)
         await self.config_service.start()
+        self.memory_service.agent_graph.add_listener(self.config_service.on_agent_graph_changes)
         self._services_started_count += 1
         _log_service_started(7, "ConfigService")
 
@@ -441,85 +372,6 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Migrate essential config to graph
         await self._migrate_config_to_graph()
-
-    @staticmethod
-    async def _load_or_create_master_key(master_key_path: Any) -> bytes:
-        """Load secrets master key from disk, validating length, or generate
-        a fresh one with an atomic write.
-
-        Two failure modes this guards against:
-
-        1. **Cancellation mid-write.** ``aiofiles.open(path, "wb")`` truncates
-           the file the instant the descriptor opens; the bytes only land
-           when the write+close drain. If asyncio cancels the parent task
-           before close, the canonical name is left at 0 bytes — every
-           subsequent boot then fails the ``len(candidate) == 32`` length
-           validation below with no self-healing path.
-           Fix: write to ``<path>.tmp``, fsync, then ``os.replace`` to the
-           canonical name. POSIX rename is atomic — cancellation orphans
-           ``.tmp`` and the canonical name either holds the previous file
-           (or doesn't exist for a first write).
-
-        2. **Corrupted file from any prior cause** — partial write from an
-           older code path, manual operator intervention, FS corruption,
-           etc. We treat any wrong-length file as missing, log an ERROR
-           with a stable string monitoring can alert on, and rotate.
-        """
-        import secrets as secrets_module
-
-        path = Path(master_key_path)
-
-        if path.exists():
-            async with aiofiles.open(path, "rb") as f:
-                candidate = await f.read()
-            if len(candidate) == 32:
-                logger.info("Loaded existing secrets master key")
-                return candidate
-            # Wrong length → treat as corrupted. Stable error string for
-            # monitoring: "secrets_bootstrap_corruption".
-            logger.error(
-                "secrets_bootstrap_corruption: existing %s is %d bytes, "
-                "expected 32. Treating as corrupted and rotating master key. "
-                "Any pre-existing encrypted secrets will be unrecoverable.",
-                path,
-                len(candidate),
-            )
-            # Fall through to generate-and-rotate path.
-
-        # Generate a fresh 32-byte key and persist atomically. asyncio.shield
-        # is belt-and-suspenders — even if the parent task is cancelled, the
-        # write+rename completes; a torn .tmp can never become the canonical
-        # name. The shield is bounded (small FS-only work) so it does not
-        # extend any meaningful timeout window.
-        async def _atomic_write() -> bytes:
-            new_key = secrets_module.token_bytes(32)
-            tmp_path = path.with_suffix(path.suffix + ".tmp")
-            try:
-                async with aiofiles.open(tmp_path, "wb") as f:
-                    await f.write(new_key)
-                    await f.flush()
-                    # fsync the underlying fd so the bytes are durable on disk
-                    # before we promote the .tmp to the canonical name.
-                    fd = f.fileno()
-                    await asyncio.get_running_loop().run_in_executor(None, os.fsync, fd)
-                os.chmod(tmp_path, 0o600)
-                # POSIX atomic rename. Either the canonical name holds the
-                # previous file (or doesn't exist), or it holds the fully-
-                # written new file. There is no torn intermediate state.
-                os.replace(tmp_path, path)
-            except BaseException:
-                # Best-effort cleanup of any orphaned .tmp; never raise from
-                # the cleanup path (the original exception is what matters).
-                try:
-                    if tmp_path.exists():
-                        os.unlink(tmp_path)
-                except Exception:
-                    pass
-                raise
-            logger.info("Generated and saved new secrets master key (atomic)")
-            return new_key
-
-        return await asyncio.shield(_atomic_write())
 
     async def verify_memory_service(self) -> bool:
         """Verify memory service is operational."""
@@ -995,6 +847,10 @@ This directory contains critical cryptographic keys for the CIRIS system.
         )
         await self.consent_service.start()
         self.bus_manager.consent_service = self.consent_service
+        if self.memory_service is not None:
+            agent_graph = self.memory_service.agent_graph
+            agent_graph.add_listener(self.consent_service.on_agent_graph_changes)
+            self.consent_service.forgetting.places = lambda: agent_graph.places
         # ...and the steward's answer comes back through WiseAuthorityService.resolve_deferral.
         if self.wa_auth_system is not None:
             self.wa_auth_system.attach_consent_service(self.consent_service)

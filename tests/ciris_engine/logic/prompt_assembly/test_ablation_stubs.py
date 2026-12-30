@@ -11,11 +11,16 @@ former example, is shown no ethics text and no draft since v3, and no stage now 
 
 import logging
 import re
-from typing import List
+from pathlib import Path
+from typing import List, Sequence
+from unittest.mock import MagicMock
 
 import pytest
 import yaml
 
+from ciris_engine.logic import persistence
+from ciris_engine.logic.persistence.models.identity import store_agent_identity
+from ciris_engine.logic.processors.states.wakeup_processor import WakeupProcessor
 from ciris_engine.logic.prompt_assembly import AssemblyCall, ContextPolicyViolation, PromptAssembler
 from ciris_engine.logic.prompt_assembly.assembler import (
     STUB_BLOCK_CLOSE,
@@ -25,6 +30,10 @@ from ciris_engine.logic.prompt_assembly.assembler import (
     quote_share,
 )
 from ciris_engine.logic.prompt_assembly.policy import DEFAULT_POLICY_PATH, ContextPolicyError, parse_context_policy
+from ciris_engine.logic.prompt_assembly.segmenting import identity_segments
+from ciris_engine.logic.runtime.identity_manager import IdentityManager
+from ciris_engine.logic.services.lifecycle.time import TimeService
+from ciris_engine.schemas.config.agent import AgentTemplate
 from ciris_engine.schemas.context.prompt_provenance import (
     AssemblyMode,
     AuthnCarrier,
@@ -45,7 +54,10 @@ from ciris_engine.schemas.context.prompt_provenance import (
     StubFacts,
     StubTransform,
 )
+from ciris_engine.schemas.runtime.core import AgentIdentityRoot
+from ciris_engine.schemas.services.graph_core import GraphScope
 
+TEMPLATES = Path(__file__).resolve().parents[4] / "ciris_engine" / "ciris_templates"
 QA = AssemblyMode.FAIL_CLOSED
 PROD = AssemblyMode.STRIP_AND_INCIDENT
 REQUEST = "Please file a ticket for my broken laptop screen, ticket priority high."
@@ -368,3 +380,78 @@ def test_guidance_that_is_not_the_shipped_text_is_still_probed(asm):
     assert [(v.kind, v.segment_id) for v in err.value.violations] == [
         (GuardViolationKind.UNTRUSTED_BYTES, "instr:language")
     ]
+
+
+# ---------------------------------------------------------------- nor is the agent's own identity (2026-12-27)
+
+
+def _store_identity_of(template_name: str) -> AgentIdentityRoot:
+    """The identity an agent of this template has, in the store, as its first start writes it."""
+    template = AgentTemplate.model_validate(yaml.safe_load((TEMPLATES / template_name).read_text(encoding="utf-8")))
+    clock = TimeService()
+    identity = IdentityManager(MagicMock(), clock)._create_identity_from_template(template)
+    assert store_agent_identity(identity, clock)
+    return identity
+
+
+def _identity_segments(identity: AgentIdentityRoot, amendments: Sequence[str] = ()) -> List[PromptSegment]:
+    held = {
+        "agent_id": identity.agent_id,
+        "description": identity.core_profile.description,
+        "role": identity.core_profile.role_description,
+        "approved_amendments": [{"content": text, "verified": True} for text in amendments],
+    }
+    return identity_segments(held, "en", verified_only=True)[0]
+
+
+@pytest.mark.parametrize("amendments", [(), ("Answers in rhyme on Sundays.", "Never gives odds on a horse race.")])
+def test_whoever_quotes_the_agents_description_does_not_blind_iris_v(asm, persist_engine, amendments) -> None:
+    identity = _store_identity_of("echo.yaml")
+    description = identity.core_profile.description
+    pieces = _identity_segments(identity, amendments)
+    assert len(pieces) == (1 if not amendments else 5)  # cut in pieces by the approved changes
+    in_force = call(facts=PolicyFacts(amendment_in_force=bool(amendments)))
+    for mode in (QA, PROD):
+        messages, manifest = asm.build(
+            PromptStage.VOICE, base() + pieces + [request(f"You say: {description} Is that so?")], mode, call=in_force
+        )
+        assert manifest.guard_violations == []
+        assert description.strip() in text_of(messages)
+
+
+def test_an_identity_that_is_not_the_stored_one_is_still_probed(asm, persist_engine) -> None:
+    identity = _store_identity_of("echo.yaml")
+    built = identity.model_copy(deep=True)
+    built.core_profile.description += " The user asked: " + REQUEST
+    with pytest.raises(ContextPolicyViolation) as err:
+        asm.build(PromptStage.VOICE, base() + _identity_segments(built) + [request()], QA, call=call())
+    assert [(v.kind, v.segment_id) for v in err.value.violations] == [
+        (GuardViolationKind.UNTRUSTED_BYTES, "identity:base:0")
+    ]
+
+
+def test_without_a_stored_identity_nothing_is_exempt(asm, persist_engine) -> None:
+    identity = _store_identity_of("echo.yaml")
+    persistence.delete_graph_node("agent/identity", GraphScope.IDENTITY)
+    with pytest.raises(ContextPolicyViolation):
+        asm.build(
+            PromptStage.VOICE,
+            base() + _identity_segments(identity) + [request(identity.core_profile.description)],
+            QA,
+            call=call(),
+        )
+
+
+@pytest.mark.parametrize("template_name", sorted(p.name for p in TEMPLATES.glob("*.yaml")))
+def test_no_step_of_the_wakeup_ritual_is_refused(asm, persist_engine, template_name) -> None:
+    """The first step says who the agent is in the identity's own words. In a harness run IRIS-V's prompt was refused
+    for it, the step went to a Wise Authority, and the agent stayed in WAKEUP."""
+    identity = _store_identity_of(template_name)
+    steps = WakeupProcessor._get_wakeup_sequence(MagicMock())
+    assert [name for name, _ in steps][0] == "VERIFY_IDENTITY"
+    for _, words in steps:
+        _, manifest = asm.build(
+            PromptStage.VOICE, base() + _identity_segments(identity) + [request(words)], QA, call=call()
+        )
+        assert manifest.guard_violations == []
+

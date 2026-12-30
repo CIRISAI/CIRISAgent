@@ -1,11 +1,12 @@
 import logging
 import os
+import re
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable, Optional, Tuple, cast
+from typing import Any, Callable, Optional, cast
 
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
 from ciris_engine.logic.persistence.db import store_before_persist
@@ -330,11 +331,8 @@ def initialize_database(db_path: Optional[str] = None) -> None:
     Both SQLite and PostgreSQL deployments are owned end-to-end by
     ciris-persist's Engine: `_bootstrap_persist_engine` constructs the
     Engine (which runs persist's own sqlx migrations to create the
-    `cirislens.*` / `cirisgraph.*` schema), then runs the A0a legacy
-    graph migration once. There is no agent-side CREATE TABLE — persist's
-    `run_legacy_graph_migration` (v1.6.4, CIRISPersist#70) reads any
-    legacy 2.8.x `graph_nodes` / `graph_edges` over its own connection,
-    and no-ops gracefully when those tables are absent (fresh install).
+    `cirislens.*` / `cirisgraph.*` schema). There is no agent-side CREATE
+    TABLE, and nothing of a 2.x home is carried over: 3.0 begins anew.
     """
     import time
     import traceback
@@ -362,24 +360,37 @@ def initialize_database(db_path: Optional[str] = None) -> None:
             time.monotonic() - started,
             e,
         )
+        if _written_by_a_newer_version(e):
+            raise RuntimeError(OPENED_BY_A_NEWER_VERSION) from e
         raise
 
 
-def _persist_dsn_and_sentinel(db_path: str) -> Tuple[str, Optional[Path]]:
-    """Resolve a db_path / database_url to (persist DSN, sentinel directory).
+#: Persist's store goes one way: a version that knows fewer of its steps refuses it, and touches nothing.
+OPENED_BY_A_NEWER_VERSION = (
+    "This data was last used by a newer version of CIRIS, and this version cannot read it. Nothing was changed. "
+    "Install the newer version again, or put back the copy of the data you made before the update."
+)
+
+
+def _written_by_a_newer_version(error: Exception) -> bool:
+    """The store holds a step this version doesn't have. Persist says it in the words of its tool ("migration V318__... is
+    missing from the filesystem"), which nobody who went back to an older CIRIS can make anything of."""
+    return re.search(r"migration V\d+__\w+ is missing from the filesystem", str(error)) is not None
+
+
+def _persist_dsn(db_path: str) -> str:
+    """Resolve a db_path / database_url to persist's DSN.
 
     Three supported forms — and crucially, a SQLite *URL* must never be run
     through Path().resolve(): that mangles the URL into a bogus filesystem
     path and silently bootstraps persist against the wrong (empty) database.
 
       - Postgres URL            -> startup lock/statement timeouts attached
-                                   (#937); sentinels in the data dir
+                                   (#937)
       - SQLite URL (sqlite://)  -> used verbatim — the config schema
                                    documents sqlite://... as a valid
-                                   database_url; sentinels anchored next to
-                                   the db file
-      - bare filesystem path    -> wrapped as sqlite:///<abs>; sentinels
-                                   anchored beside the file
+                                   database_url
+      - bare filesystem path    -> wrapped as sqlite:///<abs>
 
     #937 — the Postgres `options` decoration MUST happen here, in the one
     canonical resolver, not at the call site. `_bootstrap_persist_engine`
@@ -390,20 +401,12 @@ def _persist_dsn_and_sentinel(db_path: str) -> Tuple[str, Optional[Path]]:
     "different" DSN and trip persist's `EngineConfigMismatch`.
     """
     if db_path.startswith(("postgres://", "postgresql://")):
-        from ciris_engine.logic.utils.path_resolution import get_data_dir
-
-        return _with_startup_timeouts(db_path), Path(get_data_dir())
+        return _with_startup_timeouts(db_path)
     if db_path.startswith("sqlite:"):
-        # SQLAlchemy form: sqlite:///rel/path (3 slashes -> relative) or
-        # sqlite:////abs/path (4 slashes -> absolute). Splitting on
-        # 'sqlite:///' keeps the right leading-slash count for Path().
-        path_part = db_path.split("sqlite:///", 1)[-1] if "sqlite:///" in db_path else ""
-        sentinel = Path(path_part).resolve().parent if path_part and path_part != ":memory:" else None
-        return db_path, sentinel
-    abs_path = Path(db_path).resolve()
-    # `sqlite:///{abs_path}` where abs_path begins with '/' yields
+        return db_path
+    # `sqlite:///{path}` where the resolved path begins with '/' yields
     # 'sqlite:////absolute/path' — 4 slashes, absolute as required.
-    return f"sqlite:///{abs_path}", abs_path.parent
+    return f"sqlite:///{Path(db_path).resolve()}"
 
 
 def _construct_engine_bounded(construct: Callable[[], Any], dsn: str, bump_stack: bool = False) -> Any:
@@ -491,13 +494,13 @@ def _construct_engine_bounded(construct: Callable[[], Any], dsn: str, bump_stack
     # `from ciris_persist import Engine` is `type: ignore[import-untyped]`),
     # so mypy infers `result["engine"]` as `object` from the `dict[str,
     # object]` declaration above and we lose attribute resolution downstream
-    # (e.g. `engine.run_legacy_graph_migration`).
+    # (e.g. `engine.task_list`).
     return cast(Any, result["engine"])
 
 
 def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
-    """Construct the ciris-persist Engine, run A0a migration if needed,
-    and wire the engine into `persistence.models.graph` (2.9.0).
+    """Construct the ciris-persist Engine and wire it into
+    `persistence.models.graph` (2.9.0).
 
     Idempotent per-process: if an Engine is already wired, this is a
     no-op. Persist's Engine holds the tokio runtime + connection pool
@@ -527,7 +530,7 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
         _resolved_db_path = str(_resolved_db_path)
     # Same resolution the bootstrap below uses — so a sqlite:// URL produces
     # an _expected_dsn that actually matches and the idempotent-skip works.
-    _expected_dsn = _persist_dsn_and_sentinel(_resolved_db_path)[0]
+    _expected_dsn = _persist_dsn(_resolved_db_path)
 
     if graph_persistence._engine is not None and graph_persistence._engine_dsn == _expected_dsn:
         logger.debug("persist engine already wired to %s, skipping re-bootstrap", _redact_dsn(str(_expected_dsn)))
@@ -542,9 +545,9 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
         db_path = str(db_path)
 
     # Postgres URL verbatim, sqlite:// URL verbatim, bare path -> sqlite:///.
-    # See _persist_dsn_and_sentinel — a sqlite:// URL must not be resolved
-    # as a filesystem path.
-    dsn, sentinel_dir = _persist_dsn_and_sentinel(db_path)
+    # See _persist_dsn — a sqlite:// URL must not be resolved as a
+    # filesystem path.
+    dsn = _persist_dsn(db_path)
 
     # Shared with node_fold's `_resolve_key_id()` — this same string is the
     # node's `keystore_alias`, and the sealed keystore keys off (dir, alias).
@@ -810,50 +813,6 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
     # #937 — redacted: the raw DSN carries the Postgres password.
     logger.info("ciris-persist Engine constructed (dsn=%s)", _redact_dsn(dsn))
     _register_agent_key(engine)
-
-    # A0a graph migration + A0b audit bridge. Both run once, sentinel-gated.
-    if sentinel_dir is not None:
-        # A0a: copy legacy graph_nodes/graph_edges → cirisgraph.* . Persist
-        # owns the whole operation since v1.6.4 (CIRISPersist#70) — it reads
-        # the legacy schema over its own connection (SQLite *and* Postgres),
-        # so the agent ships zero raw SQL for the upgrade path. Idempotent
-        # and tolerant of legacy-tables-absent on fresh installs.
-        sentinel = sentinel_dir / ".persist_migrated"
-        if not sentinel.exists():
-            try:
-                import json as _json
-
-                logger.info("A0a migration sentinel absent — running legacy graph migration")
-                raw = engine.run_legacy_graph_migration(_json.dumps({"dry_run": False}))
-                stats = _json.loads(raw) if isinstance(raw, (bytes, str)) else raw
-                if stats.get("outcome") in ("ok", "partial") and stats.get("errors", 0) == 0:
-                    sentinel.write_text(
-                        f'{{"nodes_written":{stats.get("nodes_written", 0)},'
-                        f'"edges_written":{stats.get("edges_written", 0)}}}'
-                    )
-                    logger.info(
-                        "A0a migration complete: %d nodes, %d edges "
-                        "(skipped: %d already-present, %d too-large; "
-                        "%d dangling-FK edges)",
-                        stats.get("nodes_written", 0),
-                        stats.get("edges_written", 0),
-                        stats.get("nodes_skipped_already_present", 0),
-                        stats.get("nodes_skipped_too_large", 0),
-                        stats.get("edges_skipped_dangling_fk", 0),
-                    )
-                else:
-                    logger.error(
-                        "A0a migration outcome=%s errors=%d; sentinel NOT written",
-                        stats.get("outcome"),
-                        stats.get("errors", 0),
-                    )
-            except Exception:
-                logger.exception("A0a migration failed; persist engine wired anyway")
-
-        # 2.9.7 (second-signer removal): the A0b legacy audit-chain bridge is
-        # GONE. It signed its genesis entry with the deleted CIRISVerify
-        # "agent-{sha12}" identity; pre-2.9.0 installs must upgrade through
-        # a 2.9.x release that still ships the bridge before landing here.
 
     # Wire the engine into persistence.models.graph.
     from ciris_engine.logic.persistence.models import graph as graph_persistence

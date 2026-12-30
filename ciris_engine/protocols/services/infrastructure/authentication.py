@@ -154,6 +154,7 @@ class AuthenticationServiceProtocol(ServiceProtocol, Protocol):
         play_integrity_token: Optional[str] = None,
         play_integrity_nonce: Optional[str] = None,
         force_refresh: bool = False,
+        network_timeout_ms: Optional[int] = None,
     ) -> "AttestationResult":
         """Run full attestation check and cache the result.
 
@@ -165,6 +166,7 @@ class AuthenticationServiceProtocol(ServiceProtocol, Protocol):
             play_integrity_token: Optional Google Play Integrity token
             play_integrity_nonce: Nonce used for Play Integrity request
             force_refresh: Force re-run even if cache is valid
+            network_timeout_ms: One limit for everything the check asks of the network; None leaves it to CIRISVerify
 
         Returns:
             AttestationResult with all verification details

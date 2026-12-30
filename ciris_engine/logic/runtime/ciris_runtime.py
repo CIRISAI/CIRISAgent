@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 from ciris_engine.schemas.types import JSONDict
 
 if TYPE_CHECKING:
+    from ciris_engine.schemas.persistence.agent_records import AgentGraphChanges
     from ciris_engine.schemas.runtime.bootstrap import RuntimeBootstrapConfig
 
 from ciris_engine.logic.infrastructure.handlers.action_dispatcher import ActionDispatcher
@@ -62,7 +63,6 @@ from .component_builder import ComponentBuilder
 from .config_migration import migrate_adapter_configs_to_graph, migrate_tickets_config_to_graph
 from .identity_manager import IdentityManager
 from .resume_helpers import (
-    auto_enable_android_adapters_for_resume,
     auto_enable_environment_adapters_for_resume,
     initialize_core_services_for_resume,
     initialize_identity_for_resume,
@@ -79,6 +79,7 @@ from .shutdown_continuity import (
     create_startup_node,
     determine_shutdown_consent_status,
     preserve_shutdown_continuity,
+    record_the_stop,
     update_identity_with_shutdown_reference,
 )
 
@@ -766,7 +767,7 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.info(f"Using SQLite database: {_redact_dsn(db_path)}")
 
         # initialize_database bootstraps persist's Engine end-to-end (schema
-        # via persist's own sqlx migrations + A0a legacy graph migration).
+        # via persist's own sqlx migrations).
         persistence.initialize_database(db_path)
 
         if not self.essential_config:
@@ -818,6 +819,8 @@ class CIRISRuntime(ServicePropertyMixin):
         """Initialize memory service early for identity storage."""
         config = self._ensure_config()
         await self.service_initializer.initialize_memory_service(config)
+        if self.service_initializer.memory_service:
+            self.service_initializer.memory_service.agent_graph.add_listener(self._follow_identity)
 
     async def _verify_memory_service(self) -> bool:
         """Verify memory service is operational."""
@@ -1059,6 +1062,19 @@ class CIRISRuntime(ServicePropertyMixin):
         logger.info(f"Services: {service_count} registered")
         logger.info("=" * 60)
         await self._check_identity_profile_at_boot()
+
+    async def _follow_identity(self, changes: "AgentGraphChanges") -> None:
+        """The agent's identity, or an amendment to it, was written in another place it runs in (CIRISAgent#840)."""
+        from ciris_engine.logic.context.identity_profile import refresh_identity_profile
+
+        named = any(n.node_id.startswith("agent/identity") for n in changes.nodes)
+        if named:
+            logger.info(
+                "The agent's identity was changed in another place. What it says of itself follows now; its prompt "
+                "overrides and permitted actions are read when it starts"
+            )
+        if named or changes.all:
+            await refresh_identity_profile()
 
     async def _check_identity_profile_at_boot(self) -> None:
         """Run the identity-profile check once at boot, so an unanchored profile asks for its base link now.
@@ -1462,9 +1478,8 @@ class CIRISRuntime(ServicePropertyMixin):
         """Auto-enable adapters based on detected runtime environment.
 
         This enables adapters that can be automatically configured based on
-        the environment, such as:
+        the environment:
         - home_assistant: When SUPERVISOR_TOKEN present (HA addon mode)
-        - ciris_hosted_tools: When on Android with Google auth
 
         Called after post-setup adapters are loaded.
         """
@@ -1882,6 +1897,16 @@ class CIRISRuntime(ServicePropertyMixin):
             return True, True
         return False, shutdown_logged
 
+    def _agent_that_came_later(self) -> Optional[asyncio.Task[Any]]:
+        """The agent of a runtime that began without one, once setup or a first AI key has started it.
+
+        The run loop looks for the agent when it begins. In a person's first session there is none yet, and nobody
+        added it afterwards: a stop didn't wait for the agent's answer, and its end went unnoticed. None while it has
+        no processor: then its task ends at once, and CIRIS goes on without an AI.
+        """
+        task = getattr(self, "_agent_task", None)
+        return task if task is not None and self.agent_processor is not None and not task.done() else None
+
     def _handle_completed_runtime_tasks(
         self,
         done: set[asyncio.Task[Any]],
@@ -1922,6 +1947,9 @@ class CIRISRuntime(ServicePropertyMixin):
 
             shutdown_logged = False
             while True:
+                if agent_task is None and self._agent_that_came_later() is not None:
+                    agent_task = self._agent_that_came_later()
+                    all_tasks.insert(0, agent_task)
                 should_exit, shutdown_logged = self._should_exit_runtime_loop(agent_task, shutdown_logged)
                 if should_exit:
                     break
@@ -1935,7 +1963,10 @@ class CIRISRuntime(ServicePropertyMixin):
                 if should_break:
                     break
 
-            await finalize_runtime_execution(self, set(pending) if "pending" in locals() else set())
+            left = set(pending) if "pending" in locals() else set()
+            if self._agent_that_came_later() is not None:
+                left.add(self._agent_that_came_later())
+            await finalize_runtime_execution(self, left)
 
         except KeyboardInterrupt:
             logger.info("Received interrupt signal. Requesting shutdown.")
@@ -1983,6 +2014,7 @@ class CIRISRuntime(ServicePropertyMixin):
             self._shutdown_event.set()
 
         await handle_agent_processor_shutdown(self)
+        await record_the_stop(self)
         await handle_adapter_shutdown_cleanup(self)
 
         logger.debug("Stopping core services...")

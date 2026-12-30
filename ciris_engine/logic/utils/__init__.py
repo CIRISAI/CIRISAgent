@@ -39,7 +39,6 @@ __all__ = [
     "UserLocation",
     "get_user_location",
     "get_location_for_context_enrichment",
-    "format_coordinates_for_trace",
     # mDNS resolver utilities
     "DiscoveredService",
     "close_mdns",

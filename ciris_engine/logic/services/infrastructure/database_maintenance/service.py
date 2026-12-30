@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import aiofiles
+from pydantic import BaseModel
 
 if TYPE_CHECKING:
     from ciris_engine.schemas.services.core import ServiceCapabilities
@@ -645,7 +646,10 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         info["occurrence_id"] = self._extract_config_value(occurrence_node) or "default"
         info["created_at"] = getattr(type_node, "created_at", None) if type_node else None
 
-        config_str = json.dumps(info["config"], sort_keys=True) if info["config"] else ""
+        # Added since the last start, it is still the object it was written as; the store gives back plain values.
+        config = info["config"]
+        plain = config.model_dump(mode="json") if isinstance(config, BaseModel) else config
+        config_str = json.dumps(plain, sort_keys=True) if plain else ""
         info["config_hash"] = hashlib.sha256(config_str.encode()).hexdigest()[:16]
 
     def _group_adapters_by_signature(

@@ -5,6 +5,47 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.5] - 2026-12-30
+
+On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and computer you make calls with:** the first point below only works fully when both sides have this version. The server has notes of its own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.11
+
+**Before you update:** once this version has started, an earlier one no longer opens its data. If you want to be able to go back, make a copy of the data folder first.
+
+### Fixed
+- **Calls come about when a phone has a lot to catch up on.** A phone that was still taking in older messages let the other one into a call too late. The app then offered "Rejoin" after five seconds, which opened a second call, and each of you saw the other as "in another call". Now a call no longer waits behind the messages, and "Rejoin", or hanging up and calling again, leads back into the same call. In our test with 300 missed messages on slow devices, you hear each other within 10 seconds of the answer, and after about a second once the phone has caught up; with 3.1.4 the call didn't come about within three minutes.
+- **Calling somebody again right after a call rings within seconds,** also when you have a second device that is off. It took up to 20 seconds then.
+- **If you restart CIRIS and call again soon after, it rings at the other end.** Until now, you could end up alone in the last call, and nobody heard of it.
+- **On Android, a start that can't go on says why.** On a phone with little storage left, the first start after installing stopped at "3/8" and went on waiting without a word. CIRIS now says how much storage is free and how much it needs (250 MB), and goes on by itself once there is enough. Any other start that fails is told within seconds, and "Retry" really starts CIRIS again. The first start also needs less memory (CIRISAgent#1526).
+- **CIRIS no longer ends by itself when it goes on after a standstill.** Phones freeze apps in the background and let them go on later. A helper of ours that notes down long standstills could then end the whole app. In our test on a computer that happened in 3 of 9 tries; in the phones' logs we have, there is no sign of it.
+- **The old chat of somebody the assistant has forgotten is now deleted.** 3.1.4 only stopped showing and using it.
+- **A change to the assistant's identity made by an admin survives the next stop.** It used to be overwritten when the assistant stopped.
+- **CIRIS opened again while it is still closing waits for the old one to go,** and no longer shows a window on an assistant that is about to leave.
+- **Ctrl-C and a system shutdown let the assistant finish its own stop,** and leave no window behind.
+- **CIRIS starts from a folder it may not write to,** for instance after `sudo pip install` or in a read-only container.
+- **Home Assistant: the assistant reads a device's state when you ask.** It could say "currently 20.5 °C" of a thermometer that had long been at 14, because reading any device made all the older readings count as new. And music that began to play after a moment was reported as not started.
+- **Home Assistant: 30 percent is 30 percent.** Home Assistant counts brightness up to 255, and one of the assistant's own checks took 77 of 255 for 77 percent. Asked for about 30 percent, the lamp ended at 12 (CIRISAgent#1521). The assistant now sets and reads brightness and volume in percent and the warmth of a light in kelvin, and says which unit a thermostat uses. It can also set a volume to a number now, and "mute" works: Home Assistant had refused it every time. Closing a cover that is closed, or setting a thermostat to what it is set to, is no longer reported as a failure.
+- **Web search that you leave out in the setup stays off** on Android.
+- **During setup, the app gets its answers** while CIRIS looks through its adapters. On a phone that had blocked everything for several seconds.
+- **An adapter of your own no longer hides those that come with CIRIS** when it was installed with `pip`.
+- **The assistant's clocks for London and Chicago keep summer time on Windows and Android.** They were an hour slow in summer.
+- **A power cut while a setting is being written no longer empties the settings file.**
+- **On a slow line, CIRIS starts sooner:** its check of its own files waits three seconds for the network, no longer ten.
+- **If the data was last used by a newer version, CIRIS says so** and what you can do. Nothing in it is changed.
+
+### New
+- **One assistant on several of your devices** (CIRISAgent#840). It remembers the same, has the same settings and knows the same of what people agreed to on each of them. A change is on the others within seconds, and what was changed while a device was off arrives when it is back. What the assistant is to forget is gone everywhere. All of it goes between your own devices only, and besides the assistant only you can read it. It wakes up once, and is asked once before it stops, however many devices it runs on. What belongs to a device stays there: its adapters, AI providers and keys, its log, and its traces. The app has no page for it yet: `POST /v1/self/agents/{agent}/places` on the node of the device that is to join.
+- **For those who run an agent twice:** it no longer takes a Postgres that both share. How it works and what it costs: `FSD/CEG_NATIVE_AGENT.md`. A pair that runs on one now should stay there: the last step of moving off it does not work yet.
+- **Every stop leaves one entry in the audit trail,** with who asked for it and what the assistant said to it.
+
+### Known limits
+- **On phones, a call still ends when you go to another app or lock the phone.** The others are told.
+- **If only one of you has this version, a call with a phone that has a lot to catch up on can still take long.**
+- **When a device loses the internet several times within a few minutes, it can take up to five minutes until a call reaches it again.** That was so before.
+- **One assistant on several devices has no page in the app yet.**
+- **A group of three or more needs a moderator, usually the person who founded it.** When the last one leaves, or has left already, the others can still read everything, but nobody can write. Start a new group with the others then. The app can't name a second moderator yet.
+- **If you want to start over on one of several devices, update all of them first, and take one that you added later.** Then add it again. The device you set up first holds your key: after starting over there, your devices do not find each other again (CIRISServer#1161). That was so before.
+- The other limits of 3.1.4 below still hold.
+
 ## [3.1.4] - 2026-12-28
 
 For everybody, with ciris-server 0.7.10 and ciris-client 0.8.2: 3.1.3 came out for Windows, macOS, Linux and servers, but not for `pip`, Android and the iPhone. If you come from 3.1.2, read 3.1.3 below as well. The server and the app have notes of their own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.10 and https://github.com/CIRISAI/CIRISClient/releases/tag/v0.8.2

@@ -723,8 +723,7 @@ class TestMultiOccurrenceRaceConditionProtection:
         retrieved = persistence.get_task_by_id(orphaned_task.task_id, "default")
         assert retrieved is not None, "Task should still exist (marked terminal, not deleted)"
         assert retrieved.status in (TaskStatus.COMPLETED, TaskStatus.FAILED), (
-            f"Old orphaned task should be marked terminal (COMPLETED or FAILED); "
-            f"actual status: {retrieved.status}"
+            f"Old orphaned task should be marked terminal (COMPLETED or FAILED); " f"actual status: {retrieved.status}"
         )
 
 
@@ -1054,6 +1053,33 @@ class TestAdapterDeduplication:
 
         # Should delete 2 (keep newest_adapter)
         assert deleted_count == 2
+
+    async def test_an_adapter_added_since_the_start_is_compared_like_a_stored_one(
+        self, database_maintenance_service, mock_config_service
+    ):
+        """Until the next start its settings are the object they were written as, not what the store gives back."""
+        from types import SimpleNamespace
+
+        from ciris_engine.schemas.runtime.adapter_management import AdapterConfig
+        from ciris_engine.schemas.services.nodes import ConfigValue
+
+        database_maintenance_service.config_service = mock_config_service
+        added = AdapterConfig(adapter_type="home_assistant", persist=True, settings={"url": "http://home.test"})
+        written = ConfigValue()
+        written.dict_value = added
+
+        async def hashed(config):
+            values = {"type": ConfigValue(string_value="home_assistant"), "config": config}
+            mock_config_service.get_config.side_effect = lambda key: (
+                SimpleNamespace(value=values[key.rsplit(".", 1)[1]]) if key.rsplit(".", 1)[1] in values else None
+            )
+            info = {}
+            await database_maintenance_service._fetch_adapter_details("ha_1", info)
+            return info["config_hash"]
+
+        as_stored = ConfigValue(dict_value=added.model_dump(mode="json"))
+        another = ConfigValue(dict_value={**added.model_dump(mode="json"), "settings": {"url": "http://other.test"}})
+        assert await hashed(written) == await hashed(as_stored) != await hashed(another)
 
     async def test_delete_duplicate_adapters_in_group_noop_for_single_adapter(
         self, database_maintenance_service, mock_config_service

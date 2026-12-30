@@ -302,6 +302,10 @@ class ArtificialInteractionReminder:
         for key in [key for key in self._sessions if key[0] == user_id]:
             del self._sessions[key]
 
+    def forget_everybody(self) -> None:
+        """Drop every session."""
+        self._sessions.clear()
+
     def cleanup_stale_sessions(self, max_idle_hours: int = 1) -> int:
         """
         Clean up sessions with no activity for max_idle_hours.

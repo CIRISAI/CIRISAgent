@@ -76,8 +76,7 @@ def _get_engine() -> Any:
     engine = get_persist_engine()
     if engine is None:
         raise RuntimeError(
-            "persist engine not initialized — call initialize_database() "
-            "before any correlation operation"
+            "persist engine not initialized — call initialize_database() " "before any correlation operation"
         )
     return engine
 
@@ -144,11 +143,7 @@ def _correlation_to_persist_payload(
     Persist takes `request_data`/`response_data`/`tags` as nested
     dicts/lists; it serializes them to TEXT JSON internally.
     """
-    now_iso = (
-        time_service.now().isoformat()
-        if time_service is not None
-        else datetime.now(timezone.utc).isoformat()
-    )
+    now_iso = time_service.now().isoformat() if time_service is not None else datetime.now(timezone.utc).isoformat()
 
     # Timestamps: agent stores `created_at` / `updated_at` as ISO strings
     # but accepts datetimes too. `timestamp` is always a datetime (per
@@ -181,7 +176,11 @@ def _correlation_to_persist_payload(
     elif status_val == "error":
         status_val = "failed"
 
-    ctype_val = corr.correlation_type.value if isinstance(corr.correlation_type, CorrelationType) else str(corr.correlation_type)
+    ctype_val = (
+        corr.correlation_type.value
+        if isinstance(corr.correlation_type, CorrelationType)
+        else str(corr.correlation_type)
+    )
     persist_ctype = _AGENT_TO_PERSIST_CTYPE.get(ctype_val, "service_interaction")
 
     payload: Dict[str, Any] = {
@@ -537,6 +536,17 @@ def correlations_of(people: Dict[str, datetime], person_of_task: Dict[str, str])
     return found
 
 
+def correlations_before(moment: datetime) -> List[str]:
+    """The ids of all rows from before this moment, whoever they are about."""
+    found: List[str] = []
+    for page in _correlation_pages({}, page_size=500):
+        for row in page:
+            written = _row_timestamp(row)
+            if written is not None and written < moment:
+                found.append(str(row.get("correlation_id", "")))
+    return found
+
+
 # ---------------------------------------------------------------------------
 # Public API — signatures unchanged from the legacy implementation.
 # ---------------------------------------------------------------------------
@@ -555,11 +565,7 @@ def _note_channel_history(engine: Any, corr: ServiceCorrelation) -> None:
             index.note(channel, corr.correlation_id, corr.timestamp)
 
 
-def add_correlation(
-    corr: ServiceCorrelation,
-    time_service: Optional[TimeServiceProtocol] = None
-
-) -> str:
+def add_correlation(corr: ServiceCorrelation, time_service: Optional[TimeServiceProtocol] = None) -> str:
     """Persist a ServiceCorrelation via the wired persist Engine."""
     engine = _get_engine()
     payload = _correlation_to_persist_payload(corr, time_service)
@@ -663,9 +669,7 @@ def _update_correlation_impl(
         # If we have a status update, apply it via persist's typed call.
         status_applied = False
         if new_status is not None:
-            result = engine.correlation_update_status(
-                update_request.correlation_id, new_status, response_data_json
-            )
+            result = engine.correlation_update_status(update_request.correlation_id, new_status, response_data_json)
             status_applied = bool(result)
             if not status_applied:
                 # Target row doesn't exist — nothing further to do.
@@ -740,10 +744,7 @@ def get_correlation(correlation_id: str) -> Optional[ServiceCorrelation]:
 
 
 def get_correlations_by_task_and_action(
-    task_id: str,
-    action_type: str,
-    status: Optional[ServiceCorrelationStatus] = None
-
+    task_id: str, action_type: str, status: Optional[ServiceCorrelationStatus] = None
 ) -> List[ServiceCorrelation]:
     """Get correlations for a specific task and action type.
 
@@ -759,9 +760,7 @@ def get_correlations_by_task_and_action(
 
     status_filter: Optional[str] = None
     if status is not None:
-        status_filter = (
-            status.value if isinstance(status, ServiceCorrelationStatus) else str(status)
-        )
+        status_filter = status.value if isinstance(status, ServiceCorrelationStatus) else str(status)
 
     results: List[ServiceCorrelation] = []
     for row in rows:
@@ -796,8 +795,7 @@ def get_correlations_by_type_and_time(
     end_time: Optional[str] = None,
     metric_names: Optional[List[str]] = None,
     log_levels: Optional[List[str]] = None,
-    limit: int = 1000
-
+    limit: int = 1000,
 ) -> List[ServiceCorrelation]:
     """Get correlations by type with optional time filtering for TSDB queries.
 
@@ -805,11 +803,7 @@ def get_correlations_by_type_and_time(
     (single value, server-side). Time range and `log_level` lists are
     silently accepted but not applied — we Python-filter.
     """
-    ctype_val = (
-        correlation_type.value
-        if isinstance(correlation_type, CorrelationType)
-        else str(correlation_type)
-    )
+    ctype_val = correlation_type.value if isinstance(correlation_type, CorrelationType) else str(correlation_type)
     persist_ctype = _AGENT_TO_PERSIST_CTYPE.get(ctype_val, "service_interaction")
 
     filter_dict: Dict[str, Any] = {"correlation_type": persist_ctype}
@@ -945,10 +939,7 @@ def _channel_index(engine: Any) -> _ChannelHistoryIndex:
 
 
 def get_correlations_by_channel(
-    channel_id: str,
-    limit: int = 50,
-    before: Optional[datetime] = None
-
+    channel_id: str, limit: int = 50, before: Optional[datetime] = None
 ) -> List[ServiceCorrelation]:
     """Get correlations for a specific channel (for message history).
 
@@ -977,7 +968,9 @@ def get_correlations_by_channel(
         if before_dt is not None and before_dt.tzinfo is None:
             before_dt = before_dt.replace(tzinfo=timezone.utc)
         forgotten = _ForgottenChat()
-        own_since = forgotten.shown_from(channel_id[len(_OWN_CHANNEL) :]) if channel_id.startswith(_OWN_CHANNEL) else None
+        own_since = (
+            forgotten.shown_from(channel_id[len(_OWN_CHANNEL) :]) if channel_id.startswith(_OWN_CHANNEL) else None
+        )
         for correlation_id, ts in ordered:
             if own_since is not None and ts is not None and ts < own_since:
                 break  # newest first: all the rest is older
@@ -1031,9 +1024,7 @@ def get_metrics_timeseries(query: MetricsQuery) -> List[ServiceCorrelation]:
             query.start_time if isinstance(query.start_time, datetime) else _parse_iso_timestamp(str(query.start_time))
         )
     if query.end_time is not None:
-        end_dt = (
-            query.end_time if isinstance(query.end_time, datetime) else _parse_iso_timestamp(str(query.end_time))
-        )
+        end_dt = query.end_time if isinstance(query.end_time, datetime) else _parse_iso_timestamp(str(query.end_time))
 
     tag_filters = dict(query.tags or {})
     limit = 1000 if not hasattr(query, "limit") else getattr(query, "limit", 1000)
@@ -1058,10 +1049,7 @@ def get_metrics_timeseries(query: MetricsQuery) -> List[ServiceCorrelation]:
 
 
 def get_active_channels_by_adapter(
-    adapter_type: str,
-    since_days: float = 30,
-    time_service: Optional[TimeServiceProtocol] = None
-
+    adapter_type: str, since_days: float = 30, time_service: Optional[TimeServiceProtocol] = None
 ) -> List[ChannelInfo]:
     """Get active channels for a specific adapter type from correlations.
 

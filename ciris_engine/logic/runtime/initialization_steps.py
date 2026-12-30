@@ -86,7 +86,7 @@ async def init_database(runtime: Any) -> None:
         logger.info(f"Using SQLite database: {_redact_dsn(db_path)}")
 
     # initialize_database bootstraps persist's Engine end-to-end (schema
-    # via persist's own sqlx migrations + A0a legacy graph migration).
+    # via persist's own sqlx migrations).
     persistence.initialize_database(db_path)
 
     if not runtime.essential_config:

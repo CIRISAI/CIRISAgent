@@ -140,6 +140,7 @@ def _run_attestation_sync(
     agent_version: Optional[str],
     agent_root: str,
     key_fingerprint: Optional[str],
+    network_timeout_ms: Optional[int] = None,
 ) -> Optional[Dict[str, Any]]:
     """Run synchronous attestation via CIRISVerify.
 
@@ -193,6 +194,8 @@ def _run_attestation_sync(
     )
     if skip_registry:
         kwargs["skip_registry"] = True
+    if network_timeout_ms is not None:
+        kwargs["network_timeout_ms"] = network_timeout_ms
 
     try:
         attestation_data: Dict[str, Any] = verifier.run_attestation_sync(**kwargs)
@@ -273,6 +276,7 @@ def create_verification_thread_target(
     get_verifier: Callable[[], Any],
     attestation_mode: str,
     result_container: VerifyThreadResult,
+    network_timeout_ms: Optional[int] = None,
 ) -> Callable[[], None]:
     """Create the target function for the verification thread.
 
@@ -280,6 +284,7 @@ def create_verification_thread_target(
         get_verifier: Function to get the verifier instance
         attestation_mode: "full" or "partial"
         result_container: Container to store results
+        network_timeout_ms: One limit for everything the check asks of the network; None leaves it to CIRISVerify
 
     Returns:
         Thread target function
@@ -328,6 +333,7 @@ def create_verification_thread_target(
                 agent_version=agent_version,
                 agent_root=agent_root,
                 key_fingerprint=key_fingerprint,
+                network_timeout_ms=network_timeout_ms,
             )
 
             if attestation_data is None:
@@ -360,6 +366,7 @@ def create_verification_thread_target(
 async def run_verification_thread(
     get_verifier: Callable[[], Any],
     attestation_mode: str,
+    network_timeout_ms: Optional[int] = None,
 ) -> VerifyThreadResult:
     """Run CIRISVerify attestation in a separate thread.
 
@@ -369,13 +376,14 @@ async def run_verification_thread(
     Args:
         get_verifier: Function to get the verifier instance
         attestation_mode: "full" or "partial"
+        network_timeout_ms: One limit for everything the check asks of the network; None leaves it to CIRISVerify
 
     Returns:
         VerifyThreadResult with result or error
     """
     result = VerifyThreadResult()
 
-    thread_target = create_verification_thread_target(get_verifier, attestation_mode, result)
+    thread_target = create_verification_thread_target(get_verifier, attestation_mode, result, network_timeout_ms)
 
     # Run on thread with 8MB stack (Rust Tokio requirement)
     thread = threading.Thread(target=thread_target, daemon=True)

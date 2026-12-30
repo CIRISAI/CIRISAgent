@@ -181,6 +181,7 @@ class CIRISHostedToolService:
         # had already recovered.
         from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
+        token: Optional[str]
         token, source_var = read_proxy_token()
         if token:
             logger.info(f"[HOSTED_TOOLS] Got token from env {source_var} (len={len(token)})")
@@ -216,7 +217,7 @@ class CIRISHostedToolService:
                 for env_path in env_paths:
                     logger.info(f"[HOSTED_TOOLS] Checking {env_path} exists={env_path.exists()}")
                     if env_path.exists():
-                        with open(env_path) as f:
+                        with open(env_path, encoding="utf-8") as f:
                             # SAME NAMES AS THE SELECTOR. Scanning only for
                             # CIRIS_BILLING_GOOGLE_ID_TOKEN here is the same
                             # drift one level deeper: a desktop client that

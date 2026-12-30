@@ -25,7 +25,7 @@ from uuid import uuid4
 from ciris_engine.logic.buses.memory_bus import MemoryBus
 from ciris_engine.logic.buses.wise_bus import WiseBus
 from ciris_engine.logic.persistence import add_graph_node, get_graph_node
-from ciris_engine.logic.persistence.models.agreements import agreement_of
+from ciris_engine.logic.persistence.models.agreements import agreed, agreement_of, note_on_agreement, renewed
 from ciris_engine.logic.persistence.models.graph import get_persist_engine
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_float, get_list, get_str, get_str_optional
@@ -33,7 +33,7 @@ from ciris_engine.protocols.consent import ConsentManagerProtocol
 from ciris_engine.protocols.services import ToolService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolExecutionResult, ToolExecutionStatus, ToolInfo, ToolParameterSchema
-from ciris_engine.schemas.consent.agreement import NO_ONE_PERSON
+from ciris_engine.schemas.consent.agreement import NO_ONE_PERSON, Agreement
 from ciris_engine.schemas.consent.core import (
     ConsentAuditEntry,
     ConsentCategory,
@@ -45,6 +45,7 @@ from ciris_engine.schemas.consent.core import (
     PartnershipRequestStatus,
     PartnershipStewardDecision,
 )
+from ciris_engine.schemas.persistence.agent_records import AgentGraphChanges
 from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.core import ServiceCapabilities
 from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
@@ -61,6 +62,7 @@ from .exceptions import (
     StewardDeferralUnavailableError,
 )
 from .forgetting import Forgetting
+from .former_owner import FormerOwner
 from .metrics import ConsentMetricsCollector
 from .owner import DEFAULT_TEMPORARY_REASON, found_owner_partnership, is_node_owner, owner_chose_consent
 from .partnership import (
@@ -152,6 +154,13 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             archive_dir=archive_dir,
         )
 
+        self.former_owner = FormerOwner(
+            time_service,
+            drop_from_memory=self._drop_everybody_from_memory,
+            secrets_service=secrets_service,
+            archive_dir=archive_dir,
+        )
+
         # Core Metrics (real, no fake data)
         self._consent_checks = 0
         self._consent_grants = 0
@@ -174,6 +183,43 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             return datetime.now(timezone.utc)
         return self._time_service.now()
 
+    async def on_agent_graph_changes(self, changes: AgentGraphChanges) -> None:
+        """What a person chose in another place the agent runs in counts here from now on (CIRISAgent#840)."""
+        await self.former_owner.heard(changes.owner, changes.of_another_owner)
+        if changes.all:
+            self._consent_cache.clear()
+            await self._decay_manager.load()
+        for node in changes.nodes:
+            kind, _, user_id = node.node_id.partition("/")
+            if kind == "consent":
+                self.invalidate_cached(user_id)
+                await self._follow_end(user_id)
+            elif kind == "consent_decay":
+                await self._follow_decay(user_id)
+
+    async def _follow_end(self, user_id: str) -> None:
+        """Forget somebody here as well who withdrew in another place, or whose 14 days that place saw run out.
+
+        What the agent kept of them is gone from here already. Their tasks, thoughts, archive and keys are this place's
+        own. Whoever is missed, because nobody said which records changed, is found by the hourly sweep."""
+        agreement = await asyncio.to_thread(agreement_of, user_id)
+        if agreement is None or agreement.forgotten():
+            return
+        if agreement.broken_off():
+            before = agreement.forget_before
+        else:
+            before = agreement.decay_initiated if agreement.withdrawn() else None
+        if before is not None:
+            await self.forgetting.let_go(user_id, before=before)
+
+    async def _follow_decay(self, user_id: str) -> None:
+        """Take over a decay that was begun elsewhere, with what it does at once to what is kept of the person here."""
+        self.invalidate_cached(user_id)
+        decay = await self._decay_manager.read_again(user_id)
+        filter_service = getattr(self, "_filter_service", None)
+        if decay is not None and filter_service is not None:
+            await filter_service.anonymize_user_profile(user_id)
+
     async def _extend_temporary_expiry(self, user_id: str, status: ConsentStatus) -> None:
         """
         Reset TEMPORARY expiry to 2 weeks from now on every interaction.
@@ -191,26 +237,11 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         status.expires_at = new_expiry
         status.last_modified = now
 
-        # Persist to graph
-        node = GraphNode(
-            id=f"consent/{user_id}",
-            type=NodeType.CONSENT,
-            scope=GraphScope.LOCAL,
-            attributes={
-                "stream": status.stream,
-                "categories": list(status.categories),
-                "granted_at": status.granted_at.isoformat(),
-                "expires_at": new_expiry.isoformat(),
-                "last_modified": now.isoformat(),
-                "impact_score": status.impact_score,
-                "attribution_count": status.attribution_count,
-            },
-            updated_by="consent_manager",
-            updated_at=now,
-        )
+        # Persist to graph. The new end and nothing beside it: what the person chose in another place the agent runs in
+        # may not have come here yet, and would be taken back (CIRISAgent#840).
         if self._time_service is None:
             raise ValueError("TimeService required for extending expiry")
-        add_graph_node(node, self._time_service)
+        note_on_agreement(user_id, renewed(new_expiry, self._time_service), self._time_service)
 
         # Update cache
         self._consent_cache[user_id] = status
@@ -239,10 +270,15 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         # Extract expires_at separately to avoid walrus operator in argument list
         expires_str = get_str_optional(attrs, "expires_at")
         expires_at = datetime.fromisoformat(expires_str) if expires_str else None
+        stream = ConsentStream(get_str(attrs, "stream", "temporary"))
+        # Withdrawn is withdrawn, although another place renewed it before it had heard so.
+        agreement = Agreement.model_validate({**attrs, "person": user_id})
+        if agreement.withdrawn():
+            stream, expires_at = ConsentStream.TEMPORARY, agreement.ended_at()
 
         return ConsentStatus(
             user_id=user_id,
-            stream=ConsentStream(get_str(attrs, "stream", "temporary")),
+            stream=stream,
             categories=[ConsentCategory(c) for c in get_list(attrs, "categories", [])],
             granted_at=datetime.fromisoformat(get_str(attrs, "granted_at", datetime.now(timezone.utc).isoformat())),
             expires_at=expires_at,
@@ -439,6 +475,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         initiated_by: str,
     ) -> None:
         """Persist consent status and audit trail to graph."""
+        if self._time_service is None:
+            raise ValueError("TimeService required for persisting consent")
         now = self._now()
 
         # Store in graph
@@ -454,12 +492,11 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
                 "last_modified": new_status.last_modified.isoformat(),
                 "impact_score": new_status.impact_score,
                 "attribution_count": new_status.attribution_count,
+                **agreed(self._time_service),
             },
             updated_by="consent_manager",
             updated_at=now,
         )
-        if self._time_service is None:
-            raise ValueError("TimeService required for persisting consent")
         add_graph_node(node, self._time_service)
 
         # Create audit entry
@@ -491,8 +528,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         # Update cache
         self._consent_cache[new_status.user_id] = new_status
 
-        # The record is the agent's own (the graph node and its audit entry above). No row of it is written to the
-        # node's store: the 0.6 engine takes no local row from the agent's key, and a user's consent stays here.
+        # The record is the agent's own (the graph node and its audit entry above). No consent row is written for the
+        # person: that is theirs to sign. The agent's other places get the node, sealed to it and its owner (#840).
 
     async def _defer_partnership_to_steward(
         self, request: ConsentRequest, previous_status: Optional[ConsentStatus], channel_id: Optional[str]
@@ -662,6 +699,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         (apply_steward_partnership_decision). This method does not route
         anything to the steward itself.
         """
+        if self._time_service is None:
+            raise ValueError("TimeService required for updating consent")
         # Get previous status if exists
         previous_status = None
         try:
@@ -698,13 +737,11 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
                 "last_modified": new_status.last_modified.isoformat(),
                 "impact_score": new_status.impact_score,
                 "attribution_count": new_status.attribution_count,
+                **agreed(self._time_service),
             },
             updated_by="consent_manager",
             updated_at=now,
         )
-
-        if self._time_service is None:
-            raise ValueError("TimeService required for updating consent")
         add_graph_node(node, self._time_service)
 
         # Create audit entry
@@ -765,8 +802,9 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         if user_id in self._consent_cache:
             del self._consent_cache[user_id]
 
-        # The opt-out is recorded in the agent's own store by the decay manager and stays on this node (CC ruling
-        # 2026-12-04): it is the agent's note that this person told it to stop, not a row any other node reads.
+        # The opt-out is the agent's note that this person told it to stop (CC ruling 2026-12-04), not a consent row of
+        # theirs. The decay manager records it in the agent's own graph. The record that takes it to the agent's other
+        # places is sealed to the agent and its owner (CIRISAgent#840).
         # What was noted about them goes now, not over the 90 days.
         try:
             await self.forgetting.let_go(user_id)
@@ -992,7 +1030,12 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         agreement = await asyncio.to_thread(agreement_of, user_id)
         stays = False
         if agreement is not None and agreement.over(now) and not agreement.withdrawn():
-            stays = await self.forgetting.was_here(user_id, before) or await self._is_kept(user_id)
+            stays = (
+                await self.forgetting.was_here(user_id, before)
+                or await self._is_kept(user_id)
+                # They wrote last in another place the agent runs in, and this one may not have heard how it went on.
+                or await asyncio.to_thread(self.forgetting.is_anothers, agreement)
+            )
             agreement = await asyncio.to_thread(agreement_of, user_id)
         if agreement is not None and not agreement.over(now):
             await self.get_consent(user_id)
@@ -1054,8 +1097,13 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         self.invalidate_cached(user_id)
         self._air_manager.forget(user_id)
 
+    def _drop_everybody_from_memory(self) -> None:
+        self._consent_cache.clear()
+        self._air_manager.forget_everybody()
+
     async def _on_start(self) -> None:
         await super()._on_start()
+        await self._decay_manager.load()  # a withdrawal goes on over a restart
         self.forgetting.start()
         await self.forgetting.begin()
 

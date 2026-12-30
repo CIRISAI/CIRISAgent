@@ -29,7 +29,6 @@ class Wheel:
         self.port = port
         self.calls: List[Tuple[str, Any]] = []
         self.ended = threading.Event()
-        self.phase: Any = {}
         self.serves: Callable[[], None] = self.binds
 
     def binds(self) -> None:
@@ -48,9 +47,6 @@ class Wheel:
         self.calls.append(("shutdown", timeout_secs))
         return True
 
-    def compose_status(self) -> str:
-        return json.dumps(self.phase)
-
 
 @pytest.fixture
 def wheel(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Wheel]:
@@ -59,7 +55,7 @@ def wheel(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Wheel]:
         port = probe.getsockname()[1]
     it = Wheel(port)
     module = types.ModuleType("ciris_server")
-    for name in ("serve_with_python_adapter", "shutdown_node", "compose_status"):
+    for name in ("serve_with_python_adapter", "shutdown_node"):
         setattr(module, name, getattr(it, name))
     monkeypatch.setitem(sys.modules, "ciris_server", module)
     monkeypatch.setattr(node_fold, "NODE_FOLD_PORT", port)
@@ -123,16 +119,13 @@ def test_a_node_that_fails_ends_the_agents_start(wheel: Wheel, tmp_path: Path) -
     assert not (tmp_path / INSTALL_MARKER).exists()
 
 
-def test_a_node_that_never_serves_is_named_with_what_it_was_doing(
-    wheel: Wheel, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_a_node_that_never_serves_ends_the_agents_start(
+    wheel: Wheel, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(node_fold, "NODE_BIND_WINDOW_S", 1.5)
     wheel.serves = lambda: wheel.ended.wait(30) and None
-    wheel.phase = {"completed": False, "current": {"phase": "opening the store", "elapsed_s": 7, "stuck": True}}
-    with caplog.at_level(logging.INFO, logger=node_fold.logger.name):
-        with pytest.raises(RuntimeError, match=r"did not bind .* opening the store \(7s STUCK\)"):
-            _start(tmp_path)
-    assert "[COMPOSE] phase: opening the store" in caplog.text
+    with pytest.raises(RuntimeError, match=rf"did not bind 127\.0\.0\.1:{wheel.port} .* what it was doing"):
+        _start(tmp_path)
     assert not (tmp_path / INSTALL_MARKER).exists()
     assert not any(name.endswith("provider") or name.startswith("sync") for name, _ in wheel.calls)
 

@@ -4,10 +4,8 @@ Pre-2.9.0 this module was the agent's sqlite-direct CRUD over `graph_nodes`
 and `graph_edges`. Post-2.9.0 every function routes through the
 `ciris-persist` Engine — agent owns the typing, persist owns the storage.
 
-ServiceInitializer calls `set_persist_engine(engine)` after the post-A0a
-migration (CIRISAgent#763 Lane A) wires `cirisgraph_*` with the agent's
-existing data. After that, all callers of this module talk to persist
-transparently.
+`initialize_database` calls `set_persist_engine(engine)` once the engine is
+made. After that, all callers of this module talk to persist transparently.
 
 `db_path` arguments are accepted for signature compatibility but ignored
 — persist's Engine owns its own DSN. Tests that need to redirect storage
@@ -29,9 +27,10 @@ from pathlib import Path
 from typing import Any, Iterator, List, Mapping, Optional, Tuple, Union
 
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
-from ciris_engine.logic.persistence._substrate import Engine, NotFound  # one-wheel seam (#896)
+from ciris_engine.logic.persistence._substrate import Conflict, Engine, NotFound  # one-wheel seam (#896)
 
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
+from ciris_engine.schemas.persistence.agent_records import AgentPut, StoredNode
 from ciris_engine.schemas.services.graph_core import (
     GraphEdge,
     GraphEdgeAttributes,
@@ -40,7 +39,9 @@ from ciris_engine.schemas.services.graph_core import (
     NodeType,
 )
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.persistence.models.kept_nodes import is_kept, looks_like_a_note
 from ciris_engine.logic.persistence.store_writes import store_writes
+from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +63,9 @@ _engine_dsn: Optional[str] = None
 def set_persist_engine(engine: Engine, dsn: Optional[str] = None) -> None:
     """Wire the agent's PersistEngine into the persistence module.
 
-    Called by ServiceInitializer post-A0a on first 2.9.0 boot. After this
-    call, every function in this module routes through persist's typed
-    API instead of legacy sqlite. The DSN argument is informational —
-    used in error messages — and may be `None` for in-memory engines.
+    After this call, every function in this module routes through persist's
+    typed API. The DSN argument is informational — used in error messages —
+    and may be `None` for in-memory engines.
     """
     global _engine, _engine_dsn
     _engine = engine
@@ -129,6 +129,9 @@ _SCOPE_TO_PERSIST = {
 }
 _SCOPE_FROM_PERSIST = {v: k for k, v in _SCOPE_TO_PERSIST.items()}
 
+#: Every scope a node can be in, in persist's words.
+PERSIST_SCOPES = tuple(_SCOPE_FROM_PERSIST)
+
 
 def _to_persist_scope(scope: GraphScope) -> str:
     return _SCOPE_TO_PERSIST[scope.value]
@@ -141,6 +144,7 @@ def _from_persist_scope(scope_str: str) -> GraphScope:
 # ---------------------------------------------------------------------------
 # JSON helpers.
 # ---------------------------------------------------------------------------
+
 
 class DateTimeEncoder(json.JSONEncoder):
     """Custom JSON encoder that handles datetime objects and Pydantic models."""
@@ -259,108 +263,162 @@ def _edge_from_persist_json(blob: Any, fallback_scope: Optional[GraphScope] = No
 # Node CRUD.
 # ---------------------------------------------------------------------------
 
-def add_graph_node(
-    node: GraphNode,
-    time_service: TimeServiceProtocol
+#: How often a write is made again over a node that changed while it was being made.
+ATTEMPTS = 5
 
+#: Why a node the agent keeps has no record where trying again will not make one. For the other reasons (nobody owns
+#: the agent yet, its key's record has ended) every node is put again once there can be records
+#: (``persistence.models.agent_graph``).
+STAYS_HERE = frozenset({"too_large", "newer_form"})
+
+#: Why an edge is not written at all.
+NODE_FORGOTTEN = "node_forgotten"
+
+
+def keeps_records(engine: Engine) -> bool:
+    """Whether this wheel records what the agent keeps (ciris-server 0.7.11). Until the pinned one does, every node is
+    this store's alone, as it always was."""
+    return callable(getattr(type(engine), "agent_graph_put_node", None))
+
+
+def _wall_clock_iso(time_service: Optional[TimeServiceProtocol]) -> str:
+    """The time service's now, or a fresh one: tests pass AsyncMock time services whose ``now()`` is a coroutine, and a
+    misbehaving one must never block a persist write."""
+    if time_service is not None:
+        try:
+            v = time_service.now()
+            if hasattr(v, "isoformat"):
+                return str(v.isoformat())
+        except Exception as exc:
+            logger.debug("time_service.now() unusable, using wall clock: %s", exc)
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _stored(blob: Any) -> StoredNode:
+    """What persist answers for a node: its JSON, or already a dict."""
+    return StoredNode.model_validate_json(blob) if isinstance(blob, str) else StoredNode.model_validate(blob)
+
+
+def _node_before(engine: Engine, node: GraphNode) -> Optional[StoredNode]:
+    """The node as the store has it, before it is written over. Persist answers None, and raises nothing, for a row
+    that is not there."""
+    try:
+        blob = engine.cirisgraph_get_node(node.id, _to_persist_scope(node.scope))
+        return None if blob is None else _stored(blob)
+    except NotFound:
+        return None
+    except Exception:
+        logger.exception("read-before-upsert failed for node %s/%s", node.id, node.scope.value)
+        return None
+
+
+def _is_later(iso_str: str, than: Optional[str]) -> bool:
+    """Whether one RFC 3339 time is later than another; False where either cannot be read."""
+    try:
+        a, b = (datetime.fromisoformat(str(_ensure_tz(t)).replace("Z", "+00:00")) for t in (iso_str, than))
+        return a > b
+    except ValueError:
+        return False
+
+
+def _said_at(
+    node: GraphNode, before: Optional[StoredNode], kept: bool, time_service: Optional[TimeServiceProtocol]
 ) -> str:
+    """The time a write is dated.
+
+    Of a node the agent keeps, each attribute stands as it was said last, in whichever place that was. A change dated
+    no later than the node it is made to would lose to it, so it is dated now."""
+    if node.updated_at is None:
+        return _wall_clock_iso(time_service)
+    given = node.updated_at if isinstance(node.updated_at, str) else node.updated_at.isoformat()
+    if kept and before is not None and not _is_later(given, before.updated_at):
+        return datetime.now(timezone.utc).isoformat()
+    return given
+
+
+def _payload_over(
+    node: GraphNode, before: Optional[StoredNode], kept: bool, time_service: Optional[TimeServiceProtocol]
+) -> JSONDict:
+    """The node as persist takes it, its attributes merged into the stored ones, which are not lost."""
+    attributes: Any = node.attributes
+    if hasattr(attributes, "model_dump"):
+        attributes = attributes.model_dump()
+    elif not isinstance(attributes, dict):
+        attributes = {}
+    if before is not None and isinstance(before.attributes, dict):
+        attributes = {**before.attributes, **attributes}
+    return {
+        "node_id": node.id,
+        "scope": _to_persist_scope(node.scope),
+        "node_type": node.type.value,
+        # A dict: persist json.dumps it once when storing, and a pre-encoded JSON string would be encoded twice (the
+        # column held '"{\\"key\\":...}"' instead of '{"key":...}'). The round trip coerces datetimes to ISO strings.
+        "attributes": json.loads(json.dumps(attributes, cls=DateTimeEncoder)),
+        "version": (before.version + 1) if before is not None else (node.version or 1),
+        "updated_by": node.updated_by or "system",
+        # Both times must be RFC 3339 with a zone: _ensure_tz appends 'Z' to a naive one.
+        "updated_at": _ensure_tz(_said_at(node, before, kept, time_service)),
+        # Persist's decoder requires it. An update keeps the stored one, an insert stamps now. Persist may override it
+        # with its own now() anyway (see CIRISPersist#49).
+        "created_at": _ensure_tz(before.created_at if before is not None else _wall_clock_iso(time_service)),
+    }
+
+
+def _stayed_out(put: AgentPut) -> None:
+    """Once there can be records again, everything the agent keeps is put once more, and this with it."""
+    if put.reason not in STAYS_HERE and put.reason != NODE_FORGOTTEN:
+        from ciris_engine.logic.persistence.models.agent_graph import something_stayed_out
+
+        something_stayed_out()
+
+
+def _put_kept_node(engine: Engine, payload: JSONDict, expected_version: int) -> None:
+    """Write a node the agent keeps in every place it runs in: into this store's graph, and into its record."""
+    put = AgentPut.model_validate_json(engine.agent_graph_put_node(json.dumps(payload), expected_version))
+    if not put.recorded:
+        level = logging.WARNING if put.reason in STAYS_HERE else logging.DEBUG
+        logger.log(level, "node %s/%s is on this device alone: %s", payload["node_id"], payload["scope"], put.reason)
+        _stayed_out(put)
+
+
+def _write_node(node: GraphNode, time_service: Optional[TimeServiceProtocol]) -> bool:
+    """Write the node over what the store has. Whether it was there before.
+
+    What is read is not locked: another writer here, or another place's words brought to this graph, can come in
+    between. Persist refuses the write then, and it is made again over what is there now."""
+    engine = _get_engine()
+    kept = is_kept(node.type, node.id) and keeps_records(engine)
+    for attempt in range(1, ATTEMPTS + 1):
+        before = _node_before(engine, node)
+        payload = _payload_over(node, before, kept, time_service)
+        # Optimistic concurrency: the version that was read, 0 for a node that is new.
+        expected_version = before.version if before is not None else 0
+        try:
+            if kept:
+                _put_kept_node(engine, payload, expected_version)
+            else:
+                engine.cirisgraph_upsert_node(json.dumps(payload), expected_version)
+        except Conflict:
+            if attempt < ATTEMPTS:
+                logger.debug("node %s/%s changed while it was written: once more", node.id, node.scope.value)
+                continue
+            raise
+        return before is not None
+    raise RuntimeError("unreachable: the last attempt returns or raises")
+
+
+def add_graph_node(node: GraphNode, time_service: TimeServiceProtocol) -> str:
     """Insert or update a graph node, merging attributes if it exists.
 
-    Goes through `engine.cirisgraph_upsert_node`. Optimistic concurrency
-    via `expected_version` — if the row exists we pass its current
-    version; otherwise 0.
+    A node the agent keeps in every place it runs in (``kept_nodes.is_kept``) goes into its record as well.
 
     When a new USER node is inserted for somebody who has no agreement yet,
     their TEMPORARY one is created with it (recursively through this same
     function), so that nobody is remembered without an end.
     """
-    engine = _get_engine()
-    scope_str = _to_persist_scope(node.scope)
-
-    # Lazy wall-clock: persist's decoder requires non-null updated_at /
-    # created_at, but only ask time_service.now() if we actually need it
-    # AND it returns something usable. Tests sometimes pass AsyncMock
-    # time_services whose .now() returns a coroutine that breaks
-    # .isoformat() — fall back to a fresh tz-aware now() in that case.
-    def _wall_clock_iso() -> str:
-        if time_service is not None:
-            try:
-                v = time_service.now()
-                if hasattr(v, "isoformat"):
-                    return str(v.isoformat())
-            except Exception as exc:
-                # A misbehaving time_service (e.g. an AsyncMock whose .now()
-                # returns a coroutine) must never block a persist write —
-                # fall through to a fresh wall-clock now() below.
-                logger.debug("time_service.now() unusable, using wall clock: %s", exc)
-        return datetime.now(timezone.utc).isoformat()
-
-    new_attrs_dict: Any
-    if hasattr(node.attributes, "model_dump"):
-        new_attrs_dict = node.attributes.model_dump()
-    elif isinstance(node.attributes, dict):
-        new_attrs_dict = node.attributes
-    else:
-        new_attrs_dict = {}
-
-    # Optimistic concurrency: read-then-upsert. Merge attributes when the
-    # row exists so existing keys aren't lost (matches legacy semantics).
-    # Persist returns None (not raise NotFound) when the row is missing.
-    expected_version = 0
-    existing_node = False
-    existing_created_at: Optional[str] = None
+    _get_engine()  # not wired yet: said as that, and not counted as a failed write
     try:
-        existing_blob = engine.cirisgraph_get_node(node.id, scope_str)
-        if existing_blob is not None:
-            existing = json.loads(existing_blob) if isinstance(existing_blob, str) else existing_blob
-            existing_node = True
-            expected_version = existing.get("version", 0)
-            existing_created_at = existing.get("created_at")
-            existing_attrs_field = existing.get("attributes")
-            if isinstance(existing_attrs_field, str):
-                existing_attrs = json.loads(existing_attrs_field) if existing_attrs_field else {}
-            else:
-                existing_attrs = existing_attrs_field or {}
-            if isinstance(existing_attrs, dict) and isinstance(new_attrs_dict, dict):
-                new_attrs_dict = {**existing_attrs, **new_attrs_dict}
-    except NotFound:
-        existing_node = False
-    except Exception:
-        logger.exception("read-before-upsert failed for node %s/%s", node.id, node.scope.value)
-        existing_node = False
-
-    if isinstance(node.updated_at, str):
-        updated_at_str = node.updated_at
-    elif node.updated_at is not None:
-        updated_at_str = node.updated_at.isoformat()
-    else:
-        updated_at_str = _wall_clock_iso()
-
-    # Pass attributes as a dict — persist json.dumps it once when
-    # storing. Passing a pre-encoded JSON string double-encodes
-    # (column ends up containing '"{\\"key\\":...}"' instead of '{"key":...}').
-    # Round-trip through DateTimeEncoder + json.loads coerces datetime
-    # values to ISO strings while keeping the outer shape as a dict.
-    attrs_for_payload = json.loads(json.dumps(new_attrs_dict, cls=DateTimeEncoder))
-
-    payload = {
-        "node_id": node.id,
-        "scope": scope_str,
-        "node_type": node.type.value,
-        "attributes": attrs_for_payload,
-        "version": (expected_version + 1) if existing_node else (node.version or 1),
-        "updated_by": node.updated_by or "system",
-        # Both updated_at and created_at must be RFC 3339 (tz-aware);
-        # _ensure_tz appends 'Z' if the caller's isoformat was naive.
-        "updated_at": _ensure_tz(updated_at_str),
-        # Required by persist's GraphNode decoder. On update we preserve
-        # the existing created_at; on insert we stamp now. Persist may
-        # override with its own now() anyway (see CIRISPersist#49).
-        "created_at": _ensure_tz(existing_created_at if existing_node else _wall_clock_iso()),
-    }
-
-    try:
-        engine.cirisgraph_upsert_node(json.dumps(payload), expected_version)
+        existing_node = _write_node(node, time_service)
     except Exception as exc:
         store_writes.failed(exc)
         logger.exception("Failed to upsert graph node %s/%s", node.id, node.scope.value)
@@ -389,11 +447,7 @@ def _give_new_person_an_agreement(node: GraphNode, time_service: TimeServiceProt
         logger.warning("Could not create the agreement of a new person: %s", e)
 
 
-def get_graph_node(
-    node_id: str,
-    scope: GraphScope
-
-) -> Optional[GraphNode]:
+def get_graph_node(node_id: str, scope: GraphScope) -> Optional[GraphNode]:
     """Fetch a single graph node by (node_id, scope). None on miss.
 
     Persist's `cirisgraph_get_node` returns None on miss (not raises) — we
@@ -412,18 +466,31 @@ def get_graph_node(
         return None
 
 
-def delete_graph_node(
-    node_id: str,
-    scope: GraphScope
-
-) -> int:
-    """Delete a graph node. Returns 1 if deleted, 0 if not found."""
-    engine = _get_engine()
+def _kept_here(engine: Engine, node_id: str, scope_str: str) -> Optional[bool]:
+    """Whether the node this store has under an id is one the agent keeps; None where it has none."""
+    blob = engine.cirisgraph_get_node(node_id, scope_str)
+    if blob is None:
+        return None
     try:
+        return is_kept(NodeType(_stored(blob).node_type), node_id)
+    except ValueError:  # a type this agent does not know
+        return False
+
+
+def delete_graph_node(node_id: str, scope: GraphScope) -> int:
+    """Delete a graph node with its edges. Returns 1 if deleted, 0 if not found.
+
+    A node the agent keeps is forgotten: its content goes from every place the agent runs in, with whatever another of
+    them wrote of it without knowing."""
+    engine = _get_engine()
+    scope_str = _to_persist_scope(scope)
+    try:
+        if keeps_records(engine) and _kept_here(engine, node_id, scope_str) is not False:
+            return 1 if engine.agent_graph_forget_node(node_id, scope_str) else 0
         # hard=True: actually remove the row (vs soft-delete which persist
         # may support for cirislens audit retention — not our concern here).
         # It answers False for a node that is not there, and raises nothing.
-        return 1 if engine.cirisgraph_delete_node(node_id, _to_persist_scope(scope), True) else 0
+        return 1 if engine.cirisgraph_delete_node(node_id, scope_str, True) else 0
     except NotFound:
         return 0
     except Exception:
@@ -435,9 +502,33 @@ def delete_graph_node(
 # Edge CRUD.
 # ---------------------------------------------------------------------------
 
+
+def end_is_kept(engine: Engine, node_id: str, scope_str: str) -> bool:
+    """Whether an end of an edge is a node the agent keeps. The node can be in another scope than the edge, or be none
+    at all (the dream links its aspirations to the name ``agent_identity``): then its id has to say it."""
+    for scope in sorted(PERSIST_SCOPES, key=lambda s: s != scope_str):
+        kept = _kept_here(engine, node_id, scope)
+        if kept is not None:
+            return kept
+    return not looks_like_a_note(node_id)
+
+
+def _put_kept_edge(engine: Engine, payload: JSONDict) -> None:
+    """Write an edge between nodes the agent keeps: into this store's graph, and into its record."""
+    put = AgentPut.model_validate_json(engine.agent_graph_put_edge(json.dumps(payload)))
+    if put.reason == NODE_FORGOTTEN:
+        raise ValueError("the agent has forgotten one of the nodes this edge connects")
+    if not put.recorded:
+        level = logging.WARNING if put.reason in STAYS_HERE else logging.DEBUG
+        logger.log(level, "edge %s/%s is on this device alone: %s", payload["edge_id"], payload["scope"], put.reason)
+        _stayed_out(put)
+
+
 def add_graph_edge(edge: GraphEdge) -> str:
     """Insert or update a graph edge. Deterministic edge_id:
-    `{source}->{target}->{relationship}` (matches legacy semantics)."""
+    `{source}->{target}->{relationship}` (matches legacy semantics).
+
+    An edge between two nodes the agent keeps goes into a record too, and stays as it was first written."""
     engine = _get_engine()
     edge_id = f"{edge.source}->{edge.target}->{edge.relationship}"
     # Pull created_at from attributes if the caller provided one (legacy
@@ -458,41 +549,46 @@ def add_graph_edge(edge: GraphEdge) -> str:
     if created_at is None:
         created_at = datetime.now(timezone.utc).isoformat()
 
+    scope_str = _to_persist_scope(edge.scope)
     payload = {
         "edge_id": edge_id,
         "source_node_id": edge.source,
         "target_node_id": edge.target,
-        "scope": _to_persist_scope(edge.scope),
+        "scope": scope_str,
         "relationship": edge.relationship,
         "weight": edge.weight,
         "attributes": _attributes_to_payload(edge.attributes),
         "created_at": _ensure_tz(created_at),
     }
     try:
-        engine.cirisgraph_upsert_edge(json.dumps(payload))
+        if keeps_records(engine) and all(end_is_kept(engine, end, scope_str) for end in (edge.source, edge.target)):
+            _put_kept_edge(engine, payload)
+        else:
+            engine.cirisgraph_upsert_edge(json.dumps(payload))
     except Exception:
         logger.exception("Failed to upsert graph edge %s", edge_id)
         raise
     return edge_id
 
 
-def get_edges_for_node(
-    node_id: str,
-    scope: Optional[GraphScope] = None
-
-) -> List[GraphEdge]:
+def get_edges_for_node(node_id: str, scope: Optional[GraphScope] = None) -> List[GraphEdge]:
     """Get edges connected to a node. If scope is None, queries all 4
     scopes and merges — persist requires a scope per call."""
     engine = _get_engine()
     edges: List[GraphEdge] = []
-    scopes = [scope] if scope is not None else [
-        GraphScope.LOCAL, GraphScope.COMMUNITY, GraphScope.IDENTITY, GraphScope.ENVIRONMENT,
-    ]
+    scopes = (
+        [scope]
+        if scope is not None
+        else [
+            GraphScope.LOCAL,
+            GraphScope.COMMUNITY,
+            GraphScope.IDENTITY,
+            GraphScope.ENVIRONMENT,
+        ]
+    )
     for s in scopes:
         try:
-            blob = engine.cirisgraph_get_edges_for_node(
-                node_id, _to_persist_scope(s), "both", None
-            )
+            blob = engine.cirisgraph_get_edges_for_node(node_id, _to_persist_scope(s), "both", None)
             arr = json.loads(blob) if isinstance(blob, str) else blob
             for item in arr or []:
                 edges.append(_edge_from_persist_json(item, fallback_scope=s))
@@ -503,11 +599,7 @@ def get_edges_for_node(
     return edges
 
 
-def get_edges_for_nodes_batch(
-    node_ids: List[str],
-    scope: Optional[GraphScope] = None
-
-) -> List[GraphEdge]:
+def get_edges_for_nodes_batch(node_ids: List[str], scope: Optional[GraphScope] = None) -> List[GraphEdge]:
     """Get edges for multiple nodes, deduplicated by (source, target, relationship).
 
     Persist doesn't expose a batch edge query, so we iterate
@@ -530,6 +622,7 @@ def get_edges_for_nodes_batch(
 # ---------------------------------------------------------------------------
 # Node listing / querying.
 # ---------------------------------------------------------------------------
+
 
 def _query_nodes_paged(
     persist_scope: str,
@@ -580,7 +673,8 @@ def walk_nodes_with_age(scope: GraphScope, node_type: str) -> Iterator[Tuple[Gra
     cursor: Optional[str] = None
     while True:
         blob = engine.cirisgraph_query_nodes(
-            json.dumps({"scope": _to_persist_scope(scope), "node_type": node_type}), cursor, 500)
+            json.dumps({"scope": _to_persist_scope(scope), "node_type": node_type}), cursor, 500
+        )
         page = json.loads(blob) if isinstance(blob, str) else blob
         items = page.get("items", []) if isinstance(page, dict) else []
         for item in items:
@@ -616,9 +710,16 @@ def get_all_graph_nodes(
     of these top-level attributes with this value.
     """
     effective_limit = limit if limit is not None else 1000
-    scopes = [scope] if scope is not None else [
-        GraphScope.LOCAL, GraphScope.COMMUNITY, GraphScope.IDENTITY, GraphScope.ENVIRONMENT,
-    ]
+    scopes = (
+        [scope]
+        if scope is not None
+        else [
+            GraphScope.LOCAL,
+            GraphScope.COMMUNITY,
+            GraphScope.IDENTITY,
+            GraphScope.ENVIRONMENT,
+        ]
+    )
     nodes: List[GraphNode] = []
     for s in scopes:
         try:
@@ -640,5 +741,4 @@ def get_nodes_by_type(
     attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Return all nodes of a given type — thin wrapper over `get_all_graph_nodes`."""
-    return get_all_graph_nodes(
-        scope=scope, node_type=node_type, limit=limit, offset=offset, attributes=attributes)
+    return get_all_graph_nodes(scope=scope, node_type=node_type, limit=limit, offset=offset, attributes=attributes)

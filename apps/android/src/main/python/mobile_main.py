@@ -1339,7 +1339,10 @@ def _say_if_storage_is_full(error: Exception) -> None:
 
     if type(error).__name__ == "DiskSpaceError":
         return
-    free_mb = shutil.disk_usage(CHAQUOPY_BASE_PATH if os.path.isdir(CHAQUOPY_BASE_PATH) else "/data").free / 1048576
+    try:
+        free_mb = shutil.disk_usage(CHAQUOPY_BASE_PATH if os.path.isdir(CHAQUOPY_BASE_PATH) else "/data").free / 1048576
+    except OSError:
+        return  # not known; what failed is said all the same
     if free_mb < 100:
         print(f"[FATAL_CODE] disk_space free_mb={free_mb:.1f} required_mb=250", flush=True)
 

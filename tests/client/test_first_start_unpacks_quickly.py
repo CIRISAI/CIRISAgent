@@ -169,3 +169,16 @@ def test_a_start_that_fails_with_no_room_left_says_so(
     start["_say_if_storage_is_full"](type(error, (Exception,), {})("write failed"))
     line = "[FATAL_CODE] disk_space free_mb=27.0 required_mb=250\n"
     assert capsys.readouterr().out == (line if said else "")
+
+
+def test_not_knowing_how_much_is_free_hides_no_reason(
+    start: Dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It is asked while a failure is being told, which has to go on."""
+
+    def unknown(path: str) -> None:
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(shutil, "disk_usage", unknown)
+    start["_say_if_storage_is_full"](OSError("write failed"))
+    assert capsys.readouterr().out == ""

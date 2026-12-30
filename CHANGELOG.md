@@ -5,6 +5,21 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.6] - not released yet
+
+### Added
+**The assistant can do more from the first minute, without a key and without a bill.**
+- **The weather, anywhere in the world:** what it is like now, the next nine days, hour by hour, sunrise and sunset, in the units you use. Until now the forecast was for the United States only, and there it told the first half-day as "now" (CIRISAgent#1522). From MET Norway, else Open-Meteo.
+- **Official warnings for 150 countries,** from their own weather services, in your language where they write in it. When nobody could look, the assistant says so; it used to say that there are none.
+- **Places and ways.** Find an address, a landmark or the next pharmacy, by car, bicycle, on foot, or by train and bus with their times. How far it is works without a network (CIRISAgent#1523).
+- **The web.** Search it, read a page or a PDF, hear the news of public broadcasters.
+- **Reminders and timers.** "Remind me at six", "ten minutes for the eggs", "every Monday and Thursday at eight". They survive a restart (CIRISAgent#1524).
+- The setup can show a switch for each, with whom it asks and what it tells them. Switched off, a tool is gone at once; until now it went on until the next start.
+- Who runs a SearXNG, a YaCy peer or a map server of their own can name it: docs/FREE_TOOLS.md. The European weather forecast can also be read from IPFS.
+
+### Changed
+- **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.
+
 ## [3.1.5] - 2026-12-30
 
 On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and computer you make calls with:** the first point below only works fully when both sides have this version. The server has notes of its own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.11

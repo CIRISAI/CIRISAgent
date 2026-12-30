@@ -310,7 +310,7 @@ def smoke(archive: Path) -> None:
         code = "import sys; from ciris_engine.desktop_launcher import find_java; j = find_java(); print(j); assert j and j.startswith(sys.argv[1]), j"
         _run([str(python), "-c", code, str(dest / manifest["jre"])], env=env)
     if manifest["desktop"]:
-        code = "import ciris_engine, pathlib; p = pathlib.Path(ciris_engine.__file__).parent / 'desktop_app'; jars = sorted(p.glob('CIRIS-*.jar')); print(jars); assert jars"
+        code = "from ciris_engine.desktop_launcher import client_jar, find_desktop_jar; j = find_desktop_jar(); print(j); assert j, client_jar()[1]"
         _run([str(python), "-c", code], env=env)
     print(f"OK: {archive.name} runs from {dest}")
 

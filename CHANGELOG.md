@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.
+- **A smaller download.** The desktop app comes with CIRIS once and no longer twice: with `pip` that is 80 to 87 MB less, and 83 MB less on the disk. There is one package for every system now, so on a Mac with an Intel processor `pip install ciris-agent` brings the desktop app too.
 
 ## [3.1.5] - 2026-12-30
 

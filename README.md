@@ -133,13 +133,14 @@ other dual license, for anyone.
 ## Code signing policy
 
 Windows installers are signed with Azure Artifact Signing, and the publisher they show is
-CIRIS L3C. This policy takes effect with the first signed release. An installer without a
-signature was released before it.
+CIRIS L3C. 3.1.5 is the first signed release. An installer without a signature was
+released before it.
 
 - **What is signed:** `CIRIS-Setup-<version>-x64.exe`, built by GitHub Actions from a
   release tag of this repository and attached to its
-  [releases](https://github.com/CIRISAI/CIRISAgent/releases). The third-party Python and
-  Java files inside it keep their own signatures, or none.
+  [releases](https://github.com/CIRISAI/CIRISAgent/releases), and since the release after
+  3.1.5 its uninstaller too. The third-party Python and Java files inside it keep their
+  own signatures, or none.
 - **Committers and reviewers:** [Eric Moore](https://github.com/emooreatx)
 - **Approvers:** [Eric Moore](https://github.com/emooreatx)
 - **Review:** a change proposed by anyone else is reviewed by a committer before it is

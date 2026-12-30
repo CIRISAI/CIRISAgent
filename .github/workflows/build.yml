@@ -1071,6 +1071,7 @@ jobs:
       server_ref: v0.7.11
     permissions:
       contents: read
+      id-token: write   # lets the installer job log in to Azure by OIDC when it signs
 
   # The tag is the release's source of truth, and it must agree with the code.
   # Every publishing job needs this AND repeats the tag condition in its own

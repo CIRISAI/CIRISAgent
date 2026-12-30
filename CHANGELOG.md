@@ -5,7 +5,7 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.1.5] - unreleased
+## [3.1.5] - 2026-12-30
 
 On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and computer you make calls with:** the first point below only works fully when both sides have this version. The server has notes of its own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.11
 
@@ -42,7 +42,7 @@ On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and c
 - **If only one of you has this version, a call with a phone that has a lot to catch up on can still take long.**
 - **When a device loses the internet several times within a few minutes, it can take up to five minutes until a call reaches it again.** That was so before.
 - **One assistant on several devices has no page in the app yet.**
-- **A group needs a moderator, usually the person who founded it.** When the last one leaves, or has left already, the others can still read everything, but nobody can write. Start a new group with the others then. The app can't name a second moderator yet.
+- **A group of three or more needs a moderator, usually the person who founded it.** When the last one leaves, or has left already, the others can still read everything, but nobody can write. Start a new group with the others then. The app can't name a second moderator yet.
 - **If you want to start over on one of several devices, update all of them first, and take one that you added later.** Then add it again. The device you set up first holds your key: after starting over there, your devices do not find each other again (CIRISServer#1161). That was so before.
 - The other limits of 3.1.4 below still hold.
 

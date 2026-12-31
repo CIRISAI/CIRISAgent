@@ -411,8 +411,10 @@ def inject_graph_audit_service_to_handlers(
     # Search all handlers in the logger hierarchy
     loggers_to_check = [target_logger]
 
-    # Also check all existing loggers
-    for name in logging.Logger.manager.loggerDict:
+    # Also check all existing loggers. Over a copy of the names: other threads make loggers while this runs (the
+    # substrate's log callback makes one for each of its modules the first time it speaks), and walking the table
+    # itself then ends in "dictionary changed size during iteration", which stopped the whole start.
+    for name in list(logging.Logger.manager.loggerDict):
         logger_obj = logging.getLogger(name)
         if logger_obj not in loggers_to_check:
             loggers_to_check.append(logger_obj)

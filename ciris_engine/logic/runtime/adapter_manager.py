@@ -509,6 +509,8 @@ class RuntimeAdapterManager(AdapterManagerInterface):
 
     async def _cleanup_adapter_from_runtime(self, adapter_id: str, instance: AdapterInstance) -> None:
         """Remove adapter from runtime.adapters list and clean up references - fail fast on issues."""
+        from ciris_engine.logic.context.system_snapshot_helpers import get_enrichment_cache
+
         # Stop adapter if running
         if instance.is_running:
             await instance.adapter.stop()
@@ -517,6 +519,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
         # Unregister services
         self._unregister_adapter_services(instance)
         await prime_enabled_tools(force=True)
+        get_enrichment_cache().forget(instance.adapter_type)  # what a switched-off tool said is not of now
 
         # Remove from runtime adapters list (if present)
         if hasattr(self.runtime, "adapters"):
@@ -1160,8 +1163,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             from ciris_engine.logic.context.system_snapshot_helpers import (
                 _collect_available_tools,
                 _collect_enrichment_tools,
-                _execute_enrichment_tool,
-                _get_tool_providers,
+                _run_context_enrichment_tools,
                 enrichment_cache_subject,
                 get_enrichment_cache,
             )
@@ -1181,36 +1183,13 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 logger.debug(f"No context_enrichment tools in adapter {instance.adapter_id}")
                 return
 
-            # Execute enrichment tools and cache results
-            cache = get_enrichment_cache()
-            # Use _get_tool_providers to get (instance, adapter_name) tuples
-            tool_providers = _get_tool_providers(self.runtime.service_registry)
             # Through the dispatch gate, as the system: no task owns this warm (#1366 item 19).
-            bus_manager = getattr(self.runtime, "bus_manager", None)
-            tool_bus = getattr(bus_manager, "tool", None) if bus_manager is not None else None
             subject = enrichment_cache_subject(available_tools, f"adapter-load:{instance.adapter_id}")
-
-            for adapter_type, tool in enrichment_tools:
-                tool_key = f"{adapter_type}:{tool.name}"
-                try:
-                    # Skip if already cached
-                    if cache.get(tool_key) is not None:
-                        continue
-
-                    _, result = await _execute_enrichment_tool(
-                        tool_providers, adapter_type, tool, tool_bus=tool_bus, subject=subject
-                    )
-                    if result is not None:
-                        params = tool.context_enrichment_params or {}
-                        ttl_raw = params.get("_cache_ttl")
-                        ttl = float(ttl_raw) if isinstance(ttl_raw, (int, float)) else None
-                        cache.set(tool_key, result, ttl)
-                        logger.info(f"[ENRICHMENT_CACHE] Cached {tool_key} after adapter load")
-                except Exception as e:
-                    logger.warning(f"[ENRICHMENT_CACHE] Failed to cache {tool_key}: {e}")
+            await _run_context_enrichment_tools(self.runtime, available_tools, subject=subject)
 
             logger.info(
-                f"[ENRICHMENT_CACHE] Refreshed cache after loading {instance.adapter_id}, " f"stats: {cache.stats}"
+                f"[ENRICHMENT_CACHE] Refreshed cache after loading {instance.adapter_id}, "
+                f"stats: {get_enrichment_cache().stats}"
             )
 
         except Exception as e:

@@ -19,8 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **The Windows installer and its uninstaller are signed.** Windows names CIRIS L3C as their publisher. The installer of 3.1.5 was signed after its release, its uninstaller not.
+- **The weather where you live is looked up when you ask for it.** Until now, the assistant also asked for it by itself, at each start and every few minutes while it was thinking.
 - **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.
 - **A smaller download.** The desktop app comes with CIRIS once and no longer twice: 80 to 87 MB less with `pip`, about 80 MB less in each installer for a computer, and 83 MB less on the disk. There is one package for every system now, so on a Mac with an Intel processor `pip install ciris-agent` brings the desktop app too.
+
+### Fixed
+- **A new place counts at once, and for everything.** If you changed where you are in the settings, the weather and the map went on with the old place until the next start, and the assistant itself was still told the one from the setup, for good. Where that has happened, this version puts it right by itself. You can also take your place back: `DELETE /v1/setup/location`; the app has no button for it yet (CIRISAgent#1525).
+- **"Refresh" really looks again,** and each reading of the weather or of your home says when it was taken.
 
 ## [3.1.5] - 2026-12-30
 

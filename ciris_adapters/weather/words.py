@@ -47,6 +47,13 @@ class Moment(BaseModel):
     rain: str = Field("", description="Rain or snow in this hour, or in these six")
     chance_of_rain: str = ""
 
+    def in_a_line(self) -> str:
+        """As somebody would say it: "18 °C, light rain, 0.6 mm (chance 60%), wind 14 km/h from the south-west"."""
+        rain = "no rain" if self.rain == "none" else self.rain
+        if self.chance_of_rain:
+            rain += f" (chance {self.chance_of_rain})"
+        return ", ".join(filter(None, (self.temperature, self.conditions, rain, self.wind and f"wind {self.wind}")))
+
 
 class Day(BaseModel):
     """What somebody is told of a day."""
@@ -85,6 +92,19 @@ def moment(span: Span, zone: tzinfo, units: Units) -> Moment:
         rain=units.rain(span.rain) if span.rain > 0 else "none",
         chance_of_rain=f"{round(span.rain_chance)}%" if span.rain_chance is not None else "",
     )
+
+
+def by_the_hour(spans: List[Span], zone: tzinfo, units: Units, today: date) -> Dict[str, str]:
+    """Each hour in a line, under its time: "15:00", and "Friday 03:00" when that is another day than ``today``."""
+    told: Dict[str, str] = {}
+    for span in spans:
+        at = span.at.astimezone(zone)
+        time = f"{at:%H:%M}" if at.date() == today else f"{at:%A %H:%M}"
+        if span.hours > 1:
+            time += f" to {(span.at + timedelta(hours=span.hours)).astimezone(zone):%H:%M}"
+        # In the night in which summer time ends, one hour comes twice.
+        told[f"{time} once more" if time in told else time] = moment(span, zone, units).in_a_line()
+    return told
 
 
 def _the_sky(spans: List[Span]) -> str:
@@ -163,4 +183,4 @@ def sun(day: date, latitude: float, longitude: float) -> Tuple[Optional[datetime
     return rise, set_
 
 
-__all__ = ["Day", "Moment", "Units", "days", "moment", "sun"]
+__all__ = ["Day", "Moment", "Units", "by_the_hour", "days", "moment", "sun"]

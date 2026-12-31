@@ -429,8 +429,9 @@ async def _fetch(about: OpenService, url: str, before: Optional[Answer], accept:
     except httpx.TimeoutException:
         raise _unreachable(about, "didn't answer in time") from None
     except httpx.HTTPError as error:
-        # Its kind only: the text of some errors holds the whole question.
-        raise _unreachable(about, f"can't be reached ({type(error).__name__})") from None
+        # Its kind only: the text of some errors holds the whole question. And only here: it is no word for a person.
+        logger.info("%s can't be reached: %s", about.title, type(error).__name__)
+        raise _unreachable(about, "can't be reached") from None
     _asker.failures.pop(about.name, None)
     answer = Answer(
         body=body,

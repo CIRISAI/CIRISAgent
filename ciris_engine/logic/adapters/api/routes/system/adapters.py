@@ -110,7 +110,9 @@ def _get_auto_loaded_adapters(service_registry: Any, seen_adapter_ids: set[str])
                     continue
                 adapter_name = metadata.get("adapter", "unknown")
                 adapter_id = f"{adapter_name}_auto"
-                logger.debug("[AUTO_LOADED]   provider[%d] adapter_name=%s adapter_id=%s", idx, adapter_name, adapter_id)
+                logger.debug(
+                    "[AUTO_LOADED]   provider[%d] adapter_name=%s adapter_id=%s", idx, adapter_name, adapter_id
+                )
                 if adapter_id not in seen_adapter_ids:
                     seen_adapter_ids.add(adapter_id)
                     auto_adapters.append(_create_auto_adapter_info(adapter_name, service_type))
@@ -777,13 +779,13 @@ async def get_context_enrichment_cache(
     """
     Get context enrichment cache data from adapters.
 
-    Returns cached results from adapter tools that have context_enrichment=True,
-    along with cache statistics. This data is ephemeral and refreshed periodically.
+    Returns cached results from adapter tools that have context_enrichment=True, when each was read,
+    and cache statistics. This data is ephemeral and refreshed periodically.
 
     ADMIN and above: it is where the owner lives, the weather there and the devices in the house.
 
     Args:
-        refresh: If True, refresh all enrichment tools before returning data.
+        refresh: If True, run each of these tools again first, whether or not what it said is still kept.
     """
     from ciris_engine.logic.context.system_snapshot_helpers import get_enrichment_cache, refresh_enrichment_cache
 
@@ -796,11 +798,13 @@ async def get_context_enrichment_cache(
 
         cache = get_enrichment_cache()
         enrichment_data = cache.get_all_entries()
+        read_at = {key: cache.cached_at(key) for key in enrichment_data}
         cache_stats = cache.stats
 
         return SuccessResponse(
             data=EnrichmentCacheResponse(
                 entries=enrichment_data,
+                cached_at={key: at for key, at in read_at.items() if at is not None},
                 stats=EnrichmentCacheStats(
                     entry_count=cache_stats.get("entries", 0),
                     hits=cache_stats.get("hits", 0),

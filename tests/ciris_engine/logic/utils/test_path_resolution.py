@@ -14,6 +14,7 @@ from ciris_engine.logic.utils.path_resolution import (
     get_ciris_home,
     get_config_dir,
     get_data_dir,
+    get_env_file_path,
     get_logs_dir,
     get_package_root,
     get_template_directory,
@@ -469,6 +470,26 @@ class TestValidateEnvVarName:
         assert _validate_env_var_name("VAR\nEVIL=bad") is False
         assert _validate_env_var_name("VAR;echo bad") is False
         assert _validate_env_var_name("$(whoami)") is False
+
+
+class TestWhereTheSettingsAre:
+    """The settings file is the one the setup writes and a start reads: in the home, whichever that is."""
+
+    def test_in_a_checkout_with_a_home_of_its_own(self, tmp_path, monkeypatch):
+        """It was looked for in the current folder, and what was changed there was not kept."""
+        checkout, home = tmp_path / "checkout", tmp_path / "home"
+        (checkout / ".git").mkdir(parents=True)
+        home.mkdir()
+        (checkout / ".env").write_text("A=1\n", encoding="utf-8")
+        monkeypatch.chdir(checkout)
+        monkeypatch.delenv("CIRIS_MANAGED", raising=False)
+        monkeypatch.setenv("CIRIS_HOME", str(home))
+        assert get_env_file_path() is None, "that of the checkout is another one's"
+        (home / ".env").write_text("A=1\n", encoding="utf-8")
+        assert get_env_file_path() == home / ".env"
+
+        monkeypatch.delenv("CIRIS_HOME")
+        assert get_env_file_path() == checkout / ".env", "without one, the checkout is the home"
 
 
 class TestSyncEnvVarSecurity:

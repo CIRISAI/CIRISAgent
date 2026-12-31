@@ -1069,9 +1069,12 @@ jobs:
       # The installer files of the server this release pins, not those on its main: those were older, and the installers
       # of 3.1.1 to 3.1.3 lack what the Mac says when it asks for the local network. check_version_alignment.py compares it.
       server_ref: v0.7.11
+      # The Windows installer and its uninstaller, as CIRIS L3C. The `windows-signing` environment asks the owner first:
+      # the Windows job waits for that, and with it the installers' way onto the release.
+      sign: true
     permissions:
       contents: read
-      id-token: write   # lets the installer job log in to Azure by OIDC when it signs
+      id-token: write   # lets the installer job log in to Azure by OIDC
 
   # The tag is the release's source of truth, and it must agree with the code.
   # Every publishing job needs this AND repeats the tag condition in its own
@@ -1130,6 +1133,19 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing CIRIS $VERSION from $TAG_NAME ($GITHUB_SHA)"
+
+      - name: Can the Windows installer be signed with the pinned server's files
+        run: |
+          set -euo pipefail
+          # Inno Setup reads there what to sign. With a server version that has nothing of the kind, the Windows job stops,
+          # and it would do so only after everything else is out.
+          ref=$(sed -nE 's/^ +server_ref: (v[0-9.]+)$/\1/p' .github/workflows/build.yml)
+          url="https://raw.githubusercontent.com/CIRISAI/CIRISServer/$ref/installers/desktop/windows/ciris.iss"
+          curl -fsS --retry 5 "$url" -o "$RUNNER_TEMP/ciris.iss"
+          if ! grep -q '^SignedUninstaller=yes' "$RUNNER_TEMP/ciris.iss"; then
+            echo "::error::the installer files of ciris-server $ref can't be signed: pin a server version with CIRISServer#1166"
+            exit 1
+          fi
 
       - name: Is there room on PyPI for one more release
         run: python3 tools/release/pypi_room.py --like-last ciris-agent

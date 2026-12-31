@@ -522,6 +522,11 @@ dependencies {
     implementation "androidx.camera:camera-view:1.4.2"
     implementation "com.google.zxing:core:3.5.4"
 
+    // Google's push service: the client's library names it in its manifest, and R8 stops on classes that are missing.
+    // Google is asked nothing before the person switches "Also when CIRIS is closed" on, and nothing at all in an app
+    // without the publisher's settings (the end of this file). Version: the client's own, in its aar.deps.txt.
+    implementation "com.google.firebase:firebase-messaging:24.1.2"
+
     implementation "com.yubico.yubikit:android:3.1.0"
     implementation "com.yubico.yubikit:piv:3.1.0"
     implementation "com.yubico.yubikit:core:3.1.0"
@@ -585,4 +590,25 @@ dependencies {
 
     // Google Play Integrity for device attestation
     implementation "com.google.android.play:integrity:1.4.0"
+}
+
+// Google's push service needs the publisher's Firebase settings. They are read from apps/android/google-services.json
+// where that file is there; it is the publisher's and never committed (.gitignore). Without it the app is built without
+// them: it has no push source then, asks Google nothing, and says that a closed phone is not told. Google's own Gradle
+// plugin is not used: it fails a build that has no such file, and these four strings are all it would write. The same
+// as in the client's own app (CIRISClient, client/androidApp/build.gradle).
+def fcmSettings = file("google-services.json")
+if (fcmSettings.exists()) {
+    def fcm = new groovy.json.JsonSlurper().parse(fcmSettings)
+    android.applicationVariants.all { variant ->
+        def client = fcm.client.find { it.client_info?.android_client_info?.package_name == variant.applicationId }
+        if (client == null) {
+            logger.warn("google-services.json names no app ${variant.applicationId}: ${variant.name} is built without Google's push service")
+            return
+        }
+        variant.resValue "string", "google_app_id", client.client_info.mobilesdk_app_id
+        variant.resValue "string", "gcm_defaultSenderId", fcm.project_info.project_number
+        variant.resValue "string", "project_id", fcm.project_info.project_id
+        variant.resValue "string", "google_api_key", client.api_key[0].current_key
+    }
 }

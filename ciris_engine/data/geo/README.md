@@ -1,11 +1,16 @@
 # The towns CIRIS knows without asking anybody
 
-`cities.db` is a SQLite file with 34,400 towns of the world: where each one is, its region, country and time zone, how
+`cities.dat` is a SQLite file with 34,400 towns of the world: where each one is, its region, country and time zone, how
 many people live there, and the names people have for it in every language and script, about 290,000 in all. The setup
 finds your town in it while you type, and the assistant finds "the weather in Köln" in it, on the device, without a
 network and without anybody learning what was asked.
 
 It is in git so that every install has it (`setup.py`, `ciris_engine.data`).
+
+It is a SQLite file and is not named `.db` on purpose. What is staged for the phones and for the file check
+(`tools/dev/stage_runtime.py`) leaves out every `.db`, because those are the databases a running agent writes. Under its
+old name, `cities.db`, the list was therefore missing from the Android app up to 3.1.5, and the town search found
+nothing there. The `__init__.py` beside it is what makes Android unpack the folder.
 
 ## Where it comes from
 
@@ -26,8 +31,8 @@ python -m tools.build_geo_db <that folder>
 ```
 
 With `countryInfo.txt` and `admin1CodesASCII.txt` in the folder the countries and regions are new as well; without them
-the ones in `cities.db` stay. Read what it prints under "New and big, is that so?": everybody can write into GeoNames,
-and a village is given a city's number now and then. Built again from the same file, `cities.db` is the same, byte for byte.
+the ones in `cities.dat` stay. Read what it prints under "New and big, is that so?": everybody can write into GeoNames,
+and a village is given a city's number now and then. Built again from the same file, `cities.dat` is the same, byte for byte.
 
 ## What is in it
 

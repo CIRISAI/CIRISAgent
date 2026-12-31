@@ -343,6 +343,13 @@ task injectChaquopyPackageMarkers {
                 }
             }
         }
+        // The list of towns has to be in the app, in a folder Chaquopy unpacks (SQLite needs a real file). Up to
+        // 3.1.5 it was not: it was named cities.db, and what is staged leaves out every .db. The town search then
+        // found nothing on Android, and said so as if no town had that name.
+        def towns = file("${buildDir}/python-src/ciris_engine/data/geo/cities.dat")
+        if (!towns.exists() || !new File(towns.parentFile, "__init__.py").exists()) {
+            throw new GradleException("The list of towns is not in the staged Python tree, or its folder is no package: ${towns}")
+        }
     }
 }
 

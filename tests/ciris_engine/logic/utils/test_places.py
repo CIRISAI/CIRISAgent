@@ -205,3 +205,38 @@ def test_a_place_says_each_part_of_its_name_once() -> None:
     assert Place(name="Berlin", region="Berlin", country="Germany", latitude=0, longitude=0).full_name == (
         "Berlin, Germany"
     )
+
+
+def test_the_list_says_whether_it_is_there(monkeypatch, tmp_path):
+    """Without a list every search finds nothing; whoever asks has to be able to tell that from "no such town"."""
+    from ciris_engine.logic.utils import places
+
+    assert places.towns_are_here()
+
+    monkeypatch.setattr(places, "GEO_DB_PATH", tmp_path / "none.dat")
+    assert not places.towns_are_here() and places.towns_typed("Paris") == []
+
+    (tmp_path / "torn.dat").write_bytes(b"this is no list of towns")
+    monkeypatch.setattr(places, "GEO_DB_PATH", tmp_path / "torn.dat")
+    assert not places.towns_are_here()
+
+
+def test_reading_the_list_never_writes_into_it(tmp_path):
+    """It is one of the files an install is checked by: opened so that SQLite cannot change it or lay files beside it."""
+    import hashlib
+
+    from ciris_engine.logic.utils import places
+
+    before = hashlib.sha256(places.GEO_DB_PATH.read_bytes()).hexdigest()
+    beside = sorted(p.name for p in places.GEO_DB_PATH.parent.iterdir())
+
+    assert places.towns_typed("Paris") and places.find_towns("Köln")
+    connection = places.open_towns()
+    try:
+        with pytest.raises(Exception):
+            connection.execute("CREATE TABLE never (x)")
+    finally:
+        connection.close()
+
+    assert hashlib.sha256(places.GEO_DB_PATH.read_bytes()).hexdigest() == before
+    assert sorted(p.name for p in places.GEO_DB_PATH.parent.iterdir()) == beside

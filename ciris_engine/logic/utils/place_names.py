@@ -1,7 +1,7 @@
 """How two names of a place are compared, however each of them is written.
 
 "MÜNCHEN" and "Munchen" are one name, and so are الإسكندرية and الاسكندريه, 紐約 and 纽约, ባሕር ዳር and ባህር ዳር, इन्दौर and इंदौर:
-people write what their keyboard has. ``data/geo/cities.db`` holds every name as ``as_compared`` gives it, so whoever
+people write what their keyboard has. ``data/geo/cities.dat`` holds every name as ``as_compared`` gives it, so whoever
 changes something here builds it anew with ``tools/build_geo_db.py``.
 """
 

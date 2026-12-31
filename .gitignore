@@ -10,8 +10,7 @@ __pycache__/
 *.pyo
 *.pyd
 *.db
-# Exception: cities.db is needed for location typeahead in pip installs
-!ciris_engine/data/geo/cities.db
+# The list of towns is ciris_engine/data/geo/cities.dat: not a .db, so that no rule here or in the staging leaves it out
 *.sqlite
 *.log
 logs/

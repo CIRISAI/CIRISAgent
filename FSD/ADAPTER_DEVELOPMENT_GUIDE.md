@@ -223,6 +223,13 @@ Tools can auto-run during context gathering to provide situational awareness:
 )
 ```
 
+Parameters that begin with `_` are for the engine:
+
+- `_cache_ttl`: for how many seconds an answer is good (30 to 900).
+- `_when_asked`: the tool tells somebody outside something of the person, their place for instance. It is then run when a
+  person asks to look again (`GET /v1/system/adapters/context-enrichment?refresh=true`), and by no start and no thought.
+- `_info_only`: only the description is shown, and the tool isn't run.
+
 **When to use context enrichment:**
 - Status/state queries (account balance, device states, system health)
 - List operations (available devices, accounts, items)

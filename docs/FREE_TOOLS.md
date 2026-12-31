@@ -19,6 +19,9 @@ and how to use services of your own.
 | News | BBC News, Deutsche Welle, tagesschau, ANSA | that somebody reads their feed |
 | Reminders, timers | nobody: your device | nothing |
 
+**None of them is asked just because CIRIS runs:** not at a start, and not to keep the assistant informed while it thinks.
+They are asked when the assistant uses the tool for something you want, or when you press Refresh on "Around you".
+
 Each request says that a CIRIS program asks, never who you are. There is no cookie, no account and no e-mail address in it.
 Like every connection it shows the address of your network.
 

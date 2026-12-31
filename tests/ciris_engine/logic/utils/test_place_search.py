@@ -44,15 +44,21 @@ async def test_a_landmark(open_answers: OpenAnswers) -> None:
     assert places[0].kind == "place of worship" and places[0].timezone == "Europe/Berlin"
 
 
-async def test_a_city_in_another_language_comes_before_a_hamlet_around_here(open_answers: OpenAnswers) -> None:
-    """ "München" isn't in our list, which says Munich."""
-    munich = found("Munich", 48.14, 11.58, "city", "city", state="Bavaria", country="Germany")
-    hamlet = found("München", 51.61, 13.31, "hamlet", "locality", country="Germany")
-    by_place = {"52.5": {"features": [hamlet]}}
-    open_answers.give(PHOTON, {"features": [munich, hamlet]})
-    open_answers.give(f"{PHOTON}/api/?q=M%C3%BCnchen&limit=5&lang=en&lat", by_place["52.5"])
-    places = await find_places("München", find_towns("Berlin")[0])
-    assert [p.name for p in places] == ["Munich", "München"] and places[0].kind == "city"
+async def test_a_town_under_its_name_in_another_language_is_asked_for_nowhere(open_answers: OpenAnswers) -> None:
+    assert [p.full_name for p in await find_places("München", find_towns("Berlin")[0])] == ["Munich, Bavaria, Germany"]
+    assert (await find_place("Москва"))[0].country_code == "RU" and (await find_place("東京"))[
+        0
+    ].timezone == "Asia/Tokyo"
+    assert not open_answers.asked
+
+
+async def test_a_village_the_list_does_not_have_comes_before_a_hamlet_around_here(open_answers: OpenAnswers) -> None:
+    village = found("Hallstatt", 47.56, 13.65, "village", "city", state="Upper Austria", country="Austria")
+    hamlet = found("Hallstatt", 51.61, 13.31, "hamlet", "locality", country="Germany")
+    open_answers.give(PHOTON, {"features": [village, hamlet]})
+    open_answers.give(f"{PHOTON}/api/?q=Hallstatt&limit=5&lang=en&lat", {"features": [hamlet]})
+    places = await find_places("Hallstatt", find_towns("Berlin")[0])
+    assert [p.region for p in places] == ["Upper Austria", ""] and places[0].kind == "city"
 
 
 async def test_a_shop_around_here_comes_before_one_far_away(open_answers: OpenAnswers) -> None:

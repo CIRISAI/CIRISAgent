@@ -10,7 +10,7 @@ and how to use services of your own.
 |---|---|---|
 | Weather, forecast | [MET Norway](https://api.met.no/doc/TermsOfService), then [Open-Meteo](https://open-meteo.com/en/terms), then IPFS (below) | the place, to a kilometre |
 | Official warnings | in the US the [National Weather Service](https://www.weather.gov/documentation/services-web-api); elsewhere the list of the [World Meteorological Organization](https://severeweather.wmo.int/note.html) | US: the place, to a kilometre. Elsewhere nothing: the whole list is fetched and searched on your device |
-| Towns | a list on your device ([GeoNames](https://www.geonames.org/)) | nothing |
+| Towns, under the names people have for them in any language | a list on your device ([GeoNames](https://www.geonames.org/), CC BY 4.0) | nothing |
 | Addresses, shops, what is near | [Photon](https://photon.komoot.io), then [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) | the words of the search, and roughly where you are (10 km); for "what is near" the place |
 | Ways by car, bicycle, on foot | [Valhalla and OSRM of FOSSGIS](https://www.fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/) | start and end |
 | Trains and buses | [Transitous](https://transitous.org) | start, end and time |

@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ciris_engine.logic.utils.env_file import on_one_line, set_env_values
 from ciris_engine.logic.utils.path_resolution import get_env_file_path
+from ciris_engine.logic.utils.places import towns_typed
 from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.types import JSONDict
 
@@ -108,115 +109,22 @@ def _search_locations_impl(
     Returns:
         LocationSearchResponse with matching cities
     """
-    if not GEO_DB_PATH.exists():
-        return LocationSearchResponse(results=[], query=q, count=0)
-
-    conn = _get_db_connection()
-    cursor = conn.cursor()
-
-    # Use FTS5 for fast prefix search
-    search_query = q.replace('"', '""')  # Escape quotes
-
-    try:
-        if country:
-            # Filter by country
-            cursor.execute(
-                """
-                SELECT c.id, c.name, c.ascii_name, c.country_code, c.admin1_code,
-                       c.latitude, c.longitude, c.population, c.timezone,
-                       co.name as country_name, a.name as region_name
-                FROM cities c
-                LEFT JOIN countries co ON c.country_code = co.code
-                LEFT JOIN admin1 a ON c.admin1_code = a.code
-                WHERE c.id IN (
-                    SELECT rowid FROM cities_fts WHERE cities_fts MATCH ?
-                )
-                AND c.country_code = ?
-                ORDER BY c.population DESC
-                LIMIT ?
-                """,
-                (f'"{search_query}"*', country.upper(), limit),
-            )
-        else:
-            cursor.execute(
-                """
-                SELECT c.id, c.name, c.ascii_name, c.country_code, c.admin1_code,
-                       c.latitude, c.longitude, c.population, c.timezone,
-                       co.name as country_name, a.name as region_name
-                FROM cities c
-                LEFT JOIN countries co ON c.country_code = co.code
-                LEFT JOIN admin1 a ON c.admin1_code = a.code
-                WHERE c.id IN (
-                    SELECT rowid FROM cities_fts WHERE cities_fts MATCH ?
-                )
-                ORDER BY c.population DESC
-                LIMIT ?
-                """,
-                (f'"{search_query}"*', limit),
-            )
-
-        rows = cursor.fetchall()
-    except sqlite3.OperationalError:
-        # Fallback to LIKE search if FTS fails
-        if country:
-            cursor.execute(
-                """
-                SELECT c.id, c.name, c.ascii_name, c.country_code, c.admin1_code,
-                       c.latitude, c.longitude, c.population, c.timezone,
-                       co.name as country_name, a.name as region_name
-                FROM cities c
-                LEFT JOIN countries co ON c.country_code = co.code
-                LEFT JOIN admin1 a ON c.admin1_code = a.code
-                WHERE (c.name LIKE ? OR c.ascii_name LIKE ?)
-                AND c.country_code = ?
-                ORDER BY c.population DESC
-                LIMIT ?
-                """,
-                (f"{q}%", f"{q}%", country.upper(), limit),
-            )
-        else:
-            cursor.execute(
-                """
-                SELECT c.id, c.name, c.ascii_name, c.country_code, c.admin1_code,
-                       c.latitude, c.longitude, c.population, c.timezone,
-                       co.name as country_name, a.name as region_name
-                FROM cities c
-                LEFT JOIN countries co ON c.country_code = co.code
-                LEFT JOIN admin1 a ON c.admin1_code = a.code
-                WHERE c.name LIKE ? OR c.ascii_name LIKE ?
-                ORDER BY c.population DESC
-                LIMIT ?
-                """,
-                (f"{q}%", f"{q}%", limit),
-            )
-        rows = cursor.fetchall()
-
-    results = []
-    for row in rows:
-        region_name = row["region_name"]
-        country_name = row["country_name"] or row["country_code"]
-
-        # Build display name
-        if region_name:
-            display_name = f"{row['name']}, {region_name}, {country_name}"
-        else:
-            display_name = f"{row['name']}, {country_name}"
-
-        results.append(
-            LocationResult(
-                city=row["name"],
-                region=region_name,
-                country=country_name,
-                country_code=row["country_code"],
-                latitude=row["latitude"],
-                longitude=row["longitude"],
-                population=row["population"],
-                timezone=row["timezone"],
-                display_name=display_name,
-            )
+    results = [
+        LocationResult(
+            city=town.name,
+            region=town.region or None,
+            country=town.country,
+            country_code=town.country_code,
+            latitude=town.latitude,
+            longitude=town.longitude,
+            population=town.population,
+            timezone=town.timezone or None,
+            display_name=_build_location_display(
+                f"{under} ({town.name})" if under else town.name, town.region, town.country
+            ),
         )
-
-    conn.close()
+        for town, under in towns_typed(q, country or "", limit)
+    ]
     return LocationSearchResponse(results=results, query=q, count=len(results))
 
 
@@ -228,14 +136,14 @@ async def search_locations(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=50, description="Maximum number of results")] = 10,
 ) -> LocationSearchResponse:
-    """Search for cities by name.
+    """Search for cities by name, while somebody types it, in any language and script.
 
-    Supports typeahead/autocomplete search with optional country filtering.
-    Results are sorted by population (largest cities first).
+    The largest come first; a town whose whole name was typed counts for more than its size. ``display_name`` begins with
+    the name the town was found under and has its own behind it, "München (Munich), Bavaria, Germany"; ``city`` is its own.
 
     Examples:
-    - /setup/location-search?q=New - Returns "New York", "New Delhi", "New Orleans", etc.
-    - /setup/location-search?q=Paris - Returns Paris, France and other cities named Paris
+    - /setup/location-search?q=New - Returns "New York City", "New Delhi", "New Orleans", etc.
+    - /setup/location-search?q=Paris, Tex - Returns Paris, Texas
     - /setup/location-search?q=Tok&country=JP - Returns Tokyo, Japan
     """
     return _search_locations_impl(q=q, country=country, limit=limit)

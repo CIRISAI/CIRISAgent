@@ -32,7 +32,7 @@ from .alerts import warnings_for
 from .ipfs_forecast import from_ipfs
 from .ipfs_forecast import is_ready as ipfs_is_ready
 from .sources import Forecast, Span, met_norway, open_meteo
-from .words import Units, days, moment
+from .words import Units, by_the_hour, days, moment
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +155,8 @@ class WeatherToolService:
                     category="weather",
                     when_to_use="The weather at home",
                     context_enrichment=True,
-                    context_enrichment_params={"_cache_ttl": 900.0},
+                    # The setup promises that nothing is sent before the person asks.
+                    context_enrichment_params={"_cache_ttl": 900.0, "_when_asked": True},
                 )
             )
         return {tool.name: tool for tool in tools}
@@ -277,22 +278,21 @@ class WeatherToolService:
         return {
             "place": place.full_name,
             "local_time": f"{now.astimezone(zone):%A %Y-%m-%d %H:%M}",
-            "now": moment(spans[first], zone, units).model_dump(exclude_defaults=True),
-            "next_hours": [
-                moment(s, zone, units).model_dump(exclude_defaults=True) for s in _some_hours(spans[first + 1 :])
-            ],
+            "now": moment(spans[first], zone, units).model_dump(exclude_defaults=True, exclude={"time"}),
+            "next_hours": by_the_hour(_some_hours(spans[first + 1 :]), zone, units, now.astimezone(zone).date()),
             **_source(forecast),
         }
 
     async def _at_home(self, place: Place, _: Dict[str, Any]) -> Dict[str, Any]:
-        """For the context of every thought: it keeps none waiting, and a missing network is no error of the agent's."""
+        """For whoever looks at it, and for the context of the thoughts after that: it keeps nobody waiting, and a missing
+        network is no error of the agent's."""
         try:
             return await asyncio.wait_for(self._now(place, {}), _FOR_THE_CONTEXT)
         except (NotAnswered, asyncio.TimeoutError) as error:
             why = str(error) if isinstance(error, NotAnswered) else "nobody answered in time"
             here = datetime.now(timezone.utc).astimezone(place.zone())
             told = {"place": place.full_name, "local_time": f"{here:%A %Y-%m-%d %H:%M}"}
-            return {**told, "weather": f"Not known at the moment: {why}. weather:current asks again."}
+            return {**told, "weather": f"Not known at the moment: {why}. Asking again later may help."}
 
     async def _forecast(self, place: Place, parameters: Dict[str, Any]) -> Dict[str, Any]:
         forecast = await forecast_for(place)
@@ -303,9 +303,11 @@ class WeatherToolService:
         told["days"] = [d.model_dump(exclude_defaults=True) for d in days(forecast, place, units, count, now)]
         if hour_by_hour:
             that_day = [span for span in forecast.spans if span.at.astimezone(zone).date().isoformat() == hour_by_hour]
-            told["hours"] = [moment(span, zone, units).model_dump(exclude_defaults=True) for span in that_day]
-            if not that_day:
-                told["hours"] = f"The forecast doesn't reach {hour_by_hour}"
+            told["hours"] = (
+                by_the_hour(that_day, zone, units, that_day[0].at.astimezone(zone).date())
+                if that_day
+                else f"The forecast doesn't reach {hour_by_hour}"
+            )
         return {**told, **_source(forecast)}
 
     async def _warnings(self, place: Place, _: Dict[str, Any]) -> Dict[str, Any]:

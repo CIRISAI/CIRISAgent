@@ -2,8 +2,9 @@
 
 import asyncio
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ from ciris_adapters.weather import Adapter
 from ciris_adapters.weather import service as weather
 from ciris_adapters.weather.service import WeatherToolService
 from ciris_adapters.weather.sources import Forecast, Span, sky_of_symbol
-from ciris_adapters.weather.words import Units, days, moment, sun
+from ciris_adapters.weather.words import Units, by_the_hour, days, moment, sun
 from ciris_engine.logic.utils.places import find_towns
 from ciris_engine.schemas.adapters.tools import ToolExecutionResult
 from tests.fixtures.open_services import OpenAnswers
@@ -63,7 +64,8 @@ async def test_the_weather_now_of_a_place_by_its_name(open_answers: OpenAnswers)
     now = result.data["now"]
     assert result.data["place"].startswith("Nairobi") and "Kenya" in result.data["place"]
     assert (now["temperature"], now["conditions"], now["wind"]) == ("6 °C", "cloudy", "18 km/h from the south-west")
-    assert now["rain"] == "none" and now["humidity"] == "81%" and len(result.data["next_hours"]) == 4
+    assert now["rain"] == "none" and now["humidity"] == "81%"
+    assert list(result.data["next_hours"].values()) == ["6 °C, cloudy, no rain, wind 18 km/h from the south-west"] * 4
     assert "MET Norway" in result.data["source"]
     # Two decimals are a kilometre: no more about the person than the weather needs
     assert open_answers.params(MET) == [{"lat": "-1.28", "lon": "36.82"}]
@@ -95,7 +97,6 @@ async def test_somebody_else_is_asked_when_the_first_does_not_answer(open_answer
     result = await tell("current", place="Nairobi")
     assert result.data is not None and "Open-Meteo" in result.data["source"]
     assert result.data["now"] == {
-        "time": result.data["now"]["time"],
         "temperature": "21 °C",
         "conditions": "light rain showers",
         "wind": "7 km/h from the east, gusts up to 32 km/h",
@@ -103,13 +104,15 @@ async def test_somebody_else_is_asked_when_the_first_does_not_answer(open_answer
         "rain": "0.4 mm",
         "chance_of_rain": "35%",
     }
+    line = "21 °C, light rain showers, 0.4 mm (chance 35%), wind 7 km/h from the east, gusts up to 32 km/h"
+    assert set(result.data["next_hours"].values()) == {line}
 
 
 async def test_nobody_answers(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(weather, "ipfs_is_ready", lambda: False)
     result = await tell("current", place="Nairobi")
     assert not result.success and result.data is None
-    assert result.error == "MET Norway can't be reached (ConnectError)"
+    assert result.error == "MET Norway can't be reached"
 
 
 async def test_the_person_chooses_whom_to_ask_first(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,7 +136,8 @@ async def test_the_next_days(open_answers: OpenAnswers) -> None:
     assert told[1]["sunrise"].startswith("06:") and told[1]["sunset"].startswith("18:")
     tomorrow = told[1]["day"].split()[1]
     hourly = await tell("forecast", place="Nairobi", by_hour=tomorrow)
-    assert hourly.data is not None and len(hourly.data["hours"]) == 24 and len(hourly.data["days"]) == 3
+    assert hourly.data is not None and len(hourly.data["days"]) == 3
+    assert list(hourly.data["hours"]) == [f"{hour:02}:00" for hour in range(24)]
     far_off = await tell("forecast", place="Nairobi", by_hour="2199-01-01")
     assert far_off.data is not None and far_off.data["hours"] == "The forecast doesn't reach 2199-01-01"
 
@@ -164,19 +168,23 @@ async def test_the_weather_at_home(open_answers: OpenAnswers, monkeypatch: pytes
     assert service.refresh_location() and not service.refresh_location()
     info = await service.get_tool_info("weather:my_location")
     assert info is not None and info.context_enrichment and "Nairobi" in info.description
+    assert info.context_enrichment_params is not None and info.context_enrichment_params["_when_asked"] is True
     result = await tell("my_location", service)
     assert result.data is not None and result.data["place"].startswith("Nairobi")
     left_out = await tell("current", service)
     assert left_out.data is not None and left_out.data["place"].startswith("Nairobi")
 
 
-async def test_no_thought_waits_for_the_weather(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
-    """It is asked for before every thought. A network that is gone, or that hangs, costs a line and no error."""
+async def test_nobody_waits_long_for_the_weather_at_home(
+    open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The app shows it, and the thoughts after that have it. A network that is gone, or that hangs, costs a line, in
+    words for a person, and no error."""
     monkeypatch.setenv("CIRIS_USER_CITY", "Nairobi")
     monkeypatch.setattr(weather, "ipfs_is_ready", lambda: False)
     gone = await tell("my_location")
     assert gone.success and gone.data is not None and gone.data["place"].startswith("Nairobi")
-    assert gone.data["weather"].startswith("Not known at the moment: MET Norway can't be reached")
+    assert gone.data["weather"] == "Not known at the moment: MET Norway can't be reached. Asking again later may help."
     monkeypatch.setattr(weather, "_FOR_THE_CONTEXT", 0.05)
 
     async def never(place: Any) -> Any:
@@ -186,6 +194,18 @@ async def test_no_thought_waits_for_the_weather(open_answers: OpenAnswers, monke
     hanging = await tell("my_location")
     assert hanging.data is not None and "nobody answered in time" in hanging.data["weather"]
     assert not (await tell("current", place="Xyzzyqqq")).success, "somebody who asks is told that it failed"
+
+
+def test_an_hour_has_a_name_of_its_own() -> None:
+    zone, units = ZoneInfo("Europe/Berlin"), Units()
+    start = datetime(2026, 10, 24, 22, tzinfo=timezone.utc)
+    spans = [Span(at=start + timedelta(hours=i), hours=1, temperature=5.0) for i in range(4)]
+    spans.append(Span(at=start + timedelta(hours=23), hours=6, temperature=5.0))
+    # Summer time ends in that night: 02:00 comes twice.
+    names = ["00:00", "01:00", "02:00", "02:00 once more", "22:00 to 04:00"]
+    assert list(by_the_hour(spans, zone, units, date(2026, 10, 25))) == names
+    assert list(by_the_hour(spans[:1], zone, units, date(2026, 10, 24))) == ["Sunday 00:00"]
+    assert by_the_hour(spans[:1], zone, units, date(2026, 10, 25)) == {"00:00": "5 °C, no rain"}
 
 
 # --- Warnings ---------------------------------------------------------------------------------------------------------

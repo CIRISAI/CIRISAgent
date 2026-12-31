@@ -82,6 +82,11 @@ class FreeHome(Story):
         answer: Dict[str, Any] = self.one.ask("GET", asked, None, 60)["data"]
         return answer
 
+    def nobody_was_asked(self, when: str) -> None:
+        """The setup says so: nothing is sent before the person asks."""
+        there = list(self.around()["entries"])
+        self.check(f"the weather is not looked up {when}", "weather:weather:my_location" not in there, str(there))
+
     def believed(self) -> Dict[str, str]:
         """Where each part of the assistant takes the person to be; empty where it says nothing."""
         readings = self.around(refresh=True)["entries"]
@@ -164,9 +169,11 @@ class FreeHome(Story):
         began = time.monotonic()
         said = one.says('$tool set_reminder text="water the plants" at=09:00 repeat=daily')
         self.check("a question is answered without the internet", bool(said), f"after {time.monotonic() - began:.1f} s")
+        self.nobody_was_asked("with a thought")
 
         self.again(one)
         self.looks("after a restart", list(FREE))
+        self.nobody_was_asked("at a start")
         planned = one.ask("GET", f"{BRAIN}/v1/scheduler/tasks")["data"]["tasks"]
         self.check(
             "the reminder is still there",

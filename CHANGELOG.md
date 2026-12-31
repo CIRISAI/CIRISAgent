@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **The Windows installer and its uninstaller are signed.** Windows names CIRIS L3C as their publisher. The installer of 3.1.5 was signed after its release, its uninstaller not.
+- **The weather where you live is looked up when you ask for it.** Until now, the assistant also asked for it by itself, at each start and every few minutes while it was thinking.
 - **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.
 
 ### Fixed

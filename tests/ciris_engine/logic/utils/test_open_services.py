@@ -95,7 +95,7 @@ async def test_a_question_is_never_in_what_the_log_or_the_person_reads(open_answ
     open_answers.give_by("https://photon.komoot.io", broken)
     with pytest.raises(NotAnswered) as refusal:
         await ask("photon", "/api/", {"q": "Ana's doctor"})
-    assert str(refusal.value) == "Photon (komoot) can't be reached (ConnectError)"
+    assert str(refusal.value) == "Photon (komoot) can't be reached"
 
 
 async def test_an_answer_without_an_end_is_not_read(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:

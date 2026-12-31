@@ -10,6 +10,7 @@ import pytest
 
 from ciris_engine.logic.adapters.api.routes.system.adapters import get_context_enrichment_cache
 from ciris_engine.logic.context import system_snapshot_helpers as helpers
+from ciris_engine.schemas.adapters.tools import ToolInfo
 
 KEY = "test:test_list_items"
 OTHER = "home_assistant:ha_list_entities"
@@ -67,6 +68,26 @@ async def test_a_tool_that_fails_leaves_the_last_reading_with_its_time(
     assert (await _asked_by_the_app(mock_runtime_with_enrichment))[
         "entries"
     ] == {}, "but not for longer than it is good"
+
+
+@pytest.mark.asyncio
+async def test_a_tool_that_tells_somebody_outside_waits_to_be_asked(
+    mock_runtime_with_enrichment: Any, tool: Mock, mock_enrichment_tool_info: ToolInfo
+) -> None:
+    """The setup says of the weather: "Nothing is sent before you ask." No start and no thought asks for it."""
+    mock_enrichment_tool_info.context_enrichment_params = {"_when_asked": True}
+    runtime = mock_runtime_with_enrichment
+    tools = await helpers._collect_available_tools(runtime)
+    subject = helpers.enrichment_cache_subject(tools, "test")
+    await helpers.populate_enrichment_cache_at_startup(runtime, tools)
+    assert await helpers._run_context_enrichment_tools(runtime, tools, subject=subject) == {}
+    assert (await _asked_by_the_app(runtime))["entries"] == {}
+    tool.execute_tool.assert_not_called()
+
+    assert (await _asked_by_the_app(runtime, refresh=True))["entries"][KEY] == {"place": "reading 1"}
+    known = await helpers._run_context_enrichment_tools(runtime, tools, subject=subject)
+    assert known == {KEY: {"place": "reading 1"}}, "the thoughts have what the person has seen"
+    tool.execute_tool.assert_called_once()
 
 
 def test_what_is_over_goes_and_nothing_else(cache: helpers.ContextEnrichmentCache) -> None:

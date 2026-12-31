@@ -1385,6 +1385,8 @@ async def _run_context_enrichment_tools(
 
     This function uses caching to prevent re-executing slow tools on every thought.
     Cache TTL can be configured per-tool via context_enrichment_params._cache_ttl.
+    A tool with context_enrichment_params._when_asked is run for a person who asks to look again, and for no thought;
+    what it said then is there for the thoughts as long as it is good.
 
     Args:
         runtime: The runtime object with service_registry and bus_manager
@@ -1439,6 +1441,9 @@ async def _run_context_enrichment_tools(
                 enrichment_results[tool_key] = cached_result
                 cache_hits += 1
                 continue
+
+            if (tool.context_enrichment_params or {}).get("_when_asked") and not ask_again:
+                continue  # it tells somebody outside where the person is: a person asks for that, no thought does
 
             # Cache miss - execute tool
             cache_misses += 1

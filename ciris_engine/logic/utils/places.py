@@ -175,15 +175,18 @@ def towns_typed(text: str, country: str = "", limit: int = 10) -> List[Found]:
         rows = _rows(_TYPED.format(names=_NAMES_IN_ONE).format(indexed=""), {**_asked(wanted, between=""), **more})
     found = [(_place(row), row) for row in rows]
     narrowed = [one for one in found if all(_begins_in(one[0], part) for part in there)]
-    spelled = [(town, row["counts"], *_under(typed, row)) for town, row in (narrowed or found)[:looked_at]]
+    spelled = [
+        (town, row["counts"], *_under(typed, row["name"], row["own"], row["others"], row["said"]))
+        for town, row in (narrowed or found)[:looked_at]
+    ]
     if accents_say:
         spelled.sort(key=lambda one: -one[1] * (_AS_TYPED if one[3] else 1))
     return [Found(town, under) for town, _, under, _ in spelled[:limit]]
 
 
-def _under(typed: str, row: sqlite3.Row) -> Tuple[str, bool]:
+def _under(typed: str, its_name: str, own: str, others_compared: str, said: str) -> Tuple[str, bool]:
     """The name the town was found under as people write it, or nothing where it is its own; and whether that is spelled
-    as it was typed, accents and all."""
+    as it was typed, accents and all. Given the town's name and its three columns of the list of names."""
     wanted, exact = as_compared(typed), as_compared(typed, exactly=True)
 
     def fits(name: str, wanted: str = wanted) -> bool:
@@ -195,15 +198,15 @@ def _under(typed: str, row: sqlite3.Row) -> Tuple[str, bool]:
     def as_typed(spelling: str) -> bool:
         return fits(as_compared(spelling, exactly=True), exact)
 
-    others = [(name, spelled.split("\t")) for name, spelled in zip(lines(row["others"]), row["said"].split("\n"))]
+    others = [(one, spelled.split("\t")) for one, spelled in zip(lines(others_compared), said.split("\n"))]
     # The whole name before one that begins so, before one with such a word in it; of those the shortest.
     others = sorted(
         (one for one in others if fits(one[0])),
         key=lambda n: (n[0] not in (wanted, wanted.replace(" ", "")), not fits(n[0][: len(wanted)]), len(n[1][0])),
     )
-    its_own = any(fits(name) for name in lines(row["own"]))
+    its_own = any(fits(one) for one in lines(own))
     if exact != wanted:  # the accents say which spelling is meant
-        if as_typed(row["name"]):
+        if as_typed(its_name):
             return "", True
         for _, spellings in others:
             for spelling in spellings:

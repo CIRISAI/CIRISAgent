@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Who runs a SearXNG, a YaCy peer or a map server of their own can name it: docs/FREE_TOOLS.md. The European weather forecast can also be read from IPFS.
 
 ### Changed
+- **The Windows installer and its uninstaller are signed.** Windows names CIRIS L3C as their publisher. The installer of 3.1.5 was signed after its release, its uninstaller not.
 - **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.
 - **A smaller download.** The desktop app comes with CIRIS once and no longer twice: 80 to 87 MB less with `pip`, about 80 MB less in each installer for a computer, and 83 MB less on the disk. There is one package for every system now, so on a Mac with an Intel processor `pip install ciris-agent` brings the desktop app too.
 

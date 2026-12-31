@@ -25,6 +25,11 @@ They are asked when the assistant uses the tool for something you want, or when 
 Each request says that a CIRIS program asks, never who you are. There is no cookie, no account and no e-mail address in it.
 Like every connection it shows the address of your network.
 
+**The assistant itself is told where you live,** if you gave a place at setup: the town, where it lies and its time
+zone. It needs that to answer "what is the weather" without asking where. So the AI provider you chose sees the place
+with your questions, like everything else the assistant is told. The services in the table get it only when a tool is
+used. Without a place, the assistant asks where when it matters.
+
 Most of these services are run by volunteers or public institutions for everybody. The assistant asks them one question
 after the other where they want that, keeps their answers as long as they allow, and leaves them alone for a while when
 they refuse. **Open-Meteo and Transitous don't allow commercial use, and FOSSGIS only where its servers are no substantial

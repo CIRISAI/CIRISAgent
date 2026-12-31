@@ -262,6 +262,23 @@ class TestServiceInitializer:
         assert order == ["auth_start", "carried"]
 
     @pytest.mark.asyncio
+    async def test_the_gateway_secret_is_sealed_when_the_store_moves_to_the_hardware_key(
+        self, service_initializer, mock_essential_config
+    ):
+        """Only then: before the move the master key is the software key of this one process."""
+        await service_initializer.initialize_infrastructure_services()
+        service_initializer.config_accessor = Mock()
+        service_initializer.config_accessor.get_path = AsyncMock(return_value=Path("test_auth.db"))
+        service_initializer.secrets_service = Mock()
+        auth = Mock(start=AsyncMock())
+        with patch(
+            "ciris_engine.logic.services.infrastructure.authentication.AuthenticationService", return_value=auth
+        ), patch("ciris_engine.logic.runtime.service_initializer.WiseAuthorityService") as wise:
+            wise.return_value = Mock(start=AsyncMock())
+            await service_initializer.initialize_security_services(mock_essential_config, mock_essential_config)
+        service_initializer.secrets_service.after_move_to_hardware_key.assert_called_once_with(auth.seal_gateway_secret)
+
+    @pytest.mark.asyncio
     async def test_initialize_services(self, service_initializer, mock_essential_config):
         """Test remaining services initialization."""
         # Initialize prerequisites

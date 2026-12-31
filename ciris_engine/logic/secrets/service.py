@@ -30,7 +30,7 @@ import base64
 import json
 import logging
 from datetime import datetime
-from typing import Any, Collection, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Collection, Dict, List, Optional, Set, Tuple
 
 from ciris_engine.logic.secrets import in_chat
 from ciris_engine.logic.services.base_service import BaseService
@@ -169,6 +169,8 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         self._failed_decryptions = 0
         self._rotation_count = 0
         self._start_time = time_service.now()
+        # What runs after the store has moved to the hardware-held master key: see `after_move_to_hardware_key`.
+        self._after_move_to_hardware_key: List[Callable[[], None]] = []
 
         # Ensure persist has a master key. Idempotent — persist returns
         # the existing handle if one is set.
@@ -357,13 +359,30 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         """List all stored secrets (no filters)."""
         return await self.list_secrets()
 
+    def after_move_to_hardware_key(self, call: Callable[[], None]) -> None:
+        """Have ``call`` run each time the store has moved to the hardware-held master key (at a start, where there
+        is such hardware).
+
+        Only then is the master key one that outlives this process: on a machine without a key store it lives in
+        memory and is new at every start. And the substrate opens an envelope of ``secrets_encrypt`` only with the
+        master key that is active. So whoever keeps such an envelope of its own (the gateway secret's file) makes
+        it here, while the plain value is in memory, and nowhere earlier.
+        """
+        self._after_move_to_hardware_key.append(call)
+
+    def _moved_to_hardware_key(self) -> None:
+        for call in self._after_move_to_hardware_key:
+            try:
+                call()
+            except Exception as e:
+                logger.warning(f"A step after the move to the hardware key failed: {type(e).__name__}: {e}")
+
     async def migrate_to_hardware_key(self) -> bool:
         """Migrate persist's master key to the CIRISVerify hardware path."""
         try:
             engine = _get_engine()
             engine.secrets_migrate_to_hardware_key("system")
             logger.info("persist secrets migrated to hardware-backed master key")
-            return True
         except Exception as e:
             # Not an error: persist's secrets-hw path is pending upstream
             # (CIRISPersist#87). The service keeps its software-backed master
@@ -372,6 +391,8 @@ class SecretsService(BaseService, SecretsServiceProtocol):
                 f"Hardware-backed master key unavailable; using software-backed " f"key: {type(e).__name__}: {e}"
             )
             return False
+        self._moved_to_hardware_key()
+        return True
 
     # ------------------------------------------------------------------
     # Detection + facade methods

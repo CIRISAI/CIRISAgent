@@ -228,8 +228,15 @@ class TestAuthenticationServiceUnit:
         # Should load same secret
         assert secret2 == secret1
 
-    def test_gateway_secret_migration(self, temp_db, time_service, temp_dir):
-        """Test migration from unencrypted to encrypted gateway secret."""
+    def test_gateway_secret_migration(self, temp_db, time_service, temp_dir, monkeypatch):
+        """Test migration from unencrypted to encrypted gateway secret.
+
+        In a process with no secrets master key: with one, the secret is sealed instead
+        (authentication/test_gateway_secret_is_sealed.py).
+        """
+        from ciris_engine.logic.services.infrastructure.authentication import service as auth_module
+
+        monkeypatch.setattr(auth_module, "_secrets_engine", lambda: None)
         # Create unencrypted secret file
         secret_path = Path(temp_dir) / "gateway.secret"
         test_secret = os.urandom(32)

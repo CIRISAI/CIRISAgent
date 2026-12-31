@@ -159,6 +159,31 @@ def _attestation_gate_deadline(budget_seconds: float) -> float:
     return budget_seconds + ATTESTATION_GATE_GRACE_SECONDS
 
 
+#: The gateway secret, sealed by the secrets store's master key: one line, the substrate's own envelope.
+SEALED_GATEWAY_SECRET = "gateway.secret.sealed"
+#: Before 3.1.6: locked with a key made from the machine's id and host name.
+OLDER_GATEWAY_SECRET = "gateway.secret.enc"
+#: Before that: not locked at all.
+PLAIN_GATEWAY_SECRET = "gateway.secret"
+GATEWAY_SECRET_BYTES = 32
+
+
+def _secrets_engine() -> Any:
+    """The persist engine when its secrets master key can lock and open right now; None otherwise.
+
+    None in a process that has no engine, and before the secrets service has made the master key.
+    """
+    try:
+        from ciris_engine.logic.persistence.models.graph import get_persist_engine
+
+        engine = get_persist_engine()
+        if engine is not None and engine.secrets_test_encryption():
+            return engine
+    except Exception as exc:
+        logger.debug("No secrets master key to seal with: %s", type(exc).__name__)
+    return None
+
+
 class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProtocol):
     """Infrastructure service for WA authentication and identity management."""
 
@@ -442,37 +467,140 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             raise ValueError("Invalid encrypted data format")
 
     def _get_or_create_gateway_secret(self) -> bytes:
-        """Get or create the gateway secret for JWT signing."""
-        secret_path = self.key_dir / "gateway.secret"
-        encrypted_path = self.key_dir / "gateway.secret.enc"
+        """The gateway secret for JWT signing: read where it is kept, or made and kept.
 
-        # Try to load existing encrypted secret first
+        Two places, and which one depends on who holds the secrets store's master key.
+
+        ``gateway.secret.sealed``: locked by that master key (the substrate's ``secrets_encrypt``), once the key has
+        moved to the machine's TPM or keystore (`seal_gateway_secret`). The file then opens on this machine only, so
+        a copy of the disk does not give the secret away.
+
+        ``gateway.secret.enc``: locked with a key made from the machine's id and its host name. That is all there is
+        on a machine without a key store, and it has to stay there: the master key of such a machine lives in the
+        memory of one process and is a new one at every start, so a file sealed with it would open until the next
+        restart and never again, and everybody would be signed out each time.
+
+        A sealed secret that does not open any more (the home was moved to another machine, the hardware is gone)
+        is dropped, as the store drops what it cannot open, and the older form takes over: people sign in again,
+        and nothing else is lost.
+
+        A process with no secrets master key at all (a tool that only reads the store) leaves a sealed secret alone
+        and signs with a secret of its own.
+        """
+        sealed_path = self.key_dir / SEALED_GATEWAY_SECRET
+        if sealed_path.exists():
+            engine = _secrets_engine()
+            if engine is None:
+                logger.warning(
+                    "The gateway secret is sealed and this process has no secrets master key to open it with: "
+                    "it signs with a secret of its own until it is started with the store"
+                )
+                return secrets.token_bytes(GATEWAY_SECRET_BYTES)
+            sealed = self._open_sealed_gateway_secret(engine)
+            if sealed is not None:
+                return sealed
+
+        secret, already_in_older_file = self._read_older_gateway_secret()
+        if secret is None:
+            secret = secrets.token_bytes(GATEWAY_SECRET_BYTES)
+        if not already_in_older_file:
+            self._keep_gateway_secret_in_older_file(secret)
+        if sealed_path.exists():
+            try:
+                sealed_path.unlink()  # it did not open, and the secret is safe in the older file now
+            except OSError as exc:
+                logger.warning(
+                    "The sealed gateway secret that does not open could not be removed (%s)", type(exc).__name__
+                )
+        return secret
+
+    def seal_gateway_secret(self) -> None:
+        """Seal the gateway secret under the secrets master key. Called once that key is held by the hardware.
+
+        The secrets service calls this after the store has moved to the hardware key (`after_move_to_hardware_key`),
+        at every start of a machine that has one. Before the move the master key is the software key of this one
+        process, and nothing is sealed with that. The older file is removed when the sealed one is in place.
+        """
+        engine = _secrets_engine()
+        if engine is not None and self._seal_gateway_secret(engine, self.gateway_secret):
+            logger.info("The gateway secret is sealed by the secrets master key, which the hardware holds")
+
+    def _open_sealed_gateway_secret(self, engine: Any) -> Optional[bytes]:
+        """The secret from ``gateway.secret.sealed``; None when there is no such file or it does not open."""
+        try:
+            envelope = (self.key_dir / SEALED_GATEWAY_SECRET).read_text(encoding="ascii").strip()
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeDecodeError) as exc:
+            logger.warning("The sealed gateway secret cannot be read (%s)", type(exc).__name__)
+            return None
+        try:
+            secret = base64.b64decode(str(engine.secrets_decrypt(envelope)), validate=True)
+        except Exception as exc:  # another master key, another machine, a damaged file: the substrate says which
+            logger.warning(
+                "The sealed gateway secret does not open (%s): the older file takes over, and people sign in again",
+                type(exc).__name__,
+            )
+            return None
+        if len(secret) != GATEWAY_SECRET_BYTES:
+            logger.warning("The sealed gateway secret is %d bytes, not %d", len(secret), GATEWAY_SECRET_BYTES)
+            return None
+        return secret
+
+    def _seal_gateway_secret(self, engine: Any, secret: bytes) -> bool:
+        """Write ``secret`` sealed, and only when the file is in place take the older files away."""
+        sealed_path = self.key_dir / SEALED_GATEWAY_SECRET
+        temporary = sealed_path.with_name(f".{sealed_path.name}.{os.getpid()}.tmp")
+        try:
+            envelope = str(engine.secrets_encrypt(base64.b64encode(secret).decode("ascii")))
+            if base64.b64decode(str(engine.secrets_decrypt(envelope)), validate=True) != secret:
+                raise ValueError("the envelope does not open to what was sealed")
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(descriptor, "w", encoding="ascii") as handle:
+                handle.write(envelope + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, sealed_path)
+        except Exception as exc:
+            logger.warning(
+                "The gateway secret could not be sealed (%s): it stays in its older file", type(exc).__name__
+            )
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+            return False
+        for older in (OLDER_GATEWAY_SECRET, PLAIN_GATEWAY_SECRET):
+            try:
+                (self.key_dir / older).unlink()
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                logger.warning("The older file %s could not be removed (%s)", older, type(exc).__name__)
+        return True
+
+    def _read_older_gateway_secret(self) -> Tuple[Optional[bytes], bool]:
+        """The secret from a file of before 3.1.6, and whether ``gateway.secret.enc`` already holds it."""
+        encrypted_path = self.key_dir / OLDER_GATEWAY_SECRET
         if encrypted_path.exists():
             try:
-                encrypted = encrypted_path.read_bytes()
-                return self._decrypt_secret(encrypted)
-            except (ValueError, OSError, IOError) as e:
-                # ValueError from _decrypt_secret, OSError/IOError from file operations
+                return self._decrypt_secret(encrypted_path.read_bytes()), True
+            except (ValueError, OSError) as e:
+                # ValueError from _decrypt_secret, OSError from the file
                 logger.warning(f"Failed to decrypt gateway secret: {type(e).__name__}")
-                # Fall through to regenerate
+        plain_path = self.key_dir / PLAIN_GATEWAY_SECRET
+        if plain_path.exists():
+            return plain_path.read_bytes(), False
+        return None, False
 
-        # Check for legacy unencrypted secret
-        if secret_path.exists():
-            # Read and encrypt the existing secret
-            secret = secret_path.read_bytes()
-            encrypted = self._encrypt_secret(secret)
-            encrypted_path.write_bytes(encrypted)
-            encrypted_path.chmod(0o600)
-            # Remove the unencrypted version
-            secret_path.unlink()
-            return secret
-
-        # Generate new 32-byte secret
-        secret = secrets.token_bytes(32)
-        encrypted = self._encrypt_secret(secret)
-        encrypted_path.write_bytes(encrypted)
+    def _keep_gateway_secret_in_older_file(self, secret: bytes) -> None:
+        """``gateway.secret.enc``, as before 3.1.6: for a process that has no secrets master key."""
+        encrypted_path = self.key_dir / OLDER_GATEWAY_SECRET
+        encrypted_path.write_bytes(self._encrypt_secret(secret))
         encrypted_path.chmod(0o600)
-        return secret
+        plain_path = self.key_dir / PLAIN_GATEWAY_SECRET
+        if plain_path.exists():
+            plain_path.unlink()
 
     def _init_database(self) -> None:
         """Initialize database tables if needed."""

@@ -1,6 +1,6 @@
 """Towns of the world, looked up on this device, and how people there count.
 
-``data/geo/cities.db`` ships with CIRIS: 34,000 towns with their region, country, coordinates and time zone, and the names
+``data/geo/cities.dat`` ships with CIRIS: 34,000 towns with their region, country, coordinates and time zone, and the names
 people have for them in every language and script: Munich, München, Monaco di Baviera, Мюнхен, ミュンヘン. Whoever asks for the
 weather in Chicago needs nobody on the internet to know where that is, and nobody learns that they asked.
 """
@@ -21,7 +21,9 @@ from ciris_engine.logic.utils.place_names import as_compared, plain, with_such_w
 
 logger = logging.getLogger(__name__)
 
-GEO_DB_PATH = Path(__file__).parent.parent.parent / "data" / "geo" / "cities.db"
+#: A SQLite file. Not named ``.db``: what is staged for the phones and for the file check leaves out every ``.db``
+#: (databases a running agent writes), and so the list was missing from the Android app up to 3.1.5.
+GEO_DB_PATH = Path(__file__).parent.parent.parent / "data" / "geo" / "cities.dat"
 
 #: Where people speak of degrees Fahrenheit, and where of miles.
 _FAHRENHEIT = frozenset({"US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH", "PR", "GU", "VI", "AS", "MP"})
@@ -70,14 +72,37 @@ _WITH_SUCH_WORDS = "n.city IN (SELECT rowid FROM begins WHERE begins MATCH :word
 _index_is_read = True
 
 
+def open_towns() -> sqlite3.Connection:
+    """The list, to read. It is one of the files an install is checked by, so nothing may ever write into it."""
+    connection = sqlite3.connect(f"{GEO_DB_PATH.as_uri()}?mode=ro&immutable=1", uri=True)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def towns_are_here() -> bool:
+    """Whether this install has the list at all. Without it every search finds nothing, which must not be told to
+    anybody as "no town of that name"."""
+    if not GEO_DB_PATH.exists():
+        return False
+    try:
+        connection = open_towns()
+        try:
+            connection.execute("SELECT 1 FROM cities LIMIT 1").fetchone()
+        finally:
+            connection.close()
+    except sqlite3.Error as error:
+        logger.warning("The list of towns cannot be read: %s", error)
+        return False
+    return True
+
+
 def _rows(sql: str, values: Union[List[float], Dict[str, Union[str, int]]]) -> List[sqlite3.Row]:
     """What the list says. ``{indexed}`` in ``sql`` is where the index narrows the towns down."""
     global _index_is_read
     if not GEO_DB_PATH.exists():
         return []
-    connection = sqlite3.connect(f"{GEO_DB_PATH.as_uri()}?mode=ro", uri=True)
+    connection = open_towns()
     try:
-        connection.row_factory = sqlite3.Row
         if _index_is_read and "{indexed}" in sql:
             try:
                 return connection.execute(sql.format(indexed=_WITH_SUCH_WORDS), values).fetchall()
@@ -358,19 +383,21 @@ def far(km: float, miles: bool) -> str:
 
 
 __all__ = [
-    "Found",
-    "GEO_DB_PATH",
-    "Place",
     "at_coordinates",
     "compass",
     "direction",
     "distance_km",
     "far",
     "find_towns",
+    "Found",
+    "GEO_DB_PATH",
     "home",
     "nearest_town",
+    "open_towns",
+    "Place",
     "plain",
     "says_fahrenheit",
     "says_miles",
+    "towns_are_here",
     "towns_typed",
 ]

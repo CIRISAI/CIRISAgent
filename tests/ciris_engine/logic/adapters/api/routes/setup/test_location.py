@@ -83,6 +83,7 @@ class TestLocationSearch:
         assert result.count == 0
         assert len(result.results) == 0
         assert result.query == "Xyzzynonexistent"
+        assert result.available, "the list is there; it has no such town"
 
     def test_search_locations_unicode(self) -> None:
         """Test searching with Unicode characters."""
@@ -156,6 +157,7 @@ class TestLocationSearch:
 
             assert result.count == 0
             assert len(result.results) == 0
+            assert not result.available, "no list is not the same as no town of that name (the Android app up to 3.1.5)"
 
 
 class TestCountriesList:
@@ -232,6 +234,7 @@ class TestCountriesList:
 
             assert result.count == 0
             assert len(result.countries) == 0
+            assert not result.available
 
 
 class TestDatabaseConnection:

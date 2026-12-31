@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ciris_engine.logic.utils.env_file import on_one_line, set_env_values
 from ciris_engine.logic.utils.path_resolution import get_env_file_path
-from ciris_engine.logic.utils.places import towns_typed
+from ciris_engine.logic.utils.places import towns_are_here, towns_typed
 from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.types import JSONDict
 
@@ -36,11 +36,8 @@ DESC_COUNTRY_NAME = "Country name"
 DESC_COUNTRY_CODE = "ISO 3166-1 alpha-2 country code"
 DESC_TIMEZONE = "IANA timezone"
 
-# Path to the cities database
-# location.py is at ciris_engine/logic/adapters/api/routes/setup/location.py
-# Database is at ciris_engine/data/geo/cities.db
-# Need 6 parents to get to ciris_engine/
-GEO_DB_PATH = Path(__file__).parent.parent.parent.parent.parent.parent / "data" / "geo" / "cities.db"
+# The list of towns: ciris_engine/data/geo/cities.dat (location.py is six folders below ciris_engine/).
+GEO_DB_PATH = Path(__file__).parent.parent.parent.parent.parent.parent / "data" / "geo" / "cities.dat"
 
 
 class LocationResult(BaseModel):
@@ -63,6 +60,11 @@ class LocationSearchResponse(BaseModel):
     results: list[LocationResult] = Field(default_factory=list, description="Search results")
     query: str = Field(..., description="Original search query")
     count: int = Field(..., description="Number of results")
+    available: bool = Field(
+        True,
+        description="False when this install has no list of towns: then nothing is found whatever is typed, "
+        "which is not the same as no town having that name",
+    )
 
 
 class CountryInfo(BaseModel):
@@ -79,17 +81,19 @@ class CountriesResponse(BaseModel):
 
     countries: list[CountryInfo] = Field(default_factory=list, description="List of countries")
     count: int = Field(..., description="Number of countries")
+    available: bool = Field(True, description="False when this install has no list of towns and countries")
 
 
 def _get_db_connection() -> sqlite3.Connection:
-    """Open the static cities.db lookup file (stdlib sqlite3).
+    """Open the static list of towns (stdlib sqlite3), to read only.
 
     This is the documented exception to the 2.9.0 "no SQL libs outside
-    ciris_adapters" rule: cities.db is read-only static reference data
+    ciris_adapters" rule: the list is read-only static reference data
     that ships with the app, not agent state. Persist is not the right
-    substrate for FTS5-indexed lookup files.
+    substrate for FTS5-indexed lookup files. It is also one of the files an
+    install is checked by, so it is opened in a way that cannot write.
     """
-    conn = sqlite3.connect(str(GEO_DB_PATH))
+    conn = sqlite3.connect(f"{GEO_DB_PATH.as_uri()}?mode=ro&immutable=1", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -125,7 +129,9 @@ def _search_locations_impl(
         )
         for town, under in towns_typed(q, country or "", limit)
     ]
-    return LocationSearchResponse(results=results, query=q, count=len(results))
+    return LocationSearchResponse(
+        results=results, query=q, count=len(results), available=bool(results) or towns_are_here()
+    )
 
 
 @router.get("/location-search")
@@ -156,7 +162,7 @@ async def list_countries() -> CountriesResponse:
     Returns countries sorted alphabetically by name.
     """
     if not GEO_DB_PATH.exists():
-        return CountriesResponse(countries=[], count=0)
+        return CountriesResponse(countries=[], count=0, available=False)
 
     conn = _get_db_connection()
     cursor = conn.cursor()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds ``ciris_engine/data/geo/cities.db``, the towns CIRIS knows without asking anybody, from GeoNames' files.
+"""Builds ``ciris_engine/data/geo/cities.dat``, the towns CIRIS knows without asking anybody, from GeoNames' files.
 
     python -m tools.build_geo_db <folder>
 

@@ -15,7 +15,7 @@ PyYAML>=6.0.1,<7.0.0
 # Database — 2.9.0 Phase 5 bootstrap teardown removed psycopg2-binary
 # and aiosqlite. The agent ships zero raw SQL libraries: all Postgres +
 # SQLite access routes through ciris-persist (sqlx) and the stdlib
-# `sqlite3` module only services the static cities.db lookup file (see
+# `sqlite3` module only services the static list of towns (cities.dat) (see
 # adapters/api/routes/setup/location.py) and the SQLite bootstrap
 # upgrade-path inside ciris_engine/logic/persistence/db/. No new
 # callers — persist's Engine substrate is the only writer.

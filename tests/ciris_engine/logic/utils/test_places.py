@@ -1,7 +1,13 @@
 """Towns are looked up on this device, by the names people use for them."""
 
+import shutil
+import sqlite3
+from pathlib import Path
+from typing import List, Tuple
+
 import pytest
 
+from ciris_engine.logic.utils import places
 from ciris_engine.logic.utils.places import (
     Place,
     at_coordinates,
@@ -13,8 +19,49 @@ from ciris_engine.logic.utils.places import (
     nearest_town,
     says_fahrenheit,
     says_miles,
+    towns_typed,
 )
 from tests.fixtures.open_services import OpenAnswers
+
+#: What people write for a town in the languages CIRIS speaks, and the town's own name in the list.
+IN_THEIR_LANGUAGE = [
+    ("Roma", "Rome", "IT"),
+    ("Milano", "Milan", "IT"),
+    ("Firenze", "Florence", "IT"),
+    ("Wien", "Vienna", "AT"),
+    ("München", "Munich", "DE"),
+    ("Muenchen", "Munich", "DE"),
+    ("Monaco di Baviera", "Munich", "DE"),
+    ("Cologne", "Köln", "DE"),
+    ("Bruxelles", "Brussels", "BE"),
+    ("Genf", "Geneva", "CH"),
+    ("Londres", "London", "GB"),
+    ("Nueva York", "New York City", "US"),
+    ("Lisboa", "Lisbon", "PT"),
+    ("Viyana", "Vienna", "AT"),
+    ("Kairo", "Cairo", "EG"),
+    ("Luân Đôn", "London", "GB"),
+    ("Èkó", "Lagos", "NG"),
+    ("Москва", "Moscow", "RU"),
+    ("Київ", "Kyiv", "UA"),
+    ("القاهرة", "Cairo", "EG"),
+    ("تهران", "Tehran", "IR"),
+    ("کراچی", "Karachi", "PK"),
+    ("दिल्ली", "Delhi", "IN"),
+    ("मुंबई", "Mumbai", "IN"),
+    ("ঢাকা", "Dhaka", "BD"),
+    ("ਅੰਮ੍ਰਿਤਸਰ", "Amritsar", "IN"),
+    ("சென்னை", "Chennai", "IN"),
+    ("విశాఖపట్నం", "Visakhapatnam", "IN"),
+    ("กรุงเทพ", "Bangkok", "TH"),
+    ("ရန်ကုန်", "Yangon", "MM"),
+    ("አዲስ አበባ", "Addis Ababa", "ET"),
+    ("北京", "Beijing", "CN"),
+    ("纽约", "New York City", "US"),
+    ("東京", "Tokyo", "JP"),
+    ("ロンドン", "London", "GB"),
+    ("서울", "Seoul", "KR"),
+]
 
 
 @pytest.mark.parametrize(
@@ -35,6 +82,76 @@ from tests.fixtures.open_services import OpenAnswers
 def test_a_town_is_found_by_the_name_people_use(said: str, name: str, country: str) -> None:
     first = find_towns(said)[0]
     assert (first.name, first.country_code) == (name, country)
+
+
+@pytest.mark.parametrize("said,name,country", IN_THEIR_LANGUAGE)
+def test_a_town_is_found_under_its_name_in_another_language(said: str, name: str, country: str) -> None:
+    first = find_towns(said)[0]
+    assert (first.name, first.country_code) == (name, country)
+
+
+@pytest.mark.parametrize("said,name,country", IN_THEIR_LANGUAGE)
+def test_who_types_a_name_in_their_language_is_offered_the_town_first(said: str, name: str, country: str) -> None:
+    town, under = towns_typed(said)[0]
+    assert (town.name, town.country_code) == (name, country)
+    # They are shown the name they typed, not only one they may never have read.
+    assert under and places.as_compared(under) == places.as_compared(said)
+
+
+def test_the_list_fills_while_somebody_types() -> None:
+    def offered(typed: str) -> List[Tuple[str, str]]:
+        return [(found.town.name, found.under) for found in towns_typed(typed)]
+
+    assert ("Munich", "") in offered("Mu") and offered("Münc")[0] == ("Munich", "München")
+    # An accent that was typed says which town is meant; without one the bigger town of those letters comes first.
+    assert [name for name, _ in offered("Köl")][:2] == ["Köln", "Kolkata"] and offered("Kol")[0][0] == "Kolkata"
+    assert offered("Łód")[0][0] == "Łódź" and offered("Lod")[0][0] == "Lod" and offered("sao")[0] == ("São Paulo", "")
+    assert offered("Мюнх")[0] == ("Munich", "Мюнхен") and offered("ミュン")[0] == ("Munich", "ミュンヘン")
+    assert offered("new y")[0] == ("New York City", "") and offered("NEW YORK")[0] == ("New York City", "")
+    # A whole name counts for more than a big city that only begins so, and for more than one with the word in it.
+    assert [name for name, _ in offered("York")][:2] == ["York", "New York City"] and offered("Paris")[0][0] == "Paris"
+    assert offered("San D")[0][0] == "San Diego" and offered("Wien")[0] == ("Vienna", "Wien")
+    # A great city that somebody somewhere calls so doesn't stand before the towns that are called so.
+    assert [name for name, _ in offered("San")][:3] == ["Santiago", "San", "Santo Domingo"]
+    # Of two spellings the one that was typed is shown.
+    assert offered("Roma")[0] == ("Rome", "Roma") and offered("Róma")[0] == ("Rome", "Róma")
+    assert offered("Lond") and not offered("Xyzzyqqq") and not offered("  ") and not offered("'; DROP TABLE cities")
+
+
+def test_where_it_is_can_be_typed_after_a_comma() -> None:
+    assert [(f.town.name, f.town.region) for f in towns_typed("Paris, Tex")] == [("Paris", "Texas")]
+    assert towns_typed("London, Can")[0].town.country_code == "CA"
+    assert towns_typed("Paris, nowhere")[0].town.country_code == "FR"  # a place that isn't one narrows nothing
+    assert {f.town.country_code for f in towns_typed("San", country="cr")} == {"CR"}
+    assert len(towns_typed("San", limit=3)) == 3
+
+
+def test_two_words_typed_as_one_and_one_typed_as_two() -> None:
+    assert towns_typed("خرم\u200cآباد")[0].town.name == "Khorramabad" == find_towns("خرم\u200cآباد")[0].name
+    assert towns_typed("ድሬ ዳዋ")[0].town.name == "Dire Dawa" == find_towns("ድሬ ዳዋ")[0].name
+
+
+def test_a_town_the_newer_list_left_out_is_still_one() -> None:
+    """GeoNames counts fewer than 15,000 people there now. People go on living in it."""
+    assert [(town.name, town.country_code) for town in find_towns("Traun")] == [("Traun", "AT")]
+
+
+def test_without_its_index_the_list_says_the_same(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A SQLite that was built without full-text search reads every town."""
+    asked = ["Mün", "new y", "Москва", "北", "San José", "Lond", "ድሬ ዳዋ", "Xyzzyqqq"]
+
+    def answers() -> List[object]:
+        return [(towns_typed(text), find_towns(text)) for text in asked]
+
+    with_it = answers()
+    bare = tmp_path / "cities.db"
+    shutil.copy(places.GEO_DB_PATH, bare)
+    with sqlite3.connect(bare) as db:
+        db.execute("DROP TABLE begins")
+    monkeypatch.setattr(places, "GEO_DB_PATH", bare)
+    monkeypatch.setattr(places, "_index_is_read", True)
+    assert answers() == with_it
+    assert places._index_is_read is False  # it was tried once and is not asked for again
 
 
 def test_part_of_a_word_is_no_town() -> None:

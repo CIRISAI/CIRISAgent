@@ -1,21 +1,23 @@
 """Towns of the world, looked up on this device, and how people there count.
 
-``data/geo/cities.db`` ships with CIRIS: 33,000 towns with their region, country, coordinates and time zone. Whoever asks
-for the weather in Chicago needs nobody on the internet to know where that is, and nobody learns that they asked.
+``data/geo/cities.db`` ships with CIRIS: 34,000 towns with their region, country, coordinates and time zone, and the names
+people have for them in every language and script: Munich, München, Monaco di Baviera, Мюнхен, ミュンヘン. Whoever asks for the
+weather in Chicago needs nobody on the internet to know where that is, and nobody learns that they asked.
 """
 
 import logging
 import math
+import os
 import re
 import sqlite3
-import unicodedata
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, NamedTuple, Optional, Tuple, Union
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field
 
 from ciris_engine.logic.utils.location_utils import get_user_location
+from ciris_engine.logic.utils.place_names import as_compared, plain, with_such_words
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +28,7 @@ _FAHRENHEIT = frozenset({"US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH", "
 _MILES = _FAHRENHEIT - {"MM", "BZ"} | {"GB", "IM", "JE", "GG"}
 
 _SELECT = """
-    SELECT c.name, c.ascii_name, c.country_code, c.latitude, c.longitude, c.population, c.timezone,
+    SELECT c.id, c.name, c.country_code, c.latitude, c.longitude, c.population, c.timezone,
            co.name AS country_name, a.name AS region_name
     FROM cities c
     LEFT JOIN countries co ON c.country_code = co.code
@@ -62,19 +64,28 @@ class Place(BaseModel):
             return ZoneInfo("UTC")
 
 
-def plain(text: str) -> str:
-    """Without accents and capitals: Zürich, ZURICH and zurich are one."""
-    apart = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in apart if not unicodedata.combining(c)).casefold().strip()
+#: Only the towns that have words beginning like those asked for are looked at: the list's index.
+_WITH_SUCH_WORDS = "n.city IN (SELECT rowid FROM begins WHERE begins MATCH :words) AND"
+#: A SQLite that was built without that kind of index reads every town, which takes a hundred times as long.
+_index_is_read = True
 
 
-def _rows(sql: str, values: List[object]) -> List[sqlite3.Row]:
+def _rows(sql: str, values: Union[List[float], Dict[str, Union[str, int]]]) -> List[sqlite3.Row]:
+    """What the list says. ``{indexed}`` in ``sql`` is where the index narrows the towns down."""
+    global _index_is_read
     if not GEO_DB_PATH.exists():
         return []
     connection = sqlite3.connect(f"{GEO_DB_PATH.as_uri()}?mode=ro", uri=True)
     try:
         connection.row_factory = sqlite3.Row
-        return connection.execute(sql, values).fetchall()
+        if _index_is_read and "{indexed}" in sql:
+            try:
+                return connection.execute(sql.format(indexed=_WITH_SUCH_WORDS), values).fetchall()
+            except sqlite3.OperationalError as error:
+                logger.warning("The towns are read without their index: %s", error)
+                # Not asked for again where this SQLite has no such index at all; else only this once.
+                _index_is_read = "no such" not in str(error)
+        return connection.execute(sql.format(indexed=""), values).fetchall()
     except sqlite3.Error as error:
         logger.warning("The towns could not be read: %s", error)
         return []
@@ -104,31 +115,156 @@ def _is_in(place: Place, wanted: str) -> bool:
     return wanted in names or _ALSO_CALLED.get(wanted.replace(".", "")) == place.country_code
 
 
-def find_towns(text: str, near: Optional[Place] = None, limit: int = 5) -> List[Place]:
-    """The towns somebody can mean by "Springfield", "Springfield, Illinois" or "Frankfurt", the likeliest first.
+class Found(NamedTuple):
+    """A town somebody may mean by what they typed."""
 
-    Towns of that very name, else those whose name begins with these words: Frankfurt am Main, New York City. A part of
-    a word ("Lond") is no answer to "how is the weather there".
+    town: Place
+    #: The name it was found under where that isn't its own, as people write it: "München" for Munich.
+    under: str
+
+
+#: The names of every town: ``own`` and ``others`` as they are compared, a line each with a space before every word;
+#: ``said`` the others as people write them, line for line, with a tab between two spellings of one.
+_NAMES = "names"
+#: The same with no spaces in them, for خرم آباد that somebody writes خرم‌آباد, and ድሬዳዋ written ድሬ ዳዋ.
+_NAMES_IN_ONE = "(SELECT city, said, replace(own, ' ', '') AS own, replace(others, ' ', '') AS others FROM names)"
+
+#: How many times as big a town counts whose whole name was typed: nobody can narrow it down by typing on. Then one of
+#: its names begins like this, then a later word of its name does: "York" is not what New York is looked for under. A
+#: name in another language counts for less, or Shanghai (Šangaj) stood before San Antonio for everybody who types "San".
+_WHOLE_NAME, _WHOLE_OTHER_NAME, _NAME_BEGINS, _A_WORD, _OTHER_NAME_BEGINS, _A_WORD_OF_ANOTHER = 100, 30, 3, 1, 0.1, 0.02
+#: And how many times one that is spelled as it was typed, where the accents say which is meant: "Köl" is Köln and not
+#: Kolkata, "Łód" Łódź and not Lod.
+_AS_TYPED = 10
+#: The towns looked at for that, beyond those asked for.
+_SOME_MORE = 20
+_TYPED = f"""
+    SELECT found.*, n.own, n.others, n.said, (found.population + 1) * CASE
+        WHEN instr(n.own, :whole) THEN {_WHOLE_NAME} WHEN instr(n.others, :whole) THEN {_WHOLE_OTHER_NAME}
+        WHEN instr(n.own, :name) THEN {_NAME_BEGINS} WHEN instr(n.own, :word) THEN {_A_WORD}
+        WHEN instr(n.others, :name) THEN {_OTHER_NAME_BEGINS} ELSE {_A_WORD_OF_ANOTHER}
+    END AS counts
+    FROM ({_SELECT}) found JOIN {{names}} n ON n.city = found.id
+    WHERE {{{{indexed}}}} (instr(n.own, :word) OR instr(n.others, :word)) AND :country IN ('', found.country_code)
+    ORDER BY counts DESC, found.id
+    LIMIT :limit
+"""
+
+
+def _asked(wanted: str, between: str = " ") -> Dict[str, Union[str, int]]:
+    """A compared name as the list is asked for it: as a whole name, as the beginning of one, as a word in one."""
+    wanted = wanted if between else wanted.replace(" ", "")
+    return {"whole": f"\n{between}{wanted}\n", "name": f"\n{between}{wanted}", "word": f"{between or chr(10)}{wanted}"}
+
+
+def towns_typed(text: str, country: str = "", limit: int = 10) -> List[Found]:
+    """The towns somebody can mean who is still typing: a word of one of their names begins like this.
+
+    In any language and script, and however it is spelled: "munch", "MÜNCH" and "Мюнх" are Munich. What stands after a
+    comma is where the town is, "Paris, Tex", if there is one there."""
+    typed, *rest = [re.sub(r"\(.*", "", part).strip() for part in text.split(",")]
+    wanted = as_compared(typed)
+    if not wanted:
+        return []
+    there = [plain(part) for part in rest if part]
+    accents_say = as_compared(typed, exactly=True) != wanted
+    looked_at = limit + _SOME_MORE if accents_say else limit
+    more: Dict[str, Union[str, int]] = {"country": country.upper(), "limit": -1 if there else looked_at}
+    rows = _rows(_TYPED.format(names=_NAMES), {**_asked(wanted), **more, "words": with_such_words(wanted)})
+    if not rows:
+        rows = _rows(_TYPED.format(names=_NAMES_IN_ONE).format(indexed=""), {**_asked(wanted, between=""), **more})
+    found = [(_place(row), row) for row in rows]
+    narrowed = [one for one in found if all(_begins_in(one[0], part) for part in there)]
+    spelled = [
+        (town, row["counts"], *_under(typed, row["name"], row["own"], row["others"], row["said"]))
+        for town, row in (narrowed or found)[:looked_at]
+    ]
+    if accents_say:
+        spelled.sort(key=lambda one: -one[1] * (_AS_TYPED if one[3] else 1))
+    return [Found(town, under) for town, _, under, _ in spelled[:limit]]
+
+
+def _under(typed: str, its_name: str, own: str, others_compared: str, said: str) -> Tuple[str, bool]:
+    """The name the town was found under as people write it, or nothing where it is its own; and whether that is spelled
+    as it was typed, accents and all. Given the town's name and its three columns of the list of names."""
+    wanted, exact = as_compared(typed), as_compared(typed, exactly=True)
+
+    def fits(name: str, wanted: str = wanted) -> bool:
+        return f" {wanted}" in f" {name}" or name.replace(" ", "").startswith(wanted.replace(" ", ""))
+
+    def lines(names: str) -> List[str]:
+        return [line.lstrip(" ") for line in names.split("\n")[1:-1]]
+
+    def as_typed(spelling: str) -> bool:
+        return fits(as_compared(spelling, exactly=True), exact)
+
+    others = [(one, spelled.split("\t")) for one, spelled in zip(lines(others_compared), said.split("\n"))]
+    # The whole name before one that begins so, before one with such a word in it; of those the shortest.
+    others = sorted(
+        (one for one in others if fits(one[0])),
+        key=lambda n: (n[0] not in (wanted, wanted.replace(" ", "")), not fits(n[0][: len(wanted)]), len(n[1][0])),
+    )
+    its_own = any(fits(one) for one in lines(own))
+    if exact != wanted:  # the accents say which spelling is meant
+        if as_typed(its_name):
+            return "", True
+        for _, spellings in others:
+            for spelling in spellings:
+                if as_typed(spelling):
+                    return spelling, True
+    if its_own or not others:
+        return "", exact == wanted
+    # Of two spellings the one that goes furthest with what was typed.
+    letters = typed.casefold()
+    return max(others[0][1], key=lambda s: len(os.path.commonprefix([s.casefold(), letters]))), exact == wanted
+
+
+def _begins_in(place: Place, wanted: str) -> bool:
+    return _is_in(place, wanted) or any(plain(name).startswith(wanted) for name in (place.region, place.country))
+
+
+#: What a town counts that has the name in another language, against one that is called so.
+_ANOTHER_NAME = 0.2
+_CALLED = f"""
+    SELECT found.*, instr(n.own, :name) AS own FROM ({_SELECT}) found JOIN {{names}} n ON n.city = found.id
+    WHERE {{{{indexed}}}} (instr(n.own, :name) OR instr(n.others, :name))
+"""
+
+
+def _called(wanted: str) -> List[sqlite3.Row]:
+    """The towns of that name, else those whose name begins with these words, else those that write it in one."""
+    words = {"words": with_such_words(wanted)}
+    return (
+        _rows(_CALLED.format(names=_NAMES), {"name": f"\n {wanted}\n", **words})
+        or _rows(_CALLED.format(names=_NAMES), {"name": f"\n {wanted} ", **words})
+        or _rows(
+            _CALLED.format(names=_NAMES_IN_ONE).format(indexed=""), {"name": "\n" + wanted.replace(" ", "") + "\n"}
+        )
+    )
+
+
+def find_towns(text: str, near: Optional[Place] = None, limit: int = 5) -> List[Place]:
+    """The towns somebody can mean by "Springfield", "Springfield, Illinois", "Frankfurt" or "Мюнхен", the likeliest first.
+
+    Towns of that very name, in whatever language, else those whose name begins with these words: Frankfurt am Main, New
+    York City. A part of a word ("Lond") is no answer to "how is the weather there".
     """
     name, *rest = [part.strip() for part in text.split(",")]
-    words = [word for word in re.split(r"[^\w]+", name) if word]
-    if not words:
+    wanted = as_compared(name)
+    if not wanted:
         return []
-    rows = _rows(
-        _SELECT + " WHERE c.id IN (SELECT rowid FROM cities_fts WHERE cities_fts MATCH ?) ORDER BY c.population DESC",
-        [" ".join(f'"{word}"' for word in words)],
-    )
-    wanted = plain(name)
-    names = [(plain(row["name"]), plain(row["ascii_name"]), row) for row in rows]
-    found = [_place(row) for a, b, row in names if wanted in (a, b)]
-    if not found:
-        found = [_place(row) for a, b, row in names if a.startswith(wanted + " ") or b.startswith(wanted + " ")]
+    found = [(_place(row), 1.0 if row["own"] else _ANOTHER_NAME) for row in _called(wanted)]
     for part in filter(None, rest):
-        found = [place for place in found if _is_in(place, plain(part))]
-    if near is not None and not any(rest):
+        found = [(place, counts) for place, counts in found if _is_in(place, plain(part))]
+
+    def likely(entry: Tuple[Place, float]) -> float:
+        place, counts = entry
+        if near is None or any(rest):
+            return (place.population + 1) * counts
         # A small namesake next door counts for more than one far away, a big city for more than that.
-        found.sort(key=lambda p: -(p.population + 1) / (50.0 + distance_km(near, p)) ** 0.7)
-    return found[:limit]
+        return (place.population + 1) * counts / math.pow(50.0 + distance_km(near, place), 0.7)
+
+    return [place for place, _ in sorted(found, key=likely, reverse=True)][:limit]
 
 
 def nearest_town(latitude: float, longitude: float) -> Optional[Place]:
@@ -222,6 +358,7 @@ def far(km: float, miles: bool) -> str:
 
 
 __all__ = [
+    "Found",
     "GEO_DB_PATH",
     "Place",
     "at_coordinates",
@@ -235,4 +372,5 @@ __all__ = [
     "plain",
     "says_fahrenheit",
     "says_miles",
+    "towns_typed",
 ]

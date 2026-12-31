@@ -1,7 +1,7 @@
 """From the words somebody uses for a place to where it is.
 
-Towns come from the list on this device. Only what isn't in it, an address, a landmark, a town under its name in another
-language, is asked for outside: at Photon, else at Nominatim, both on the data of OpenStreetMap.
+Towns come from the list on this device, under the names people have for them in any language. Only what isn't in it,
+an address, a landmark, a village, is asked for outside: at Photon, else at Nominatim, both on the data of OpenStreetMap.
 """
 
 import logging

@@ -172,7 +172,7 @@ setup(
             "agent_experience.txt",  # Agent self-help / introspection content (was at
             # docs/agent_experience.md pre-2.8.5; CWD-relative
             # reader broke on installs)
-            "geo/cities.db",  # GeoNames cities database for location typeahead
+            "geo/cities.db",  # The towns and their names (GeoNames, CC BY 4.0): tools/build_geo_db.py
             # Signed accord manifest + root key: the integrity check fails
             # closed without them, so every install must ship them.
             "seed/*.json",

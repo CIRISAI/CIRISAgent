@@ -32,7 +32,8 @@ def test_the_keys_go_into_that_home():
 
 def test_the_tpm_plugin_is_one_that_cannot_be_loaded():
     plugin = os.environ["CIRIS_TPM_PLUGIN"]
-    assert plugin and os.path.isabs(plugin), "an empty value counts as unset, and a bare name is searched for"
+    assert plugin, "an empty value counts as unset"
+    assert os.path.isabs(plugin), "a bare name is searched for"
     assert not os.path.exists(plugin)
 
 

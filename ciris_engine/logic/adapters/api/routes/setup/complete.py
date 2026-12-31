@@ -44,6 +44,7 @@ SETUP_REFUSAL_409: Dict[int | str, Dict[str, Any]] = {
 }
 from .dependencies import SetupOnlyDep
 from .helpers import _validate_system_admin_password
+from .location import place_as_noted
 from .models import SetupCompleteRequest, SetupCompleteResponse
 
 logger = logging.getLogger(__name__)
@@ -306,33 +307,19 @@ def _store_user_preferences(user_id: str, setup: SetupCompleteRequest) -> None:
 
     if setup.preferred_language:
         attributes["preferred_language"] = setup.preferred_language
-    if setup.location_country:
-        attributes["location_country"] = setup.location_country
-    if setup.location_region:
-        attributes["location_region"] = setup.location_region
-    if setup.location_city:
-        attributes["location_city"] = setup.location_city
-    # Store coordinates if provided (ISO 6709 decimal degrees)
-    if setup.location_latitude is not None:
-        attributes["location_latitude"] = setup.location_latitude
-    if setup.location_longitude is not None:
-        attributes["location_longitude"] = setup.location_longitude
-    if setup.timezone:
-        attributes["timezone"] = setup.timezone
+    # At the granularity the person chose: only what they gave.
+    place = place_as_noted(
+        setup.location_city,
+        setup.location_region,
+        setup.location_country,
+        setup.location_latitude,
+        setup.location_longitude,
+        setup.timezone,
+    )
+    attributes.update({key: value for key, value in place.items() if value is not None})
 
     if not attributes:
         return
-
-    # Build location string at user-chosen granularity
-    location_parts = []
-    if setup.location_city:
-        location_parts.append(setup.location_city)
-    if setup.location_region:
-        location_parts.append(setup.location_region)
-    if setup.location_country:
-        location_parts.append(setup.location_country)
-    if location_parts:
-        attributes["location"] = ", ".join(location_parts)
 
     now = datetime.now(timezone.utc)
     node = GraphNode(

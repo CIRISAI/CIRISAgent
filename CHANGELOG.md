@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Windows installer and its uninstaller are signed.** Windows names CIRIS L3C as their publisher. The installer of 3.1.5 was signed after its release, its uninstaller not.
 - **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.
 
+### Fixed
+- **A new place counts at once, and for everything.** If you changed where you are in the settings, the weather and the map went on with the old place until the next start, and the assistant itself was still told the one from the setup, for good. Where that has happened, this version puts it right by itself. You can also take your place back: `DELETE /v1/setup/location`; the app has no button for it yet (CIRISAgent#1525).
+- **"Refresh" really looks again,** and each reading of the weather or of your home says when it was taken.
+
 ## [3.1.5] - 2026-12-30
 
 On ciris-server 0.7.11 and ciris-client 0.8.2. **Please update every phone and computer you make calls with:** the first point below only works fully when both sides have this version. The server has notes of its own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.11

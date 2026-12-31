@@ -4,6 +4,7 @@ Provides schemas for reporting adapter availability, eligibility status,
 and installation options.
 """
 
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -122,4 +123,5 @@ class EnrichmentCacheResponse(BaseModel):
 
     model_config = ConfigDict(defer_build=True, extra="forbid")
     entries: Dict[str, Any] = Field(default_factory=dict, description="Cache entries by tool name")
+    cached_at: Dict[str, datetime] = Field(default_factory=dict, description="When each entry was read, by its key")
     stats: EnrichmentCacheStats = Field(default_factory=EnrichmentCacheStats, description="Cache statistics")

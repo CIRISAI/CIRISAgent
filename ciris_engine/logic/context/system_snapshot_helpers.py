@@ -28,6 +28,7 @@ from ciris_engine.logic.persistence.models.agreements import is_over
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.memory_service import LocalGraphMemoryService
 from ciris_engine.logic.utils.jsondict_helpers import get_list
+from ciris_engine.logic.utils.location_utils import get_user_location
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolInfo
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityData, IdentitySummary
@@ -96,6 +97,7 @@ class ContextEnrichmentCache:
         self._hit_count = 0
         self._miss_count = 0
         self._startup_populated = False
+        self._times_forgotten: Dict[str, int] = {}
 
     def get(self, key: str) -> Optional[Any]:
         """Get cached value if not expired."""
@@ -133,6 +135,16 @@ class ContextEnrichmentCache:
         if key in self._cache:
             del self._cache[key]
             logger.debug(f"[ENRICHMENT_CACHE] INVALIDATED: {key}")
+
+    def times_forgotten(self, adapter_type: str) -> int:
+        """Goes up with each ``forget``. A tool that was running meanwhile has read what no longer holds."""
+        return self._times_forgotten.get(adapter_type, 0)
+
+    def forget(self, adapter_type: str) -> None:
+        """Everything of one adapter goes: the place it is about has changed, or the adapter was switched off."""
+        for key in [key for key in self._cache if key.startswith(f"{adapter_type}:")]:
+            del self._cache[key]
+        self._times_forgotten[adapter_type] = self.times_forgotten(adapter_type) + 1
 
     def clear(self) -> None:
         """Clear all cache entries."""
@@ -1230,20 +1242,18 @@ async def _find_tool_service(tool_providers: List[tuple[Any, str]], adapter_type
 
 
 def _process_tool_result(result: Any, tool_key: str) -> Any:
-    """Process and return the appropriate result from a tool execution."""
+    """Process and return the appropriate result from a tool execution.
+
+    The log gets its shape and not its words: they are where the person lives and what there is in their home."""
     if hasattr(result, "data") and result.data is not None:
-        logger.info(f"[CONTEXT_ENRICHMENT] {tool_key} returned data with {len(result.data)} keys")
-        # Log detailed result structure for context builder tuning
-        if isinstance(result.data, dict):
-            for key, value in result.data.items():
-                if key == "entities" and isinstance(value, list):
-                    logger.info(f"[CONTEXT_ENRICHMENT] {tool_key} entities count: {len(value)}")
-                    for entity in value[:10]:  # Log first 10 entities
-                        logger.info(f"[CONTEXT_ENRICHMENT] Entity in context: {entity}")
-                    if len(value) > 10:
-                        logger.info(f"[CONTEXT_ENRICHMENT] ... and {len(value) - 10} more entities")
-                else:
-                    logger.info(f"[CONTEXT_ENRICHMENT] {tool_key}.{key} = {value}")
+        shape = (
+            ", ".join(
+                f"{key} ({len(value)})" if isinstance(value, list) else str(key) for key, value in result.data.items()
+            )
+            if isinstance(result.data, dict)
+            else type(result.data).__name__
+        )
+        logger.info(f"[CONTEXT_ENRICHMENT] {tool_key} returned data: {shape}")
         return result.data
     elif hasattr(result, "success") and result.success:
         return {"success": True, "message": "Tool executed successfully"}
@@ -1365,6 +1375,7 @@ async def _run_context_enrichment_tools(
     runtime: Optional[Any],
     available_tools: Dict[str, List[ToolInfo]],
     subject: Optional[Any] = None,
+    ask_again: bool = False,
 ) -> Dict[str, Any]:
     """Run context enrichment tools and return their results.
 
@@ -1382,6 +1393,8 @@ async def _run_context_enrichment_tools(
             context is being built (CIRISAgent#938). These tools are auto-run by
             the pipeline, not selected by the model, which is why the origin is
             CONTEXT_ENRICHMENT rather than REASONING.
+        ask_again: Run each tool, also where the cache still holds what it said. A tool that fails now leaves
+            that, with its time.
 
     Returns:
         Dict mapping "adapter_type:tool_name" to tool execution results
@@ -1421,7 +1434,7 @@ async def _run_context_enrichment_tools(
             continue
         try:
             # Check cache first (fast path)
-            cached_result = cache.get(tool_key)
+            cached_result = None if ask_again else cache.get(tool_key)
             if cached_result is not None:
                 enrichment_results[tool_key] = cached_result
                 cache_hits += 1
@@ -1429,9 +1442,12 @@ async def _run_context_enrichment_tools(
 
             # Cache miss - execute tool
             cache_misses += 1
+            forgotten_before = cache.times_forgotten(adapter_type)
             _, result = await _execute_enrichment_tool(
                 tool_providers, adapter_type, tool, tool_bus=tool_bus, subject=subject
             )
+            if cache.times_forgotten(adapter_type) != forgotten_before:
+                continue  # it is about the place before, or of an adapter that is gone
             if result is not None:
                 # Get TTL from tool params (default: 30s)
                 params = tool.context_enrichment_params or {}
@@ -1520,11 +1536,11 @@ async def populate_enrichment_cache_at_startup(runtime: Any, available_tools: Di
 
 
 async def refresh_enrichment_cache(runtime: Any) -> Dict[str, Any]:
-    """Force refresh all context enrichment tools and update the cache.
+    """Run every context enrichment tool again, whether or not the cache still holds what it said.
 
-    This clears expired entries and re-executes all enrichment tools
-    to ensure fresh data is available. Used by the API endpoint when
-    ?refresh=true is requested.
+    Used by the API endpoint when ?refresh=true is requested: a person asks for a new reading. Until 3.1.6 they got
+    the old one for as long as it was kept. A public service is asked no more often for it than it wants to be:
+    ``open_services`` keeps to that.
 
     Args:
         runtime: The CIRIS runtime instance
@@ -1543,7 +1559,7 @@ async def refresh_enrichment_cache(runtime: Any) -> Dict[str, Any]:
 
     # Run enrichment tools (this will update the cache), as the system (no task).
     subject = enrichment_cache_subject(available_tools, "operator-refresh")
-    results = await _run_context_enrichment_tools(runtime, available_tools, subject=subject)
+    results = await _run_context_enrichment_tools(runtime, available_tools, subject=subject, ask_again=True)
 
     logger.info(f"[ENRICHMENT_CACHE] API refresh complete: {len(results)} tools, stats: {cache.stats}")
     return results
@@ -1717,6 +1733,11 @@ async def _query_user_preferences(user_id: str, memory_service: LocalGraphMemory
             prefs_node = prefs_results[0]
             attrs = _extract_node_attributes(prefs_node)
             logger.debug(f"[USER PREFS] Found preferences for {user_id}: {list(attrs.keys())}")
+            settled = get_user_location()
+            if prefs_node.updated_by == "setup_wizard" and attrs.get("location") and settled.location_string:
+                # Up to 3.1.5 a new place went into the settings and not into this note: what only the setup has
+                # written gives way to them. Every change since writes both (routes/setup/location.py).
+                attrs = {**attrs, "location": settled.location_string, "timezone": settled.timezone}
             return attrs
 
         logger.debug(f"[USER PREFS] No preferences node found for {user_id}")

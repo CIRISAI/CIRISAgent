@@ -1,5 +1,6 @@
 """Tests for context enrichment API endpoint."""
 
+from datetime import datetime, timezone
 from typing import Any, Dict
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -47,6 +48,7 @@ def mock_enrichment_cache():
                 ],
             }
         }
+        cache.cached_at.return_value = datetime(2026, 12, 31, 4, 30, tzinfo=timezone.utc)
         cache.stats = {
             "entries": 1,
             "hits": 10,
@@ -77,6 +79,7 @@ class TestGetContextEnrichmentCache:
 
         # data is now EnrichmentCacheResponse, use attribute access
         assert result.data.entries == mock_enrichment_cache.get_all_entries()
+        assert result.data.cached_at == {"home:ha_list_entities": datetime(2026, 12, 31, 4, 30, tzinfo=timezone.utc)}
         assert result.data.stats.entry_count == 1
         assert result.data.stats.hits == 10
         assert result.data.stats.misses == 5
@@ -117,6 +120,7 @@ class TestGetContextEnrichmentCache:
         ) as mock_refresh:
             cache = Mock()
             cache.get_all_entries.return_value = {"test:tool": {"data": "refreshed"}}
+            cache.cached_at.return_value = None
             cache.stats = {"entries": 1, "hits": 0, "misses": 0, "hit_rate_pct": 0.0, "startup_populated": False}
             mock_get_cache.return_value = cache
             mock_refresh.return_value = {"test:tool": {"data": "refreshed"}}

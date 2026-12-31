@@ -39,6 +39,12 @@ NODES: Dict[Tuple[str, str], Known] = {
         "preferences/wa-1",
         KEPT,
     ),
+    (ENGINE + "adapters/api/routes/setup/location.py", "f'preferences/{person}'"): (
+        NodeType.CONCEPT,
+        "preferences/wa-1",
+        KEPT,
+    ),
+    (ENGINE + "adapters/api/routes/setup/location.py", "f'user/{person}'"): (NodeType.USER, "user/wa-1", KEPT),
     (ENGINE + "adapters/api/routes/users.py", "f'user/{auth.user_id}'"): (NodeType.USER, "user/wa-1", KEPT),
     (ENGINE + "context/system_snapshot_helpers.py", "f'user/{user_id}'"): (NodeType.USER, "user/42", KEPT),
     (ENGINE + "handlers/memory/dream_memorize_handler.py", "insight_node_id"): (

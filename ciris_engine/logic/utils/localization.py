@@ -325,22 +325,15 @@ def get_localizer(lang_code: str) -> Callable[..., str]:
     return localizer
 
 
-def get_available_languages() -> list[str]:
-    """Get list of available language codes.
+_LANGUAGE_CODE = re.compile(r"[a-z]{2,3}")
 
-    Returns:
-        List of ISO 639-1 language codes with localization files
-    """
+
+def get_available_languages() -> list[str]:
+    """The codes of the languages that have a file of texts here (`en.json`; not `crisis_resources_en.json`)."""
     loc_dir = _get_localization_dir()
     if not loc_dir.exists():
         return [DEFAULT_LANGUAGE]
-
-    languages = []
-    for file_path in loc_dir.glob("*.json"):
-        if file_path.stem != "manifest" and not file_path.stem.startswith("_"):
-            languages.append(file_path.stem)
-
-    return sorted(languages)
+    return sorted(path.stem for path in loc_dir.glob("*.json") if _LANGUAGE_CODE.fullmatch(path.stem))
 
 
 def get_language_meta(lang_code: str) -> Dict[str, str]:

@@ -91,7 +91,7 @@ def mock_service_registry():
     from tests.fixtures.mocks import MockServiceRegistry
 
     registry = MockServiceRegistry()
-    registry.get_provider_info = Mock(return_value={"handlers": {}, "global_services": {}})
+    registry.get_provider_info = Mock(return_value={"services": {}})
     return registry
 
 

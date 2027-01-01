@@ -501,12 +501,15 @@ def _owner_stop_records_stay_in_the_test(monkeypatch, tmp_path_factory):
     an agent must never leave one in a real home (the next start there would come up held), so both paths point
     into a directory of this test's own. A test that sets CIRIS_HOME itself and wants the real resolution patches
     these back."""
+    from ciris_engine.logic.persistence import standing
     from ciris_engine.logic.utils import agent_conditions, emergency_stop
 
     home = tmp_path_factory.mktemp("owner_stop")
     monkeypatch.setattr(emergency_stop, "emergency_stop_path", lambda: home / emergency_stop.EMERGENCY_STOP_FILENAME)
     monkeypatch.setattr(agent_conditions, "_revision_path", lambda: home / agent_conditions.REVISION_FILENAME)
     monkeypatch.setattr(emergency_stop, "_unrecorded_stop", None)
+    # No store: a mock one cannot be read, and what cannot be read holds the agent. test_standing.py has real ones.
+    monkeypatch.setattr(standing, "_store", lambda: None)
     monkeypatch.setattr(emergency_stop, "_hold_hooks", [])
     monkeypatch.setattr(agent_conditions, "_first_seen", {})
     yield

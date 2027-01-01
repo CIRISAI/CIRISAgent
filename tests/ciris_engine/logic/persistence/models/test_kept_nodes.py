@@ -153,6 +153,7 @@ NODES: Dict[Tuple[str, str], Known] = {
     # An adapter somebody is building here.
     (ENGINE + "services/skill_import/builder.py", "node_id"): (NodeType.CONFIG, "skill_draft/3f0c", NOTE),
     # The timers that run in this place.
+    (ENGINE + "persistence/standing.py", "self.node_id"): (NodeType.CONFIG, "standing/emergency_stop", NOTE),
     (ENGINE + "services/lifecycle/scheduler/service.py", "self._node_id"): (
         NodeType.CONFIG,
         "planned_tasks/default",

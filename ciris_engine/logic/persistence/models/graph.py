@@ -428,6 +428,19 @@ def _give_new_person_an_agreement(node: GraphNode, time_service: TimeServiceProt
         logger.warning("Could not create the agreement of a new person: %s", e)
 
 
+def scope_in_the_store(scope: GraphScope) -> str:
+    return _to_persist_scope(scope)
+
+
+def node_in_the_store(engine: Engine, node_id: str, scope: GraphScope) -> Optional[GraphNode]:
+    """`get_graph_node` for who must tell "not there" from "could not be read": this raises."""
+    try:
+        blob = engine.cirisgraph_get_node(node_id, _to_persist_scope(scope))
+    except NotFound:
+        return None
+    return None if blob is None else _node_from_persist_json(blob)
+
+
 def get_graph_node(node_id: str, scope: GraphScope) -> Optional[GraphNode]:
     """Fetch a single graph node by (node_id, scope). None on miss.
 

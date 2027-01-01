@@ -12,6 +12,7 @@ from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.persistence import initialize_database
 from ciris_engine.logic.persistence.db.paging import rows_of
 from ciris_engine.logic.persistence.models.graph import AttributeValues
+from ciris_engine.logic.persistence.standing import is_standing
 from ciris_engine.logic.secrets.in_chat import hide_keys, replace_texts, texts_with_keys
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
@@ -25,7 +26,13 @@ from ciris_engine.schemas.secrets.service import DecapsulationContext
 from ciris_engine.schemas.services.graph.attributes import AnyNodeAttributes, LogNodeAttributes, TelemetryNodeAttributes
 from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
 from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, GraphNodeAttributes, GraphScope, NodeType
-from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED, MemoryOpResult, MemoryOpStatus, MemoryQuery
+from ciris_engine.schemas.services.operations import (
+    REASON_NOTHING_STORED,
+    REASON_STANDING,
+    MemoryOpResult,
+    MemoryOpStatus,
+    MemoryQuery,
+)
 from ciris_engine.schemas.types import JSONDict, JSONList
 
 # No longer using psutil - resource_monitor handles process metrics
@@ -78,6 +85,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
     async def memorize(self, node: GraphNode) -> "MemoryOpResult[GraphNode]":
         """Store a node with automatic secrets detection and processing."""
         self._track_request()
+        if is_standing(node.id):
+            return MemoryOpResult[GraphNode](status=MemoryOpStatus.DENIED, reason=REASON_STANDING)
         try:
             # Process secrets in node attributes before storing
             processed_node = await self._process_secrets_for_memorize(node)
@@ -216,6 +225,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
     async def forget(self, node: GraphNode) -> "MemoryOpResult[GraphNode]":
         """Forget a node and clean up any associated secrets."""
         self._track_request()
+        if is_standing(node.id):
+            return MemoryOpResult[GraphNode](status=MemoryOpStatus.DENIED, reason=REASON_STANDING)
         try:
             # First retrieve the node to check for secrets
             from ciris_engine.logic.persistence.models import graph as persistence

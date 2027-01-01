@@ -11,7 +11,7 @@ import os
 import re
 import sqlite3
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import Dict, List, NamedTuple, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field
@@ -96,7 +96,7 @@ def towns_are_here() -> bool:
     return True
 
 
-def _rows(sql: str, values: Union[List[float], Dict[str, Union[str, int]]]) -> List[sqlite3.Row]:
+def _rows(sql: str, values: List[float] | Dict[str, str | int]) -> List[sqlite3.Row]:
     """What the list says. ``{indexed}`` in ``sql`` is where the index narrows the towns down."""
     global _index_is_read
     if not GEO_DB_PATH.exists():
@@ -177,7 +177,7 @@ _TYPED = f"""
 """
 
 
-def _asked(wanted: str, between: str = " ") -> Dict[str, Union[str, int]]:
+def _asked(wanted: str, between: str = " ") -> Dict[str, str | int]:
     """A compared name as the list is asked for it: as a whole name, as the beginning of one, as a word in one."""
     wanted = wanted if between else wanted.replace(" ", "")
     return {"whole": f"\n{between}{wanted}\n", "name": f"\n{between}{wanted}", "word": f"{between or chr(10)}{wanted}"}
@@ -195,7 +195,7 @@ def towns_typed(text: str, country: str = "", limit: int = 10) -> List[Found]:
     there = [plain(part) for part in rest if part]
     accents_say = as_compared(typed, exactly=True) != wanted
     looked_at = limit + _SOME_MORE if accents_say else limit
-    more: Dict[str, Union[str, int]] = {"country": country.upper(), "limit": -1 if there else looked_at}
+    more: Dict[str, str | int] = {"country": country.upper(), "limit": -1 if there else looked_at}
     rows = _rows(_TYPED.format(names=_NAMES), {**_asked(wanted), **more, "words": with_such_words(wanted)})
     if not rows:
         rows = _rows(_TYPED.format(names=_NAMES_IN_ONE).format(indexed=""), {**_asked(wanted, between=""), **more})

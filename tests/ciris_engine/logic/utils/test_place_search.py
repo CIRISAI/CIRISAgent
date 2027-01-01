@@ -48,9 +48,8 @@ async def test_a_landmark(open_answers: OpenAnswers) -> None:
 
 async def test_a_town_under_its_name_in_another_language_is_asked_for_nowhere(open_answers: OpenAnswers) -> None:
     assert [p.full_name for p in await find_places("München", find_towns("Berlin")[0])] == ["Munich, Bavaria, Germany"]
-    assert (await find_place("Москва"))[0].country_code == "RU" and (await find_place("東京"))[
-        0
-    ].timezone == "Asia/Tokyo"
+    assert (await find_place("Москва"))[0].country_code == "RU"
+    assert (await find_place("東京"))[0].timezone == "Asia/Tokyo"
     assert not open_answers.asked
 
 
@@ -60,7 +59,8 @@ async def test_a_village_the_list_does_not_have_comes_before_a_hamlet_around_her
     open_answers.give(PHOTON, {"features": [village, hamlet]})
     open_answers.give(f"{PHOTON}/api/?q=Hallstatt&limit=5&lang=en&lat", {"features": [hamlet]})
     places = await find_places("Hallstatt", find_towns("Berlin")[0])
-    assert [p.region for p in places] == ["Upper Austria", ""] and places[0].kind == "city"
+    assert [p.region for p in places] == ["Upper Austria", ""]
+    assert places[0].kind == "city"
 
 
 async def test_a_shop_around_here_comes_before_one_far_away(open_answers: OpenAnswers) -> None:

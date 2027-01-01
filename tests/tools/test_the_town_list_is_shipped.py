@@ -22,12 +22,14 @@ def test_the_list_is_among_what_is_staged():
 def test_its_folder_is_one_android_unpacks():
     """Chaquopy takes only folders with an ``__init__.py`` out of the app, and SQLite needs a real file."""
     marker = GEO_DB_PATH.parent / "__init__.py"
-    assert marker.exists() and not CANONICAL_RULES.is_exempt(marker.relative_to(REPO))
+    assert marker.exists()
+    assert not CANONICAL_RULES.is_exempt(marker.relative_to(REPO))
 
 
 def test_the_android_build_refuses_to_go_on_without_it():
     gradle = (REPO / "apps/android/build.gradle").read_text(encoding="utf-8")
-    assert f"python-src/{GEO_DB_PATH.relative_to(REPO).as_posix()}" in gradle and "GradleException" in gradle
+    assert f"python-src/{GEO_DB_PATH.relative_to(REPO).as_posix()}" in gradle
+    assert "GradleException" in gradle
 
 
 def test_nothing_else_that_is_shipped_has_an_ending_the_staging_drops():

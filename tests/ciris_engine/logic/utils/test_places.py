@@ -95,27 +95,40 @@ def test_who_types_a_name_in_their_language_is_offered_the_town_first(said: str,
     town, under = towns_typed(said)[0]
     assert (town.name, town.country_code) == (name, country)
     # They are shown the name they typed, not only one they may never have read.
-    assert under and places.as_compared(under) == places.as_compared(said)
+    assert under
+    assert places.as_compared(under) == places.as_compared(said)
 
 
 def test_the_list_fills_while_somebody_types() -> None:
     def offered(typed: str) -> List[Tuple[str, str]]:
         return [(found.town.name, found.under) for found in towns_typed(typed)]
 
-    assert ("Munich", "") in offered("Mu") and offered("Münc")[0] == ("Munich", "München")
+    assert ("Munich", "") in offered("Mu")
+    assert offered("Münc")[0] == ("Munich", "München")
     # An accent that was typed says which town is meant; without one the bigger town of those letters comes first.
-    assert [name for name, _ in offered("Köl")][:2] == ["Köln", "Kolkata"] and offered("Kol")[0][0] == "Kolkata"
-    assert offered("Łód")[0][0] == "Łódź" and offered("Lod")[0][0] == "Lod" and offered("sao")[0] == ("São Paulo", "")
-    assert offered("Мюнх")[0] == ("Munich", "Мюнхен") and offered("ミュン")[0] == ("Munich", "ミュンヘン")
-    assert offered("new y")[0] == ("New York City", "") and offered("NEW YORK")[0] == ("New York City", "")
+    assert [name for name, _ in offered("Köl")][:2] == ["Köln", "Kolkata"]
+    assert offered("Kol")[0][0] == "Kolkata"
+    assert offered("Łód")[0][0] == "Łódź"
+    assert offered("Lod")[0][0] == "Lod"
+    assert offered("sao")[0] == ("São Paulo", "")
+    assert offered("Мюнх")[0] == ("Munich", "Мюнхен")
+    assert offered("ミュン")[0] == ("Munich", "ミュンヘン")
+    assert offered("new y")[0] == ("New York City", "")
+    assert offered("NEW YORK")[0] == ("New York City", "")
     # A whole name counts for more than a big city that only begins so, and for more than one with the word in it.
-    assert [name for name, _ in offered("York")][:2] == ["York", "New York City"] and offered("Paris")[0][0] == "Paris"
-    assert offered("San D")[0][0] == "San Diego" and offered("Wien")[0] == ("Vienna", "Wien")
+    assert [name for name, _ in offered("York")][:2] == ["York", "New York City"]
+    assert offered("Paris")[0][0] == "Paris"
+    assert offered("San D")[0][0] == "San Diego"
+    assert offered("Wien")[0] == ("Vienna", "Wien")
     # A great city that somebody somewhere calls so doesn't stand before the towns that are called so.
     assert [name for name, _ in offered("San")][:3] == ["Santiago", "San", "Santo Domingo"]
     # Of two spellings the one that was typed is shown.
-    assert offered("Roma")[0] == ("Rome", "Roma") and offered("Róma")[0] == ("Rome", "Róma")
-    assert offered("Lond") and not offered("Xyzzyqqq") and not offered("  ") and not offered("'; DROP TABLE cities")
+    assert offered("Roma")[0] == ("Rome", "Roma")
+    assert offered("Róma")[0] == ("Rome", "Róma")
+    assert offered("Lond")
+    assert not offered("Xyzzyqqq")
+    assert not offered("  ")
+    assert not offered("'; DROP TABLE cities")
 
 
 def test_where_it_is_can_be_typed_after_a_comma() -> None:
@@ -223,7 +236,8 @@ def test_the_list_says_whether_it_is_there(monkeypatch, tmp_path):
     assert places.towns_are_here()
 
     monkeypatch.setattr(places, "GEO_DB_PATH", tmp_path / "none.dat")
-    assert not places.towns_are_here() and places.towns_typed("Paris") == []
+    assert not places.towns_are_here()
+    assert places.towns_typed("Paris") == []
 
     (tmp_path / "torn.dat").write_bytes(b"this is no list of towns")
     monkeypatch.setattr(places, "GEO_DB_PATH", tmp_path / "torn.dat")
@@ -239,7 +253,8 @@ def test_reading_the_list_never_writes_into_it(tmp_path):
     before = hashlib.sha256(places.GEO_DB_PATH.read_bytes()).hexdigest()
     beside = sorted(p.name for p in places.GEO_DB_PATH.parent.iterdir())
 
-    assert places.towns_typed("Paris") and places.find_towns("Köln")
+    assert places.towns_typed("Paris")
+    assert places.find_towns("Köln")
     connection = places.open_towns()
     try:
         with pytest.raises(Exception):

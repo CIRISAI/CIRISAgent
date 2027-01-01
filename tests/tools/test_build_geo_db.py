@@ -54,11 +54,18 @@ def test_the_names_that_are_kept() -> None:
         "MUC,Munich,Múnich,mwnkh,myunhen,Мюнхен,ミュンヘン,Monaco di Baviera,Monachium  Monacum,Hammaburg [a. 832],"
         "Munich (Bavaria),Krung Thep Maha Nakhon Amon Rattanakosin Mahintarayutthaya,MUENCHEN".split(","),
     )
-    assert names["munchen"] == ["München", "Munchen"] and names["munich"] == ["Munich", "Múnich"]  # every spelling
-    assert "muc" not in names and "mwnkh" not in names and "myunhen" not in names  # an airport, and two a machine made
-    assert names["мюнхен"] == ["Мюнхен"] and names["ミュンヘン"] == ["ミュンヘン"]
-    assert "monachium" in names and "monacum" in names and names["hammaburg"] == ["Hammaburg"]
-    assert not any(name.startswith("krung") for name in names) and "muenchen" in names
+    assert names["munchen"] == ["München", "Munchen"]
+    assert names["munich"] == ["Munich", "Múnich"]  # every spelling
+    assert "muc" not in names
+    assert "mwnkh" not in names
+    assert "myunhen" not in names  # an airport, and two a machine made
+    assert names["мюнхен"] == ["Мюнхен"]
+    assert names["ミュンヘン"] == ["ミュンヘン"]
+    assert "monachium" in names
+    assert "monacum" in names
+    assert names["hammaburg"] == ["Hammaburg"]
+    assert not any(name.startswith("krung") for name in names)
+    assert "muenchen" in names
     assert names_of("New York City", "New York City", ["NYC", "NY", "JFK"]).keys() == {"new york city", "nyc", "ny"}
 
 
@@ -91,7 +98,8 @@ def test_no_town_is_lost_and_a_wrong_one_is_left_out(
     monkeypatch.setattr(places, "GEO_DB_PATH", database)
     assert [town.name for town in places.find_towns("Wien")] == ["Vienna"]
     assert [(found.town.name, found.under) for found in places.towns_typed("Від")] == [("Vienna", "Відень")]
-    assert places.find_towns("Linz")[0].population == 210000 and places.find_towns("Traun")[0].region == "Upper Austria"
+    assert places.find_towns("Linz")[0].population == 210000
+    assert places.find_towns("Traun")[0].region == "Upper Austria"
 
 
 def test_built_again_from_the_same_file_it_is_the_same(tmp_path: Path) -> None:

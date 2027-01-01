@@ -105,10 +105,13 @@ class TestLocationSearch:
 
         found = _search_locations_impl(q="Sant", limit=10).results
         populations = [r.population for r in found if r.city.startswith("Sant")]
-        assert len(found) == 10 and len(populations) > 5 and populations == sorted(populations, reverse=True)
+        assert len(found) == 10
+        assert len(populations) > 5
+        assert populations == sorted(populations, reverse=True)
 
         york = _search_locations_impl(q="York", limit=10).results
-        assert [r.city for r in york[:2]] == ["York", "New York City"] and york[0].population < york[1].population
+        assert [r.city for r in york[:2]] == ["York", "New York City"]
+        assert york[0].population < york[1].population
 
     def test_search_locations_in_the_persons_own_language(self) -> None:
         """A town is found under the name people have for it, and shown under that name with its own behind it."""

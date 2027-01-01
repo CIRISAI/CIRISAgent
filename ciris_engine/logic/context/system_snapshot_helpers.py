@@ -25,9 +25,9 @@ from pydantic import BaseModel
 from ciris_engine.logic import persistence
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
 from ciris_engine.logic.persistence.models.agreements import is_over
+from ciris_engine.logic.registries.circuit_breaker import CircuitState
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.memory_service import LocalGraphMemoryService
-from ciris_engine.logic.utils.jsondict_helpers import get_list
 from ciris_engine.logic.utils.location_utils import get_user_location
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolInfo
@@ -802,133 +802,119 @@ def _collect_resource_alerts(resource_monitor: Any) -> List[str]:
 # =============================================================================
 
 
+CLOSED = CircuitState.CLOSED.value.upper()
+OPEN = CircuitState.OPEN.value.upper()
+
+
 async def _safe_get_health_status(service: Any) -> tuple[bool, bool]:
-    """Safely get health status from a service.
-
-    Returns:
-        (has_health_method, is_healthy): Tuple indicating if service has health methods and its health status
-    """
+    """Ask a service how it is: (it can be asked, it is healthy). One that fails to answer is not healthy."""
+    if not hasattr(service, "is_healthy"):
+        return False, False
     try:
-        # Check for ServiceProtocol standard method first
-        if hasattr(service, "is_healthy"):
-            health_status = await service.is_healthy()
-            return True, bool(health_status)
-        # Fallback to legacy method
-        elif hasattr(service, "get_health_status"):
-            health_status = await service.get_health_status()
-            return True, getattr(health_status, "is_healthy", False)
+        # Most services answer with a coroutine; the API's runtime control answers at once
+        answer = service.is_healthy()
+        return True, bool(await answer if inspect.isawaitable(answer) else answer)
     except Exception as e:
-        logger.warning(f"Failed to get health status from service: {e}")
-        return True, False  # Has method but failed
-    return False, False  # No health method
+        logger.warning(f"Failed to get health status from {type(service).__name__}: {e}")
+        return True, False
 
 
-async def _safe_get_circuit_breaker_status(service: Any) -> tuple[bool, str]:
-    """Safely get circuit breaker status from a service.
-
-    Returns:
-        (has_circuit_breaker, status): Tuple indicating if service has circuit breaker and its status
-    """
-    try:
-        if hasattr(service, "get_circuit_breaker_status"):
-            cb_status = await service.get_circuit_breaker_status()
-            return True, str(cb_status) if cb_status else "UNKNOWN"
-    except Exception as e:
-        logger.warning(f"Failed to get circuit breaker status from service: {e}")
-        return True, "UNKNOWN"  # Has method but failed
-    return False, "UNKNOWN"  # No circuit breaker method
-
-
-async def _process_single_service(
-    service: Any, service_name: str, service_health: Dict[str, bool], circuit_breaker_status: Dict[str, str]
-) -> None:
-    """Process health and circuit breaker status for a single service."""
-    # Get health status - only include if service has health methods
-    has_health_method, health_status = await _safe_get_health_status(service)
-    if has_health_method:
-        service_health[service_name] = health_status
-
-    # Get circuit breaker status - only include if service has circuit breaker methods
-    has_circuit_breaker, cb_status = await _safe_get_circuit_breaker_status(service)
-    if has_circuit_breaker:
-        circuit_breaker_status[service_name] = cb_status
-
-
-async def _process_services_group(
-    services_group: JSONDict,
-    prefix: str,
-    service_health: Dict[str, bool],
-    circuit_breaker_status: Dict[str, str],
-) -> None:
-    """Process a group of services (handlers or global services)."""
-    for service_type, services_raw in services_group.items():
-        # Type narrow services to list before iteration
-        services_list = get_list(services_group, service_type, [])
-        for service in services_list:
-            service_name = f"{prefix}.{service_type}"
-            await _process_single_service(service, service_name, service_health, circuit_breaker_status)
+# The core services, by the names the runtime gives them
+_CORE_SERVICES = (
+    # Graph Services (6)
+    "memory_service",
+    "config_service",
+    "telemetry_service",
+    "audit_service",
+    "incident_management_service",
+    "tsdb_consolidation_service",
+    # Infrastructure Services (7)
+    "time_service",
+    "shutdown_service",
+    "initialization_service",
+    "authentication_service",
+    "resource_monitor",
+    "maintenance_service",  # database maintenance
+    "secrets_service",
+    # Governance Services (4)
+    "wa_auth_system",  # wise authority
+    "adaptive_filter_service",
+    "visibility_service",
+    "self_observation_service",
+    # Runtime Services (3)
+    "llm_service",
+    "runtime_control_service",
+    "task_scheduler",
+    # Tool Services (1)
+    "secrets_tool_service",  # secrets tool
+)
 
 
 async def _collect_service_health(
     service_registry: Optional[Any], runtime: Optional[Any] = None
 ) -> Tuple[Dict[str, bool], Dict[str, str]]:
-    """Collect service health and circuit breaker status."""
+    """Which services are healthy, and the state of each circuit breaker, asked now.
+
+    The core services come from the runtime; what adapters, models and tools have registered comes from the registry.
+    """
     service_health: Dict[str, bool] = {}
     circuit_breaker_status: Dict[str, str] = {}
+    asked: Set[int] = set()
 
-    # First, collect core services from runtime (21 core services)
     if runtime:
-        core_services = [
-            # Graph Services (6)
-            "memory_service",
-            "config_service",
-            "telemetry_service",
-            "audit_service",
-            "incident_management_service",
-            "tsdb_consolidation_service",
-            # Infrastructure Services (7)
-            "time_service",
-            "shutdown_service",
-            "initialization_service",
-            "authentication_service",
-            "resource_monitor",
-            "maintenance_service",  # database maintenance
-            "secrets_service",
-            # Governance Services (4)
-            "wa_auth_system",  # wise authority
-            "adaptive_filter_service",
-            "visibility_service",
-            "self_observation_service",
-            # Runtime Services (3)
-            "llm_service",
-            "runtime_control_service",
-            "task_scheduler",
-            # Tool Services (1)
-            "secrets_tool_service",  # secrets tool
-        ]
-
-        for service_name in core_services:
+        for service_name in _CORE_SERVICES:
             service = getattr(runtime, service_name, None)
             if service:
-                await _process_single_service(service, service_name, service_health, circuit_breaker_status)
+                asked.add(id(service))
+                known, healthy = await _safe_get_health_status(service)
+                if known:
+                    service_health[service_name] = healthy
 
-    # Then, collect handler-specific services from service_registry
     if service_registry:
         try:
-            registry_info = service_registry.get_provider_info()
-
-            # Process handler-specific services
-            for handler, service_types in registry_info.get("handlers", {}).items():
-                await _process_services_group(service_types, handler, service_health, circuit_breaker_status)
-
-            # Process global services
-            global_services = registry_info.get("global_services", {})
-            await _process_services_group(global_services, "global", service_health, circuit_breaker_status)
-
+            await _ask_the_registered(service_registry, asked, service_health, circuit_breaker_status)
         except Exception as e:
             logger.warning(f"Failed to collect service health status: {e}")
 
     return service_health, circuit_breaker_status
+
+
+async def _ask_the_registered(
+    service_registry: Any, asked: Set[int], service_health: Dict[str, bool], circuit_breaker_status: Dict[str, str]
+) -> None:
+    """Every provider in the registry that was not asked as a core service.
+
+    The registry lists its providers under ``services``, by type, as descriptions and not as objects. Until 3.1.6 this
+    looked for ``handlers`` and ``global_services``, which no registry has had since all services became global: the
+    figures were empty everywhere, and nothing said so.
+
+    Two providers of one class share a name here, and the worse of the two states is the one that is kept.
+    """
+    for service_type, providers in service_registry.get_provider_info().get("services", {}).items():
+        kind = str(getattr(service_type, "value", service_type))
+        for provider in providers:
+            state = provider.get("circuit_breaker_state")
+            if not state:
+                continue
+            name = f"{kind}.{_without_address(str(provider.get('name')))}"
+            if circuit_breaker_status.get(name, CLOSED) == CLOSED:
+                circuit_breaker_status[name] = str(state).upper()
+            if circuit_breaker_status[name] == OPEN:
+                service_health[name] = False  # cut off: the registry no longer hands it out, so it is not asked below
+        for service in service_registry.get_services_by_type(service_type):
+            if id(service) in asked:
+                continue
+            asked.add(id(service))
+            known, healthy = await _safe_get_health_status(service)
+            if known:
+                name = f"{kind}.{getattr(service, 'service_name', None) or type(service).__name__}"
+                service_health[name] = service_health.get(name, True) and healthy
+
+
+def _without_address(provider_name: str) -> str:
+    """A provider without a name of its own is registered as its class and its address in memory; only the class says
+    something to a reader, and the address is another one at every start."""
+    return re.sub(r"_\d{6,}$", "", provider_name)
 
 
 # =============================================================================

@@ -360,7 +360,7 @@ class MockServiceRegistry:
 
         self._services_by_type: Dict[Any, list] = {ServiceType.WISE_AUTHORITY: [self._auth_service]}
         # Surface system-snapshot helpers as MagicMocks for direct override.
-        self.get_provider_info = MagicMock(return_value={"handlers": {}, "global_services": {}})
+        self.get_provider_info = MagicMock(return_value={"services": {}})
         self.get_circuit_breaker_states = MagicMock(return_value={})
         self._services: Dict[Any, Any] = {}
 

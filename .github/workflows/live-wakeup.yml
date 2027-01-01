@@ -1,0 +1,95 @@
+name: Live wakeup
+
+# The five wakeup steps against real models (tools/qa_runner/live_wakeup.py). Only an agent whose wakeup is switched on
+# reads that text, and one whose model defers, rejects or ponders without end never starts its work: no unit test and no
+# mock model shows that. So a change of the wording is tried here before it ships.
+#
+# Started by pushing a throwaway branch live-wakeup/<anything> from the commit to be tried; delete it afterwards.
+# (A push, not workflow_dispatch: a dispatch needs the file on main first.)
+#
+# One machine, one model after the other: about 60 model calls and 2.4 million tokens each, some $0.07 a model
+# (measured 2026-12-31). Llama 4 Scout is not among them: its one endpoint at OpenRouter refuses our JSON mode.
+# The agents' nodes dial no one, so nothing of this reaches the mesh.
+#
+# Secrets: OPENROUTER_API_KEY. It is in the agents' homes while this runs; what is uploaded is the report, the logs and
+# the traces, looked through for the key first. This repository is public, and so are its artifacts.
+
+run-name: live wakeup ${{ github.ref_name }}
+
+on:
+  push:
+    branches: ['live-wakeup/**']
+
+permissions:
+  contents: read
+
+jobs:
+  wakeup:
+    name: wakeup on two models
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MODELS: qwen/qwen3.6-35b-a3b google/gemma-4-31b-it
+      MINUTES: '20'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install the agent's packages
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Run the wakeup on each model
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -o pipefail  # or a model that failed would look well behind its `tee`
+          [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::the secret OPENROUTER_API_KEY is empty"; exit 1; }
+          umask 077
+          printf '%s' "$OPENROUTER_API_KEY" > "$RUNNER_TEMP/llm_key"
+          used() { curl -sS --max-time 20 -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/key | jq -r '.data.usage // "unknown"'; }
+          before=$(used || echo unknown)
+          failed=0
+          for model in $MODELS; do
+            name=$(printf '%s' "$model" | tr '/.' '--')
+            echo "::group::$model"
+            env -u OPENROUTER_API_KEY python tools/qa_runner/live_wakeup.py --model "$model" \
+              --key-file "$RUNNER_TEMP/llm_key" --out "$RUNNER_TEMP/wakeup/$name" --minutes "$MINUTES" \
+              2>&1 | tee "$RUNNER_TEMP/$name.txt" || failed=1
+            echo "::endgroup::"
+            grep -E '^(PASS|NOT PASSED)' "$RUNNER_TEMP/$name.txt" || echo "NOT PASSED: no result"
+            { echo "### $model"; echo '```'; sed -n '/^== /,$p' "$RUNNER_TEMP/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+          # The key is shared with other work, so this is at most what these runs cost.
+          echo "the key's total before: $before, after: $(used || echo unknown) (US dollars)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $failed
+
+      - name: Keep the reports, logs and traces, without the key
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/keep"
+          for run in "$RUNNER_TEMP"/wakeup/*/; do
+            [ -d "$run" ] || continue
+            to="$RUNNER_TEMP/keep/$(basename "$run")"
+            mkdir -p "$to"
+            # Never the home: its .env holds the key.
+            for part in wakeup.json agent.txt logs traces; do [ -e "$run/$part" ] && cp -rL "$run/$part" "$to/"; done
+          done
+          cp "$RUNNER_TEMP"/*.txt "$RUNNER_TEMP/keep/" 2>/dev/null || true
+          if [ -s "$RUNNER_TEMP/llm_key" ] && grep -rlF -f "$RUNNER_TEMP/llm_key" "$RUNNER_TEMP/keep"; then
+            rm -rf "$RUNNER_TEMP/keep"
+            echo "::error::the key stands in a file that was to be kept: nothing is uploaded"
+            exit 1
+          fi
+          du -sh "$RUNNER_TEMP/keep"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-wakeup-${{ github.run_id }}
+          path: ${{ runner.temp }}/keep
+          if-no-files-found: warn
+          retention-days: 14

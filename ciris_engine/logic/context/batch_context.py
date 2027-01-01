@@ -9,9 +9,11 @@ from typing import Any, Dict, List, Optional, Union
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.context.identity_profile import IdentityBase, load_identity_profile
+from ciris_engine.logic.formatters.system_snapshot import is_waking_up
 from ciris_engine.logic.infrastructure.authorization.envelope_reader import resolve_envelope_for_task_id
 from ciris_engine.logic.utils.halt_latch import accord_pause_notice
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityData
+from ciris_engine.schemas.runtime.enums import TaskStatus
 from ciris_engine.schemas.runtime.models import Task
 from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot, TaskSummary, TelemetrySummary
 from ciris_engine.schemas.runtime.task_envelope import ToolCallOrigin, ToolInvocationSubject
@@ -166,6 +168,29 @@ class BatchContextData:
         self.attestation_summary: Optional[str] = None
 
 
+def _cognitive_state_of(runtime: Optional[Any]) -> Optional[str]:
+    """The state the agent is in now, by its processor; None where there is none to ask."""
+    if not (runtime and hasattr(runtime, "agent_processor") and runtime.agent_processor):
+        return None
+    # Use proper accessor method instead of private attribute
+    try:
+        if hasattr(runtime.agent_processor, "get_current_state"):
+            raw_state = runtime.agent_processor.get_current_state()
+            # Handle both string and enum values, filter out mocks
+            if isinstance(raw_state, str):
+                return raw_state
+            if hasattr(raw_state, "value") and isinstance(raw_state.value, str):
+                return raw_state.value
+        elif hasattr(runtime.agent_processor, "state_manager"):
+            raw_state = runtime.agent_processor.state_manager.get_state()
+            if hasattr(raw_state, "value") and isinstance(raw_state.value, str):
+                return raw_state.value
+    except Exception:
+        # In test environments, mocks may not behave as expected
+        return None
+    return None
+
+
 async def prefetch_batch_context(
     memory_service: Optional[Any] = None,
     secrets_service: Optional[Any] = None,
@@ -266,37 +291,14 @@ async def prefetch_batch_context(
                 )
             )
 
-    # 3. Service Health (if needed)
-    if service_registry:
-        logger.debug("[DEBUG DB TIMING] Batch: collecting service health")
-        try:
-            registry_info = service_registry.get_provider_info()
+    # 3. Service health, while the agent wakes up: its second and third step ask for it. At work nothing reads it, and
+    # asking every service again for each batch of thoughts would cost time for nothing.
+    if is_waking_up(_cognitive_state_of(runtime)):
+        from .system_snapshot_helpers import _collect_service_health
 
-            # Check handler-specific services
-            for handler, service_types in registry_info.get("handlers", {}).items():
-                for service_type, services in service_types.items():
-                    for service in services:
-                        service_name = f"{handler}.{service_type}"
-                        # Use is_healthy() method (async)
-                        if hasattr(service, "is_healthy"):
-                            batch_data.service_health[service_name] = await service.is_healthy()
-                        # Get circuit breaker status if available
-                        if hasattr(service, "get_circuit_breaker_status"):
-                            batch_data.circuit_breaker_status[service_name] = service.get_circuit_breaker_status()
-
-            # Check global services
-            global_services = registry_info.get("global_services", {})
-            for service_type, services in global_services.items():
-                for service in services:
-                    service_name = f"global.{service_type}"
-                    # Use is_healthy() method (async)
-                    if hasattr(service, "is_healthy"):
-                        batch_data.service_health[service_name] = await service.is_healthy()
-                    # Get circuit breaker status if available
-                    if hasattr(service, "get_circuit_breaker_status"):
-                        batch_data.circuit_breaker_status[service_name] = service.get_circuit_breaker_status()
-        except Exception as e:
-            logger.warning(f"Failed to collect service health: {e}")
+        batch_data.service_health, batch_data.circuit_breaker_status = await _collect_service_health(
+            service_registry, runtime
+        )
 
     # 4. Resource Alerts
     if resource_monitor:
@@ -765,24 +767,10 @@ async def build_system_snapshot_with_batch(
     }
 
     # Get cognitive state from runtime agent processor
-    cognitive_state = None
-    if runtime and hasattr(runtime, "agent_processor") and runtime.agent_processor:
-        # Use proper accessor method instead of private attribute
-        try:
-            if hasattr(runtime.agent_processor, "get_current_state"):
-                raw_state = runtime.agent_processor.get_current_state()
-                # Handle both string and enum values, filter out mocks
-                if isinstance(raw_state, str):
-                    cognitive_state = raw_state
-                elif hasattr(raw_state, "value") and isinstance(raw_state.value, str):
-                    cognitive_state = raw_state.value
-            elif hasattr(runtime.agent_processor, "state_manager"):
-                raw_state = runtime.agent_processor.state_manager.get_state()
-                if hasattr(raw_state, "value") and isinstance(raw_state.value, str):
-                    cognitive_state = raw_state.value
-        except Exception:
-            # In test environments, mocks may not behave as expected
-            cognitive_state = None
+    cognitive_state = _cognitive_state_of(runtime)
+    if is_waking_up(cognitive_state):
+        # The wakeup's second step asks for these too. At work nothing reads them.
+        system_counts["completed_tasks"] = persistence.count_tasks(TaskStatus.COMPLETED)
 
     # Get version information
     from ciris_engine.constants import CIRIS_CODENAME, CIRIS_VERSION

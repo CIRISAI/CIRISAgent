@@ -296,41 +296,6 @@ class TestBuildSystemSnapshot:
             assert snapshot.secrets_filter_version == 2
 
     @pytest.mark.asyncio
-    async def test_service_health_tracking(
-        self, mock_resource_monitor, mock_time_service, mock_runtime, mock_service_registry
-    ):
-        """Test service health and circuit breaker tracking."""
-        mock_registry = mock_service_registry
-        # Mock registry provider info
-        mock_registry.get_provider_info.return_value = {
-            "handlers": {"speak": {"communication": [MagicMock()]}, "memory": {"memory": [MagicMock()]}}
-        }
-
-        # Setup service health checks
-        for handler_info in mock_registry.get_provider_info()["handlers"].values():
-            for services in handler_info.values():
-                for service in services:
-                    # Use ServiceProtocol is_healthy method (async)
-                    service.is_healthy = AsyncMock(return_value=True)
-                    # get_circuit_breaker_status is SYNC, not async
-                    service.get_circuit_breaker_status = Mock(return_value="CLOSED")
-
-        snapshot = await build_system_snapshot(
-            task=None,
-            thought=None,
-            resource_monitor=mock_resource_monitor,
-            runtime=mock_runtime,
-            service_registry=mock_registry,
-            time_service=mock_time_service,
-        )
-
-        # Check service health was captured
-        assert "speak.communication" in snapshot.service_health
-        assert snapshot.service_health["speak.communication"] is True
-        assert "speak.communication" in snapshot.circuit_breaker_status
-        assert snapshot.circuit_breaker_status["speak.communication"] == "CLOSED"
-
-    @pytest.mark.asyncio
     async def test_telemetry_summary_integration(
         self, mock_resource_monitor, mock_time_service, mock_runtime, mock_service_registry
     ):
@@ -1000,42 +965,6 @@ class TestGraphQLIntegration:
         profile = snapshot.user_profiles[0]
         assert profile.consent_expires_at is None
         assert profile.partnership_requested_at is None
-
-
-class TestServiceHealthCollection:
-    """Test service health and circuit breaker status collection."""
-
-    @pytest.mark.asyncio
-    async def test_global_services_health_collection(
-        self, mock_resource_monitor, mock_time_service, mock_runtime, mock_service_registry
-    ):
-        """Test collecting health from global services."""
-        mock_registry = mock_service_registry
-        # Create mock global service with ServiceProtocol is_healthy method
-        mock_global_service = MagicMock()
-        mock_global_service.is_healthy = AsyncMock(return_value=True)
-        # get_circuit_breaker_status is SYNC, not async
-        mock_global_service.get_circuit_breaker_status = Mock(return_value="CLOSED")
-
-        mock_registry.get_provider_info.return_value = {
-            "handlers": {},
-            "global_services": {"telemetry": [mock_global_service]},
-        }
-
-        snapshot = await build_system_snapshot(
-            task=None,
-            thought=None,
-            resource_monitor=mock_resource_monitor,
-            runtime=mock_runtime,
-            service_registry=mock_registry,
-            time_service=mock_time_service,
-        )
-
-        # Verify global service health was collected
-        assert "global.telemetry" in snapshot.service_health
-        assert snapshot.service_health["global.telemetry"] is True
-        assert "global.telemetry" in snapshot.circuit_breaker_status
-        assert snapshot.circuit_breaker_status["global.telemetry"] == "CLOSED"
 
 
 class TestResourceMonitorEdgeCases:

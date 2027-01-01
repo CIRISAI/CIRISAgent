@@ -15,8 +15,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-import aiohttp
-
+from ciris_engine.logic.utils.safe_fetch import NotFetched, fetch_file
 from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
@@ -213,46 +212,11 @@ class DocumentParser:
             return f"Error: {str(e)}"
 
     async def _download_file(self, url: str) -> Optional[bytes]:
-        """Download file from URL with security limits."""
-        # SSRF guard (#941). This URL comes off an INBOUND MESSAGE attachment,
-        # so it is fetched during observation — before any thought exists,
-        # before any DMA runs, upstream of every gate #938 can impose. An
-        # attacker-supplied attachment URL was fetched by the runtime as a
-        # consequence of receiving a message. No authorization design that
-        # starts at action selection covers this; it has to stop here.
-        from ciris_engine.logic.utils.url_guard import validate_url_for_ssrf  # noqa: PLC0415
-
-        is_valid, _ = validate_url_for_ssrf(url)
-        if not is_valid:
-            logger.warning("[SSRF] document_parser._download_file: refused to fetch attachment URL")
-            return None
-
+        """The file behind the address of an attachment, which whoever wrote the message may have chosen."""
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(url) as response:
-                    if response.status != 200:
-                        logger.error(f"Failed to download file (HTTP {response.status})")
-                        return None
-
-                    # Check content length header
-                    if response.headers.get("content-length"):
-                        content_length = int(response.headers["content-length"])
-                        if content_length > self.MAX_FILE_SIZE:
-                            logger.error(f"File too large ({content_length} bytes)")
-                            return None
-
-                    # Read with size limit
-                    file_data = b""
-                    async for chunk in response.content.iter_chunked(8192):
-                        file_data += chunk
-                        if len(file_data) > self.MAX_FILE_SIZE:
-                            logger.error("File size limit exceeded during download")
-                            return None
-
-                    return file_data
-
-        except Exception as e:
-            logger.error(f"Download failed: {e}")
+            return await fetch_file(url, most_bytes=self.MAX_FILE_SIZE)
+        except NotFetched as why:
+            logger.warning("An attached document could not be read: %s", why)
             return None
 
     def _extract_text_sync(self, file_data: bytes, file_ext: str) -> Optional[str]:

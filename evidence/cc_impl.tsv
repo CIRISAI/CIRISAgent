@@ -190,7 +190,7 @@ decimal_id	claim_id	repo	path#symbol	status
 3.3.9	CLM-await-spend-authorization	CIRISAgent	ciris_engine/logic/services/governance/budget_envelope.py#authorize_spend	impl
 8.8.5	CLM-await-health-fails-closed	CIRISAgent	ciris_engine/logic/adapters/api/routes/system/helpers.py#determine_overall_status	impl
 8.8.5	CLM-await-platform-fails-closed	CIRISAgent	ciris_engine/logic/utils/platform_detection.py#detect_platform_capabilities	impl
-8.8.5	CLM-await-ssrf-egress-guard	CIRISAgent	ciris_engine/logic/utils/url_guard.py#validate_url_for_ssrf	impl
+8.8.5	CLM-await-ssrf-egress-guard	CIRISAgent	ciris_engine/logic/utils/safe_fetch.py#ask	impl
 # localization integrity is a repo tool, not an agent symbol — kept as a note:
 #   tools/dev/check_localization_integrity.py  (CI-gated, build.yml)
 #

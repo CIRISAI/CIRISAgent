@@ -2,16 +2,14 @@
 Tool service for API adapter - provides curl functionality.
 """
 
-import asyncio
 import json
 import logging
 import uuid
 from typing import Any, Dict, List, Optional
 
-import aiohttp
-
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_float, get_int, get_str
+from ciris_engine.logic.utils.safe_fetch import NotFetched, ask
 from ciris_engine.protocols.services import ToolService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolExecutionResult, ToolExecutionStatus, ToolInfo, ToolParameterSchema
@@ -122,21 +120,13 @@ class APIToolService(BaseService, ToolService):
             logger.error(f"[API_TOOLS] URL parameter missing. Params keys: {list(params.keys())}")
             return {"error": "URL parameter is required"}
 
-        # SSRF guard (#941). Covers http_get and http_post too, which both
-        # delegate here. This tool takes a model-authored `url` AND model-authored
-        # `headers`, so it is a credential-presentation surface as much as a fetch
-        # surface — one grant otherwise covers every target and every credential
-        # the model can spell.
-        from ciris_engine.logic.utils.url_guard import validate_url_for_ssrf  # noqa: PLC0415
-
-        is_valid, _ = validate_url_for_ssrf(url)
-        if not is_valid:
-            logger.warning(f"[SSRF] api_tools._curl: refused {method} to {url.partition('?')[0]!r}")
-            return {"error": f"URL refused by SSRF guard: {url}"}
-
-        # THE HEADERS HALF (#941 item 3), which the URL guard does not address.
+        # THE HEADERS HALF (#941 item 3). `ask` below is the other half and covers
+        # http_get and http_post too, which both delegate here: this tool takes a
+        # model-authored `url` AND model-authored `headers`, so it is a
+        # credential-presentation surface as much as a fetch surface — one grant
+        # otherwise covers every target and every credential the model can spell.
         #
-        # The SSRF guard decides WHERE the request may go. It says nothing about
+        # `ask` decides WHERE the request may go. It says nothing about
         # WHAT is presented on arrival, and these headers are model-authored. A
         # model that can write `Authorization: Bearer <anything it has seen>` to
         # an allowed host has a credential-egress channel that no URL check
@@ -153,9 +143,9 @@ class APIToolService(BaseService, ToolService):
         _offending = sorted(h for h in headers if str(h).strip().lower() in _DENIED)
         if _offending:
             logger.warning(
-                "[SSRF] api_tools._curl: refused %s to %r — model-authored credential header(s): %s",
+                "api_tools._curl: refused %s to %r — model-authored credential header(s): %s",
                 method,
-                url,
+                url.partition("?")[0],
                 ", ".join(_offending),
             )
             return {
@@ -166,37 +156,32 @@ class APIToolService(BaseService, ToolService):
             }
 
         try:
-            async with aiohttp.ClientSession() as session:
-                # Build kwargs with proper types
-                timeout_obj = aiohttp.ClientTimeout(total=timeout)
-                kwargs: Dict[str, Any] = {"headers": headers, "timeout": timeout_obj}
+            answer = await ask(
+                method,
+                url,
+                headers={str(name): str(value) for name, value in headers.items()},
+                json=data if isinstance(data, dict) else None,
+                text=str(data) if data and not isinstance(data, dict) else None,
+                timeout=timeout,
+            )
+        except NotFetched as why:
+            logger.warning("api_tools._curl: %s to %r: %s", method, url.partition("?")[0], why)
+            return {"error": str(why)}
 
-                if data:
-                    if isinstance(data, dict):
-                        kwargs["json"] = data
-                    else:
-                        kwargs["data"] = data
-
-                async with session.request(method, url, **kwargs) as response:
-                    text = await response.text()
-
-                    # Try to parse as JSON
-                    try:
-                        body = json.loads(text)
-                    except json.JSONDecodeError:
-                        body = text
-
-                    return {
-                        "status_code": response.status,
-                        "headers": dict(response.headers),
-                        "body": body,
-                        "url": str(response.url),
-                    }
-
-        except asyncio.TimeoutError:
-            return {"error": f"Request timed out after {timeout} seconds"}
-        except Exception as e:
-            return {"error": str(e)}
+        text = answer.text
+        try:
+            body = json.loads(text)
+        except json.JSONDecodeError:
+            body = text
+        result: JSONDict = {
+            "status_code": answer.status,
+            "headers": dict(answer.headers),
+            "body": body,
+            "url": answer.url,
+        }
+        if answer.cut:
+            result["cut"] = True  # there was more than is read here
+        return result
 
     async def _http_get(self, params: JSONDict) -> JSONDict:
         """Perform an HTTP GET request."""
@@ -275,9 +260,7 @@ class APIToolService(BaseService, ToolService):
         if not schema:
             return None
 
-        return ToolInfo(
-            name=tool_name, description=descriptions.get(tool_name, ""), parameters=schema, takes_keys=True
-        )
+        return ToolInfo(name=tool_name, description=descriptions.get(tool_name, ""), parameters=schema, takes_keys=True)
 
     async def get_all_tool_info(self) -> List[ToolInfo]:
         """Get detailed information about all available tools."""

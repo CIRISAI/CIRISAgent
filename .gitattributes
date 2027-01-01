@@ -52,6 +52,9 @@
 # in 2.20.0; the 2025 root's .sig and root_pub.json retired with it).
 ciris_engine/data/seed/**                 -text
 
+# The towns: text, but its first line says how many bytes each part has (town_list.py).
+ciris_engine/data/geo/cities.dat          binary
+
 # The four files the manifest hashes. Listed by name rather than by glob so that
 # adding a fifth to the manifest without adding it here is a visible omission
 # rather than a silent one.

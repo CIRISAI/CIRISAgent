@@ -1,6 +1,5 @@
 """The list of towns is built from GeoNames' file: which names are kept, and that no town is lost by a newer file."""
 
-import sqlite3
 import zipfile
 from pathlib import Path
 from typing import List
@@ -8,8 +7,9 @@ from typing import List
 import pytest
 
 from ciris_engine.logic.utils import places
+from ciris_engine.logic.utils.town_list import TownList
 from tools import build_geo_db
-from tools.build_geo_db import build, names_of, read_towns
+from tools.build_geo_db import Town, build, names_of, read_towns, write
 
 
 def a_line(
@@ -27,24 +27,17 @@ def downloaded(folder: Path, lines: List[str]) -> Path:
     return folder
 
 
-def as_we_had_it(database: Path) -> Path:
-    """A list as 3.1.5 came with: no names but a town's own."""
-    with sqlite3.connect(database) as db:
-        db.executescript(
-            """
-            CREATE TABLE countries (code TEXT PRIMARY KEY, name TEXT, currency_code TEXT, currency_name TEXT, languages TEXT);
-            CREATE TABLE admin1 (code TEXT PRIMARY KEY, name TEXT, country_code TEXT);
-            CREATE TABLE cities (id INTEGER PRIMARY KEY, name TEXT, ascii_name TEXT, country_code TEXT, admin1_code TEXT,
-                                 latitude REAL, longitude REAL, population INTEGER, timezone TEXT);
-            INSERT INTO countries VALUES ('AT', 'Austria', 'EUR', 'Euro', 'de-AT');
-            INSERT INTO admin1 VALUES ('AT.09', 'Vienna', 'AT'), ('AT.04', 'Upper Austria', 'AT');
-            INSERT INTO cities VALUES (1, 'Vienna', 'Vienna', 'AT', 'AT.09', 48.2, 16.4, 1600000, 'Europe/Vienna');
-            INSERT INTO cities VALUES (2, 'Traun', 'Traun', 'AT', 'AT.04', 48.2, 14.2, 24000, 'Europe/Vienna');
-            INSERT INTO cities VALUES (3, 'Wien Zwei', 'Wien Zwei', 'AT', 'AT.09', 48.21, 16.41, 900000, 'Europe/Vienna');
-            INSERT INTO cities VALUES (4, 'Linz', 'Linz', 'AT', 'AT.04', 48.3, 14.3, 200000, 'Europe/Vienna');
-            """
-        )
-    return database
+def as_we_had_it(path: Path) -> Path:
+    """A list with no names but a town's own."""
+    towns = [
+        Town(1, "Vienna", "Vienna", "AT", "AT.09", 48.2, 16.4, 1600000, "Europe/Vienna", {}),
+        Town(2, "Traun", "Traun", "AT", "AT.04", 48.2, 14.2, 24000, "Europe/Vienna", {}),
+        Town(3, "Wien Zwei", "Wien Zwei", "AT", "AT.09", 48.21, 16.41, 900000, "Europe/Vienna", {}),
+        Town(4, "Linz", "Linz", "AT", "AT.04", 48.3, 14.3, 200000, "Europe/Vienna", {}),
+    ]
+    regions = {"AT.09": "Vienna", "AT.04": "Upper Austria"}
+    write(path, [["AT", "Austria", "EUR", "Euro", "de-AT"]], regions, towns)
+    return path
 
 
 def test_the_names_that_are_kept() -> None:
@@ -72,7 +65,7 @@ def test_the_names_that_are_kept() -> None:
 def test_no_town_is_lost_and_a_wrong_one_is_left_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    database = as_we_had_it(tmp_path / "cities.db")
+    towns = as_we_had_it(tmp_path / "cities.dat")
     monkeypatch.setitem(build_geo_db._NOT_SO, 9, "a village with a city's number")
     new = [
         a_line(1, "Vienna", "Wien,Vienne,Viena,Відень,维也纳,VIE", "AT", "09", 48.2, 16.4, 1700000, "2026-01-01"),
@@ -80,22 +73,21 @@ def test_no_town_is_lost_and_a_wrong_one_is_left_out(
         a_line(6, "Wels", "", "AT", "04", 48.16, 14.03, 150000, "2026-12-20"),
         a_line(9, "Hintertupfing", "", "AT", "04", 48.0, 14.0, 9000000, "2026-12-24"),
     ]
-    build(downloaded(tmp_path / "files", new), database)
+    build(downloaded(tmp_path / "files", new), towns)
 
-    with sqlite3.connect(database) as db:
-        towns = dict(db.execute("SELECT name, population FROM cities"))
-        vienna = db.execute("SELECT own, others, said FROM names WHERE city = 1").fetchone()
+    with TownList(towns) as built:
+        people = {town.name: town.population for town in built.towns()}
+        vienna = next(built.named("| vienna|"))
+        said = built.town(vienna.where).said
     # Traun isn't in the newer file and stays. Linz is in it under another number and name, so the old one goes.
     # A town of 900,000 that the newer file doesn't know was a mistake: it keeps its place and not its number.
-    assert towns == {"Vienna": 1700000, "Traun": 24000, "Wien Zwei": 0, "Linz an der Donau": 210000, "Wels": 150000}
-    assert vienna == (
-        "\n vienna\n",
-        "\n wien\n vienne\n viena\n відень\n 维也纳\n",
-        "Wien\nVienne\nViena\nВідень\n维也纳",
-    )
+    assert people == {"Vienna": 1700000, "Traun": 24000, "Wien Zwei": 0, "Linz an der Donau": 210000, "Wels": 150000}
+    assert vienna.own == "| vienna|"
+    assert vienna.others == "| wien| vienne| viena| відень| 维也纳|"
+    assert said == "Wien|Vienne|Viena|Відень|维也纳"
     assert "150,000  Wels" in capsys.readouterr().out  # big, new and written in this month: to be looked at
 
-    monkeypatch.setattr(places, "GEO_DB_PATH", database)
+    monkeypatch.setattr(places, "TOWNS_PATH", towns)
     assert [town.name for town in places.find_towns("Wien")] == ["Vienna"]
     assert [(found.town.name, found.under) for found in places.towns_typed("Від")] == [("Vienna", "Відень")]
     assert places.find_towns("Linz")[0].population == 210000
@@ -103,12 +95,12 @@ def test_no_town_is_lost_and_a_wrong_one_is_left_out(
 
 
 def test_built_again_from_the_same_file_it_is_the_same(tmp_path: Path) -> None:
-    database = as_we_had_it(tmp_path / "cities.db")
-    files = downloaded(
-        tmp_path / "files", [a_line(1, "Vienna", "Wien,Vienne", "AT", "09", 48.2, 16.4, 1700000, "2026-01-01")]
-    )
-    build(files, database)
-    first = database.read_bytes()
-    build(files, database)
-    assert database.read_bytes() == first
-    assert len(read_towns(files / "cities15000.zip")) == 1
+    towns = as_we_had_it(tmp_path / "cities.dat")
+    wieden = a_line(7, "Vienna (4th) / Wieden", "Wien [4.]  / Wieden", "AT", "09", 48.19, 16.37, 33000, "2026-01-01")
+    vienna = a_line(1, "Vienna", "Wien,Vienne", "AT", "09", 48.2, 16.4, 1700000, "2026-01-01")
+    files = downloaded(tmp_path / "files", [vienna, wieden])
+    build(files, towns)
+    first = towns.read_bytes()
+    build(files, towns)
+    assert towns.read_bytes() == first
+    assert len(read_towns(files / "cities15000.zip")) == 2

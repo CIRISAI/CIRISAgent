@@ -1,13 +1,11 @@
 """Towns are looked up on this device, by the names people use for them."""
 
-import shutil
-import sqlite3
-from pathlib import Path
 from typing import List, Tuple
 
 import pytest
 
 from ciris_engine.logic.utils import places
+from ciris_engine.logic.utils.place_names import as_compared
 from ciris_engine.logic.utils.places import (
     Place,
     at_coordinates,
@@ -21,6 +19,7 @@ from ciris_engine.logic.utils.places import (
     says_miles,
     towns_typed,
 )
+from ciris_engine.logic.utils.town_list import TownList
 from tests.fixtures.open_services import OpenAnswers
 
 #: What people write for a town in the languages CIRIS speaks, and the town's own name in the list.
@@ -149,22 +148,20 @@ def test_a_town_the_newer_list_left_out_is_still_one() -> None:
     assert [(town.name, town.country_code) for town in find_towns("Traun")] == [("Traun", "AT")]
 
 
-def test_without_its_index_the_list_says_the_same(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A SQLite that was built without full-text search reads every town."""
-    asked = ["Mün", "new y", "Москва", "北", "San José", "Lond", "ድሬ ዳዋ", "Xyzzyqqq"]
-
-    def answers() -> List[object]:
-        return [(towns_typed(text), find_towns(text)) for text in asked]
-
-    with_it = answers()
-    bare = tmp_path / "cities.db"
-    shutil.copy(places.GEO_DB_PATH, bare)
-    with sqlite3.connect(bare) as db:
-        db.execute("DROP TABLE begins")
-    monkeypatch.setattr(places, "GEO_DB_PATH", bare)
-    monkeypatch.setattr(places, "_index_is_read", True)
-    assert answers() == with_it
-    assert places._index_is_read is False  # it was tried once and is not asked for again
+def test_every_town_is_found_by_its_place_and_its_name() -> None:
+    """The three parts of the list point at each other, from the first line to the last."""
+    with TownList(places.TOWNS_PATH) as towns:
+        every = list(towns.towns())
+        assert len(every) > 34_000
+        assert len(towns.within(-90, 90, -180, 180)) == len(every)
+        sizes = [names.population for names in towns.named("|")]
+        assert sizes == sorted((town.population for town in every), reverse=True)
+        for town in (every[0], every[len(every) // 2], every[-1]):
+            around = towns.within(town.latitude, town.latitude, town.longitude, town.longitude)
+            assert town.number in [towns.town(where).number for _, _, where in around]
+            assert town.number in [
+                towns.town(names.where).number for names in towns.named(f"| {as_compared(town.name)}|")
+            ]
 
 
 def test_part_of_a_word_is_no_town() -> None:
@@ -235,32 +232,15 @@ def test_the_list_says_whether_it_is_there(monkeypatch, tmp_path):
 
     assert places.towns_are_here()
 
-    monkeypatch.setattr(places, "GEO_DB_PATH", tmp_path / "none.dat")
+    whole = places.TOWNS_PATH.read_bytes()
+    monkeypatch.setattr(places, "TOWNS_PATH", tmp_path / "none.dat")
     assert not places.towns_are_here()
-    assert places.towns_typed("Paris") == []
+    assert places.towns_typed("Paris") == [] == places.countries()
+    assert places.nearest_town(52.5, 13.4) is None
 
-    (tmp_path / "torn.dat").write_bytes(b"this is no list of towns")
-    monkeypatch.setattr(places, "GEO_DB_PATH", tmp_path / "torn.dat")
-    assert not places.towns_are_here()
-
-
-def test_reading_the_list_never_writes_into_it(tmp_path):
-    """It is one of the files an install is checked by: opened so that SQLite cannot change it or lay files beside it."""
-    import hashlib
-
-    from ciris_engine.logic.utils import places
-
-    before = hashlib.sha256(places.GEO_DB_PATH.read_bytes()).hexdigest()
-    beside = sorted(p.name for p in places.GEO_DB_PATH.parent.iterdir())
-
-    assert places.towns_typed("Paris")
-    assert places.find_towns("Köln")
-    connection = places.open_towns()
-    try:
-        with pytest.raises(Exception):
-            connection.execute("CREATE TABLE never (x)")
-    finally:
-        connection.close()
-
-    assert hashlib.sha256(places.GEO_DB_PATH.read_bytes()).hexdigest() == before
-    assert sorted(p.name for p in places.GEO_DB_PATH.parent.iterdir()) == beside
+    # No list, one that was cut off, and one whose line ends a checkout on Windows made longer.
+    for spoiled in (b"", b"this is no list of towns", whole[:-1000], whole.replace(b"\n", b"\r\n", 50)):
+        (tmp_path / "spoiled.dat").write_bytes(spoiled)
+        monkeypatch.setattr(places, "TOWNS_PATH", tmp_path / "spoiled.dat")
+        assert not places.towns_are_here()
+        assert places.find_towns("Paris") == []

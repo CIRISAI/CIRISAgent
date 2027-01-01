@@ -8,27 +8,27 @@ from pathlib import Path
 
 import pytest
 
-from ciris_engine.logic.utils.places import GEO_DB_PATH
+from ciris_engine.logic.utils.places import TOWNS_PATH
 from tools.dev.stage_runtime import CANONICAL_RULES
 
 REPO = Path(__file__).resolve().parents[2]
 
 
 def test_the_list_is_among_what_is_staged():
-    assert GEO_DB_PATH.exists()
-    assert not CANONICAL_RULES.is_exempt(GEO_DB_PATH.relative_to(REPO))
+    assert TOWNS_PATH.exists()
+    assert not CANONICAL_RULES.is_exempt(TOWNS_PATH.relative_to(REPO))
 
 
 def test_its_folder_is_one_android_unpacks():
-    """Chaquopy takes only folders with an ``__init__.py`` out of the app, and SQLite needs a real file."""
-    marker = GEO_DB_PATH.parent / "__init__.py"
+    """Chaquopy takes only folders with an ``__init__.py`` out of the app, and the list is read as a file."""
+    marker = TOWNS_PATH.parent / "__init__.py"
     assert marker.exists()
     assert not CANONICAL_RULES.is_exempt(marker.relative_to(REPO))
 
 
 def test_the_android_build_refuses_to_go_on_without_it():
     gradle = (REPO / "apps/android/build.gradle").read_text(encoding="utf-8")
-    assert f"python-src/{GEO_DB_PATH.relative_to(REPO).as_posix()}" in gradle
+    assert f"python-src/{TOWNS_PATH.relative_to(REPO).as_posix()}" in gradle
     assert "GradleException" in gradle
 
 

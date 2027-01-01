@@ -84,21 +84,4 @@ def as_compared(name: str, exactly: bool = False) -> str:
     return words
 
 
-#: How much of a word the list's index knows.
-_INDEXED = 3
-
-
-def beginning(word: str) -> str:
-    """The first letters of a compared word as the list's index holds them: six hex digits a letter, so the beginning of
-    a word is the beginning of its entry, and an index that knows no script has nothing to get wrong."""
-    return "".join(f"{ord(letter):06x}" for letter in word[:_INDEXED])
-
-
-def with_such_words(compared: str) -> str:
-    """What the index is asked for a name as it was typed: every word begins like this. The last one may be unfinished."""
-    return " ".join(
-        f'"{beginning(word)}"' + ("" if len(word) >= _INDEXED else "*") for word in dict.fromkeys(compared.split())
-    )
-
-
-__all__ = ["as_compared", "beginning", "plain", "with_such_words"]
+__all__ = ["as_compared", "plain"]

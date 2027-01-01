@@ -17,6 +17,12 @@ submodule ``ciris_server._native`` (``[tool.maturin] module-name``). This
   a host's own installed files against its build's record, by the node's own
   code (CIRISServer#1091); returns the members of verify-status's ``manifest``
   with every reported path;
+* ``agent_graph_changes(since=0)``: which nodes of the agent's graph another
+  place it runs in changed, as JSON (CIRISAgent#840); the writes themselves are
+  ``Engine.agent_graph_put_node`` and its siblings;
+* ``agent_who_decides(what, asked_ms)`` and ``agent_has_decided(what, asked_ms,
+  outcome, why=None)``: what the agent decides once for all those places, its
+  wakeup and its shutdown;
 * (rev 16) the agent's remaining day-one names: ``resolve_bearer``,
   ``egress_scrub``, ``consent_disclosure``; and ``main`` (the node's command
   line, what the ``ciris-server`` scripts and ``python -m ciris_server`` run);
@@ -139,6 +145,9 @@ __all__ = [
     "emit_identity_amendment",
     "deferrals_of",
     "deferral_rows",
+    "agent_graph_changes",
+    "agent_who_decides",
+    "agent_has_decided",
     "reset_engine",
     "engine_teardown_wait",
     "engine_teardowns_in_flight",

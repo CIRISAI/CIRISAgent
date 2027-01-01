@@ -219,9 +219,6 @@ _DATA_PATH_KEYS = {
     "CIRIS_HOME": "",
     "CIRIS_DATA_DIR": "data",
     "CIRIS_DB_PATH": "data/ciris_engine.db",
-    "SECRETS_DB_PATH": "data/secrets.db",
-    "CIRIS_SECRETS_DB_PATH": "data/secrets.db",
-    "AUDIT_LOG_PATH": "data/audit.jsonl",
     "CIRIS_AUDIT_DB_PATH": "data/audit.db",
     "CIRIS_LOG_DIR": "logs",
 }

@@ -14,12 +14,13 @@ Following CIRIS principles:
 
 import json
 import logging
+from itertools import islice
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphNodeAttributes, GraphScope, NodeType
 from ciris_engine.schemas.types import JSONDict
-from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.persistence.db.paging import rows_of
 
 logger = logging.getLogger(__name__)
 
@@ -372,30 +373,8 @@ def _paginate_nodes(
     callers prefetched a fixed window and then post-filtered, so selective
     filters silently under-returned for large datasets.
     """
-    out: List[Dict[str, Any]] = []
-    cursor = json.dumps({"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""})
-    scanned = 0
-    while len(out) < target and scanned < scan_cap:
-        raw = engine.cirisgraph_query_nodes(json.dumps(node_filter), cursor, _PAGE_SIZE)
-        parsed = json.loads(raw) if isinstance(raw, (bytes, str)) else raw
-        items = parsed.get("items", []) if isinstance(parsed, dict) else []
-        if not items:
-            break
-        for r in items:
-            if not isinstance(r, dict):
-                continue
-            scanned += 1
-            if predicate is None or predicate(r):
-                out.append(r)
-                if len(out) >= target:
-                    break
-        if len(items) < _PAGE_SIZE:
-            break
-        next_cursor = next_page_cursor(parsed)
-        if not next_cursor:
-            break
-        cursor = next_cursor
-    return out
+    rows = islice(rows_of(engine.cirisgraph_query_nodes, node_filter, at_once=_PAGE_SIZE), scan_cap)
+    return list(islice((row for row in rows if predicate is None or predicate(row)), target))
 
 
 def _row_matches_user_layer1(row: Dict[str, Any], allowed_user_ids: set[str]) -> bool:

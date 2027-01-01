@@ -48,13 +48,33 @@ def test_unknown_nested_key_is_stripped_with_dotted_path():
 def test_known_nested_fields_are_preserved():
     """Real config keys must survive the strip pass untouched."""
     data = {
-        "security": {"audit_retention_days": 42},
+        "security": {"max_thought_depth": 4},
         "database": {},
     }
     stripped, dropped = ConfigBootstrap._strip_unknown_keys(EssentialConfig, data)
 
     assert dropped == []
-    assert stripped["security"]["audit_retention_days"] == 42
+    assert stripped["security"]["max_thought_depth"] == 4
+
+
+def test_the_settings_of_3_1_load_without_the_databases_that_are_gone():
+    """A settings file outlives the agent that wrote it. Until 3.1 it named three databases, a retention nobody applied
+    and the keys of a service that persist has replaced."""
+    of_3_1: Dict[str, Any] = {
+        "database": {"main_db": "data/ciris_engine.db", "secrets_db": "data/secrets.db", "audit_db": "data/ciris_audit.db"},
+        "security": {
+            "audit_retention_days": 90,
+            "secrets_encryption_key_env": "CIRIS_MASTER_KEY",
+            "secrets_key_path": ".ciris_keys",
+            "secrets_key_storage_mode": "auto",
+            "enable_signed_audit": True,
+            "max_thought_depth": 5,
+        },
+    }
+    stripped, dropped = ConfigBootstrap._strip_unknown_keys(EssentialConfig, of_3_1)
+    assert len(dropped) == 7
+    assert stripped == {"database": {"main_db": "data/ciris_engine.db"}, "security": {"max_thought_depth": 5}}
+    EssentialConfig(**stripped)
 
 
 def test_extra_forbidden_detector_requires_all_errors_to_be_extras():

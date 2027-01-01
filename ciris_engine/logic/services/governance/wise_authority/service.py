@@ -1100,25 +1100,24 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         Read page by page. The counts below are taken at every telemetry pass, and asked for each task by itself they
         cost one query per task the agent had ever had.
         """
-        from ciris_engine.logic.persistence.models.tasks import _task_pages
+        from ciris_engine.logic.persistence.models.tasks import _task_rows
 
         for occurrence in self._occurrences():
             wanted = {"agent_occurrence_id": occurrence}
             if status is not None:
                 wanted["status"] = status.value
-            for page in _task_pages(wanted):
-                for row in page:
-                    context = row.get("context")
-                    if isinstance(context, str):
-                        if '"deferral"' not in context:
-                            continue
-                        try:
-                            context = json.loads(context)
-                        except json.JSONDecodeError:
-                            continue
-                    record = context.get("deferral") if isinstance(context, dict) else None
-                    if isinstance(record, dict):
-                        yield str(row.get("task_id", "")), record
+            for row in _task_rows(wanted):
+                context = row.get("context")
+                if isinstance(context, str):
+                    if '"deferral"' not in context:
+                        continue
+                    try:
+                        context = json.loads(context)
+                    except json.JSONDecodeError:
+                        continue
+                record = context.get("deferral") if isinstance(context, dict) else None
+                if isinstance(record, dict):
+                    yield str(row.get("task_id", "")), record
 
     async def status_figures(self) -> WAStatusFigures:
         """How many Wise Authorities there are, what was deferred lately, and how long an answer takes."""

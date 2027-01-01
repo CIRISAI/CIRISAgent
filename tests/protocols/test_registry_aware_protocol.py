@@ -41,7 +41,7 @@ class TestRegistryAwareProtocol:
 
         Note: Protocol is not @runtime_checkable, so we use hasattr checks.
         """
-        service = GraphAuditService(time_service=MagicMock(), enable_hash_chain=False)
+        service = GraphAuditService(time_service=MagicMock())
         assert hasattr(service, "attach_registry")
         assert callable(service.attach_registry)
 
@@ -77,7 +77,7 @@ class TestRegistryAwareProtocol:
     @pytest.mark.asyncio
     async def test_audit_service_attach_registry_stores_registry(self):
         """Test that attach_registry stores the registry reference."""
-        service = GraphAuditService(time_service=MagicMock(), enable_hash_chain=False)
+        service = GraphAuditService(time_service=MagicMock())
         mock_registry = MagicMock(spec=ServiceRegistryProtocol)
 
         await service.attach_registry(mock_registry)
@@ -133,7 +133,7 @@ class TestProtocolIntegration:
         """Test protocol check using hasattr (protocol is not @runtime_checkable)."""
         # Create services
         telemetry = GraphTelemetryService()
-        audit = GraphAuditService(time_service=MagicMock(), enable_hash_chain=False)
+        audit = GraphAuditService(time_service=MagicMock())
 
         # Both should have attach_registry method
         assert hasattr(telemetry, "attach_registry")
@@ -157,7 +157,7 @@ class TestProtocolIntegration:
         # Simulate ServiceInitializer pattern
         services = [
             GraphTelemetryService(),
-            GraphAuditService(time_service=MagicMock(), enable_hash_chain=False),
+            GraphAuditService(time_service=MagicMock()),
             SelfObservationService(time_service=MagicMock(), observation_interval_hours=6),
         ]
 

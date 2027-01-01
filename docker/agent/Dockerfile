@@ -49,10 +49,10 @@ COPY --chown=ciris:ciris . .
 # Create necessary directories with proper permissions
 # identity/ too: a new volume takes the owner of the folder it is mounted on, and without the folder that is root, so the
 # agent could not write its key and did not start.
-RUN mkdir -p /app/data /app/logs /app/data_archive /app/identity && \
-    chown -R ciris:ciris /app/data /app/logs /app/data_archive /app/identity && \
-    chmod 750 /app/data /app/logs /app/data_archive /app/identity && \
-    # Ensure /app directory itself is writable by ciris user for audit_logs.jsonl
+RUN mkdir -p /app/data /app/logs /app/identity && \
+    chown -R ciris:ciris /app/data /app/logs /app/identity && \
+    chmod 750 /app/data /app/logs /app/identity && \
+    # /app itself too: the setup writes the settings there (.env)
     chown ciris:ciris /app && \
     chmod 755 /app
 

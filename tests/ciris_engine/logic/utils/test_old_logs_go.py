@@ -61,9 +61,14 @@ def test_a_running_file_that_cannot_be_closed_stops_nothing(log_folder: Path, mo
 
 
 @pytest.mark.asyncio
-async def test_housekeeping_does_it_every_hour(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    service = DatabaseMaintenanceService(time_service=TimeService(), archive_dir_path=str(tmp_path))
-    for other in ("_invoke_persist_maintenance", "_cleanup_stale_wakeup_tasks", "_cleanup_old_active_tasks"):
+async def test_housekeeping_does_it_every_hour(monkeypatch: pytest.MonkeyPatch) -> None:
+    service = DatabaseMaintenanceService(time_service=TimeService())
+    for other in (
+        "_invoke_persist_maintenance",
+        "_cleanup_stale_wakeup_tasks",
+        "_cleanup_old_active_tasks",
+        "_let_old_thoughts_go",
+    ):
         monkeypatch.setattr(service, other, AsyncMock())
     monkeypatch.setattr(maintenance_module, "read_halt_latch", AsyncMock(return_value=Mock(halted=False)))
     asked: List[datetime] = []

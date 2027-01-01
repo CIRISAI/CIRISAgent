@@ -18,6 +18,7 @@ from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.audit.core import EventPayload
 from ciris_engine.schemas.persistence.core import ThoughtSummary
 from ciris_engine.schemas.runtime.enums import ThoughtStatus, ThoughtType
+from ciris_engine.logic.persistence.db.paging import ROWS_AT_ONCE, rows_of
 from ciris_engine.logic.persistence.utils import decode_verified_sender
 from ciris_engine.schemas.runtime.models import FinalAction, Thought, ThoughtContext, VerifiedSender
 from ciris_engine.schemas.services.graph.audit import AuditEventData
@@ -205,48 +206,20 @@ def _list_with_filter(
     filter_dict: Dict[str, Any],
     *,
     limit: Optional[int] = None,
+    not_after: Optional[str] = None,
 ) -> List[Thought]:
-    """Paginate `thought_list`. Returns Thought objects DESC by created_at.
-
-    Persist returns DESC by recorded_at. Caller is responsible for any
-    re-sort needed.
-    """
-    engine = _get_engine()
-    last_ts = "9999-12-31T23:59:59Z"
-    last_id = ""
-    page_size = 200 if limit is None else min(200, max(limit, 1))
-    collected: List[Thought] = []
-
-    while True:
-        cursor_json = json.dumps(
-            {"version": "v1", "last_ts": last_ts, "last_id": last_id}
-        )
-        raw = engine.thought_list(json.dumps(filter_dict), cursor_json, page_size)
+    """The thoughts that pass the filter, the one that changed last first; with `not_after` only those that did not
+    change since."""
+    found: List[Thought] = []
+    at_once = ROWS_AT_ONCE if limit is None else min(ROWS_AT_ONCE, max(limit, 1))
+    for row in rows_of(_get_engine().thought_list, filter_dict, not_after=not_after, at_once=at_once):
         try:
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-        except json.JSONDecodeError:
+            found.append(_persist_row_to_thought(row))
+        except Exception as e:
+            logger.warning("Failed to materialize persist thought row %s: %s", row.get("thought_id"), e)
+        if limit is not None and len(found) >= limit:
             break
-        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-        if not items:
-            break
-        for row in items:
-            if not isinstance(row, dict):
-                continue
-            try:
-                collected.append(_persist_row_to_thought(row))
-            except Exception as e:
-                logger.warning(
-                    "Failed to materialize persist thought row %s: %s",
-                    row.get("thought_id"),
-                    e,
-                )
-            last_ts = str(row.get("created_at", last_ts))
-            last_id = str(row.get("thought_id", ""))
-            if limit is not None and len(collected) >= limit:
-                return collected
-        if len(items) < page_size:
-            break
-    return collected
+    return found
 
 
 def _count_with_filter(filter_dict: Dict[str, Any]) -> int:
@@ -257,29 +230,7 @@ def _count_with_filter(filter_dict: Dict[str, Any]) -> int:
     list was the bulk of the cost, and the counts run on every thought's
     context build and every resource-monitor tick.
     """
-    engine = _get_engine()
-    last_ts = "9999-12-31T23:59:59Z"
-    last_id = ""
-    page_size = 200
-    count = 0
-    while True:
-        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-        raw = engine.thought_list(json.dumps(filter_dict), cursor_json, page_size)
-        try:
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-        except json.JSONDecodeError:
-            break
-        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-        if not items:
-            break
-        rows = [row for row in items if isinstance(row, dict)]
-        count += len(rows)
-        if rows:
-            last_ts = str(rows[-1].get("created_at", last_ts))
-            last_id = str(rows[-1].get("thought_id", ""))
-        if len(items) < page_size:
-            break
-    return count
+    return sum(1 for _ in rows_of(_get_engine().thought_list, filter_dict))
 
 
 def count_thoughts_by_status(status: ThoughtStatus, occurrence_id: str = "default") -> int:
@@ -713,24 +664,21 @@ def update_thought_status(
 
 def get_thoughts_older_than(
     older_than_timestamp: str,
-    occurrence_id: str = "default"
+    occurrence_id: Optional[str] = "default"
 
 ) -> List[Thought]:
-    """Returns all thoughts with created_at older than the given ISO timestamp, ASC."""
-    # Persist's `thought_list` doesn't accept a created_at range filter; we
-    # paginate the occurrence's full thought set and apply the date filter
-    # in Python. The total volume per-occurrence is bounded by normal
-    # cleanup so this is acceptable.
+    """All thoughts that did not change after that time, the oldest first; of every occurrence when `occurrence_id` is
+    None. The list begins at the time itself, so the younger ones are not read."""
     try:
-        all_thoughts = _list_with_filter({"agent_occurrence_id": occurrence_id})
+        older = _list_with_filter(
+            {"agent_occurrence_id": occurrence_id} if occurrence_id else {}, not_after=older_than_timestamp
+        )
     except Exception as e:
         logger.exception(
             f"Failed to get thoughts older than {older_than_timestamp} for occurrence {occurrence_id}: {e}"
         )
         return []
-    filtered = [t for t in all_thoughts if t.created_at < older_than_timestamp]
-    filtered.sort(key=lambda t: t.created_at)
-    return filtered
+    return sorted(older, key=lambda t: t.created_at)
 
 
 def get_recent_thoughts(

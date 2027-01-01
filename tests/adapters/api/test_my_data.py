@@ -906,7 +906,7 @@ class TestSigmaFromPositiveMoments:
         """Fresh install / idle agent → σ = 0.30 (floor)."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 0)
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes", lambda days=30: 0)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(my_data_mod.SIGMA_FLOOR)
         assert sigma == pytest.approx(0.30)
@@ -916,7 +916,7 @@ class TestSigmaFromPositiveMoments:
         """15 completions (half of target) → σ ≈ 0.65 (linear ramp midpoint)."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 15)
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes", lambda days=30: 15)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         # floor + (1 - floor) * (15/30) = 0.30 + 0.70 * 0.5 = 0.65
         assert sigma == pytest.approx(0.65)
@@ -926,7 +926,7 @@ class TestSigmaFromPositiveMoments:
         """30 completions (full target) → σ = 1.00 (fully matured operation)."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 30)
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes", lambda days=30: 30)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(1.0)
 
@@ -937,7 +937,7 @@ class TestSigmaFromPositiveMoments:
         score into nonsense territory."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 60)
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes", lambda days=30: 60)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(1.0)
 
@@ -950,60 +950,33 @@ class TestSigmaFromPositiveMoments:
         def boom(days=30):
             raise RuntimeError("audit db unavailable")
 
-        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", boom)
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes", boom)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(my_data_mod.SIGMA_FLOOR)
 
-    def test_count_recent_task_completes_returns_zero_on_missing_db(self, tmp_path, monkeypatch):
-        """If the audit DB does not exist, the count helper returns 0 (not
-        an exception) — keeps σ at the floor for fresh installs."""
+    def test_no_store_counts_nothing(self, monkeypatch):
+        """A new installation stands at the floor; it does not fail."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        # Point get_data_dir at an empty temp dir — no ciris_audit.db present
-        monkeypatch.setattr(
-            "ciris_engine.logic.utils.path_resolution.get_data_dir",
-            lambda: tmp_path,
-        )
+        monkeypatch.setattr("ciris_engine.logic.persistence.models.graph.get_persist_engine", lambda: None)
+        assert my_data_mod._count_recent_task_completes() == 0
 
-        result = my_data_mod._count_recent_task_completes_sqlite(days=30)
-        assert result == 0
-
-    def test_count_recent_task_completes_reads_audit_db(self, tmp_path, monkeypatch):
-        """End-to-end count via the persist substrate.
-
-        Post-Phase 3a `_count_recent_task_completes_sqlite` (despite the name)
-        no longer reads `ciris_audit.db` — it calls `engine.audit_list_entries`
-        with a filter on `action_type='task_complete'` and `recorded_after`.
-        We stub the engine to return a controlled batch and verify the count
-        loop's pagination contract matches the persist filter semantics.
-        """
-        import json as _json
+    @pytest.mark.asyncio
+    async def test_what_the_agent_completed_is_counted_as_it_is_written(self, persist_engine, monkeypatch):
+        """Until 3.1 this asked for `task_complete`, and entries are kept under the kind `handler_action_task_complete`.
+        It always found nothing, and the score stayed at its floor."""
+        from types import SimpleNamespace
 
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
+        from ciris_engine.logic.services.graph.audit_service import GraphAuditService
+        from ciris_engine.schemas.runtime.audit import AuditActionContext
+        from ciris_engine.schemas.runtime.enums import HandlerActionType
 
-        # The 3 inside + 1 outside + 1 wrong-type pattern from the legacy
-        # test is collapsed to "engine returns the 3 inside-window rows"
-        # because the filter is enforced inside persist, not by the helper.
-        # The helper just paginates and counts.
-        inside_rows = [
-            {"entry_id": "audit-1", "action_type": "task_complete"},
-            {"entry_id": "audit-2", "action_type": "task_complete"},
-            {"entry_id": "audit-3", "action_type": "task_complete"},
-        ]
-
-        class _FakeEngine:
-            def audit_list_entries(self, filter_json, cursor_json, limit):
-                # Sanity-check the filter the helper sends: task_complete +
-                # recorded_after must both be present.
-                f = _json.loads(filter_json)
-                assert f.get("action_type") == "task_complete"
-                assert "recorded_after" in f
-                return _json.dumps({"items": inside_rows, "cursor": None})
-
-        monkeypatch.setattr(
-            "ciris_engine.logic.persistence.models.graph.get_persist_engine",
-            lambda: _FakeEngine(),
-        )
-
-        result = my_data_mod._count_recent_task_completes_sqlite(days=30)
-        assert result == 3
+        monkeypatch.setenv("CIRIS_AGENT_ID", "the-agent")
+        service = GraphAuditService(time_service=SimpleNamespace(now=lambda: datetime.now(timezone.utc)))
+        about = AuditActionContext(thought_id="th", task_id="ta", handler_name="Handler")
+        for action in ("TASK_COMPLETE", "SPEAK", "TASK_COMPLETE", "TASK_COMPLETE"):
+            await service.log_action(HandlerActionType[action], about)
+        assert my_data_mod._count_recent_task_completes() == 3
+        monkeypatch.setattr(my_data_mod, "SIGMA_TARGET_COMPLETIONS", 2)
+        assert my_data_mod._count_recent_task_completes() == 2

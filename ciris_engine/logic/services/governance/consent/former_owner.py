@@ -1,8 +1,8 @@
 """When somebody else owns the agent, what this place kept beside its graph from before goes.
 
 Another owner is handed none of what the agent kept (CC 6.1.5.3). ciris-server takes it out of the graph by itself
-(CIRISAgent#840). Beside the graph stand the tasks with the thoughts about them, the rows of every chat, the archive, the
-keys people wrote into messages, and the services' notes. The new owner would read all of that in the app, so it is
+(CIRISAgent#840). Beside the graph stand the tasks with the thoughts about them, the rows of every chat, the keys
+people wrote into messages, and the services' notes. The new owner would read all of that in the app, so it is
 deleted here, from before the moment this place heard of them.
 
 This deletes everybody's words at once, so a name that reads otherwise is not enough. The node has to say that something of
@@ -14,7 +14,6 @@ still there, one person goes by two names, and nothing is deleted.
 import asyncio
 import logging
 from datetime import datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Callable, FrozenSet, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -70,12 +69,10 @@ class FormerOwner:
         *,
         drop_from_memory: Callable[[], None],
         secrets_service: Optional["SecretsService"] = None,
-        archive_dir: Optional[Path] = None,
     ) -> None:
         self._time_service = time_service
         self._drop_from_memory = drop_from_memory
         self._secrets = secrets_service
-        self._archive_dir = archive_dir
         self._something_went = False
 
     async def heard(self, owner: Optional[str], something_went: bool) -> None:
@@ -140,25 +137,24 @@ class FormerOwner:
 
     async def _delete_from_before(self, before: datetime) -> None:
         logger.warning("Somebody else owns the agent now. What this place kept from before is deleted")
-        rows, tasks, notes, archived = await asyncio.to_thread(self._delete_what_is_stored, before)
+        rows, tasks, notes = await asyncio.to_thread(self._delete_what_is_stored, before)
         keys = await self._forget_keys(before)
         self._drop_from_memory()
         await asyncio.to_thread(empty_the_side_log, True)
         logger.warning(
-            "Deleted of the time before: %d chat row(s), %d task(s), %d note(s), %d archive file(s), %d key(s)",
+            "Deleted of the time before: %d chat row(s), %d task(s), %d note(s), %d key(s)",
             rows,
             tasks,
             notes,
-            archived,
             keys,
         )
 
-    def _delete_what_is_stored(self, before: datetime) -> "tuple[int, int, int, int]":
+    def _delete_what_is_stored(self, before: datetime) -> "tuple[int, int, int]":
         rows = 0
         if correlations.can_delete_correlations():
             rows = correlations.delete_correlations(correlations.correlations_before(before))
         tasks = sum(delete_task(task.task_id) for task in list(walk_tasks(created_before=before)) if _was_theirs(task))
-        return rows, tasks, self._delete_notes(before), self._delete_archive(before)
+        return rows, tasks, self._delete_notes(before)
 
     @staticmethod
     def _delete_notes(before: datetime) -> int:
@@ -173,19 +169,6 @@ class FormerOwner:
                     if kind is NodeType.CONSENT and node.id.partition("/")[2] in ("", THIS_PLACE):
                         continue
                     deleted += delete_graph_node(node.id, scope)
-        return deleted
-
-    def _delete_archive(self, before: datetime) -> int:
-        if self._archive_dir is None or not self._archive_dir.is_dir():
-            return 0
-        deleted = 0
-        for path in sorted(self._archive_dir.glob("archive_*.jsonl")):
-            try:
-                if path.stat().st_mtime < before.timestamp():
-                    path.unlink()
-                    deleted += 1
-            except OSError as e:  # on Windows somebody else can hold it open
-                logger.warning("A file of the archive could not be deleted: %s", type(e).__name__)
         return deleted
 
     async def _forget_keys(self, before: datetime) -> int:

@@ -1,6 +1,5 @@
 """Held tasks are not swept, and missed schedules coalesce (CC 4.2.1.1, CIRISAgent#1231)."""
 
-import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -50,7 +49,7 @@ def _maintenance() -> Any:
     svc._cleanup_old_active_tasks = AsyncMock()  # type: ignore[method-assign]
     svc._forget_people = AsyncMock()  # type: ignore[method-assign]
     svc._let_old_logs_go = AsyncMock()  # type: ignore[method-assign]
-    svc._archiving = asyncio.Lock()
+    svc._let_old_thoughts_go = AsyncMock()  # type: ignore[method-assign]
     return svc
 
 
@@ -176,8 +175,7 @@ async def test_startup_cleanup_uses_the_deferring_sweep(monkeypatch, latch):
         monkeypatch.setattr(maint, name, lambda *a, **k: [])
     svc = _maintenance()
     svc.time_service = Mock(now=Mock(return_value=datetime.now(timezone.utc)))
-    svc.archive_dir = Mock()
-    svc.archive_older_than_hours = 24
+    svc._delete_files_of_before = Mock()
     svc._cleanup_runs = 0
     for step in (
         "_reclaim_orphaned_processing_thoughts",

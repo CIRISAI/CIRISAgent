@@ -23,24 +23,18 @@ persist's cirisgraph_edges table).
 import json
 import logging
 from datetime import datetime, timezone
+from itertools import islice
 from pathlib import Path
 from typing import Any, Iterator, List, Mapping, Optional, Tuple, Union
 
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
 from ciris_engine.logic.persistence._substrate import Conflict, Engine, NotFound  # one-wheel seam (#896)
-
-from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
-from ciris_engine.schemas.persistence.agent_records import AgentPut, StoredNode
-from ciris_engine.schemas.services.graph_core import (
-    GraphEdge,
-    GraphEdgeAttributes,
-    GraphNode,
-    GraphScope,
-    NodeType,
-)
-from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.persistence.db.paging import rows_of
 from ciris_engine.logic.persistence.models.kept_nodes import is_kept, looks_like_a_note
 from ciris_engine.logic.persistence.store_writes import store_writes
+from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
+from ciris_engine.schemas.persistence.agent_records import AgentPut, StoredNode
+from ciris_engine.schemas.services.graph_core import GraphEdge, GraphEdgeAttributes, GraphNode, GraphScope, NodeType
 from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
@@ -620,35 +614,17 @@ def _query_nodes_paged(
     """Walk persist's cursor-paged node listing until we have `limit`
     rows or exhaust the page chain. The store itself leaves out nodes
     without these `attributes`, so `limit` counts nodes that have them."""
-    engine = _get_engine()
+    asked: dict[str, Any] = {"scope": persist_scope}
+    if node_type is not None:
+        asked["node_type"] = node_type
+    if attributes:
+        asked["attributes_contains"] = dict(attributes)
     out: List[GraphNode] = []
-    cursor: Optional[str] = None  # persist's ListCursor, JSON-encoded
-    remaining = limit
-    while remaining > 0:
-        filt: dict[str, Any] = {"scope": persist_scope}
-        if node_type is not None:
-            filt["node_type"] = node_type
-        if attributes:
-            filt["attributes_contains"] = dict(attributes)
-        page_size = min(remaining, 100)
-        blob = engine.cirisgraph_query_nodes(
-            json.dumps(filt),
-            cursor,
-            page_size,
-        )
-        page = json.loads(blob) if isinstance(blob, str) else blob
-        items = page.get("items", []) if isinstance(page, dict) else []
-        for it in items:
-            try:
-                out.append(_node_from_persist_json(it))
-            except Exception:
-                logger.exception("Failed to parse persist node row")
-        if not items:
-            break
-        remaining -= len(items)
-        cursor = next_page_cursor(page)
-        if not cursor:
-            break
+    for row in islice(rows_of(_get_engine().cirisgraph_query_nodes, asked, at_once=max(1, min(limit, 100))), limit):
+        try:
+            out.append(_node_from_persist_json(row))
+        except Exception:
+            logger.exception("Failed to parse persist node row")
     return out
 
 
@@ -656,28 +632,19 @@ def walk_nodes_with_age(scope: GraphScope, node_type: str) -> Iterator[Tuple[Gra
     """Every node of a type in a scope, with the moment it was first stored (None where that cannot be read).
 
     An update merges new attributes into the old ones, so a node's age is that of the oldest thing in it."""
-    engine = _get_engine()
-    cursor: Optional[str] = None
-    while True:
-        blob = engine.cirisgraph_query_nodes(
-            json.dumps({"scope": _to_persist_scope(scope), "node_type": node_type}), cursor, 500
-        )
-        page = json.loads(blob) if isinstance(blob, str) else blob
-        items = page.get("items", []) if isinstance(page, dict) else []
-        for item in items:
-            try:
-                node = _node_from_persist_json(item)
-            except Exception:
-                logger.exception("Failed to parse persist node row")
-                continue
-            try:
-                stored = datetime.fromisoformat(str(item.get("created_at")).replace("Z", UTC_TIMEZONE_SUFFIX))
-            except ValueError:
-                stored = None
-            yield node, stored
-        cursor = next_page_cursor(page)
-        if not items or not cursor:
-            return
+    for row in rows_of(
+        _get_engine().cirisgraph_query_nodes, {"scope": _to_persist_scope(scope), "node_type": node_type}
+    ):
+        try:
+            node = _node_from_persist_json(row)
+        except Exception:
+            logger.exception("Failed to parse persist node row")
+            continue
+        try:
+            stored = datetime.fromisoformat(str(row.get("created_at")).replace("Z", UTC_TIMEZONE_SUFFIX))
+        except ValueError:
+            stored = None
+        yield node, stored
 
 
 def get_all_graph_nodes(

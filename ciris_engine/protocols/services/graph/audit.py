@@ -40,20 +40,6 @@ class AuditServiceProtocol(GraphServiceProtocol, Protocol):
         ...
 
     @abstractmethod
-    async def log_conscience_event(
-        self, thought_id: str, decision: str, reasoning: str, metadata: Optional["EventPayload"] = None
-    ) -> None:
-        """Log a conscience decision event."""
-        ...
-
-    @abstractmethod
-    async def get_audit_trail(
-        self, entity_id: Optional[str] = None, hours: int = 24, action_types: Optional[List[str]] = None
-    ) -> List[AuditEntry]:
-        """Get audit trail for an entity."""
-        ...
-
-    @abstractmethod
     async def query_audit_trail(self, query: AuditQuery) -> List[AuditEntry]:
         """Query audit trail with advanced filters."""
         ...
@@ -61,18 +47,6 @@ class AuditServiceProtocol(GraphServiceProtocol, Protocol):
     @abstractmethod
     async def verify_audit_integrity(self) -> VerificationReport:
         """Verify audit trail integrity."""
-        ...
-
-    @abstractmethod
-    async def get_verification_report(self) -> VerificationReport:
-        """Get detailed verification report."""
-        ...
-
-    @abstractmethod
-    async def export_audit_data(
-        self, start_time: Optional[datetime] = None, end_time: Optional[datetime] = None, format: str = "jsonl"
-    ) -> str:
-        """Export audit data."""
         ...
 
     @abstractmethod
@@ -84,9 +58,4 @@ class AuditServiceProtocol(GraphServiceProtocol, Protocol):
         limit: int = 100,
     ) -> List["AuditLogEntry"]:
         """Query audit events."""
-        ...
-
-    @abstractmethod
-    async def get_event_by_id(self, event_id: str) -> Optional["AuditLogEntry"]:
-        """Get specific audit event."""
         ...

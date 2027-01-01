@@ -36,28 +36,10 @@ def mock_config_service():
 
 
 @pytest.fixture
-def database_maintenance_service(mock_time_service, mock_config_service, tmp_path, clean_db):
-    """
-    Create a real DatabaseMaintenanceService for testing.
-
-    Uses temporary directory for archives and real database operations.
-
-    Args:
-        mock_time_service: Mock time service fixture
-        mock_config_service: Mock config service fixture
-        tmp_path: Pytest's temporary directory fixture
-        clean_db: Clean test database fixture
-
-    Returns:
-        DatabaseMaintenanceService: Configured maintenance service
-    """
-    archive_dir = tmp_path / "archive"
-    archive_dir.mkdir(exist_ok=True)
-
+def database_maintenance_service(mock_time_service, mock_config_service, clean_db):
+    """A real DatabaseMaintenanceService on a store of its own."""
     service = DatabaseMaintenanceService(
         time_service=mock_time_service,
-        archive_dir_path=str(archive_dir),
-        archive_older_than_hours=24,
         config_service=mock_config_service,
         db_path=clean_db,
     )

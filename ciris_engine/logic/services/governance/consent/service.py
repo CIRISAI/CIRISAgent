@@ -18,7 +18,6 @@ import asyncio
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
@@ -28,7 +27,7 @@ from ciris_engine.logic.persistence import add_graph_node, get_graph_node
 from ciris_engine.logic.persistence.models.agreements import agreed, agreement_of, note_on_agreement, renewed
 from ciris_engine.logic.persistence.models.graph import get_persist_engine
 from ciris_engine.logic.services.base_service import BaseService
-from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_float, get_list, get_str, get_str_optional
+from ciris_engine.logic.utils.jsondict_helpers import get_float, get_list, get_str, get_str_optional
 from ciris_engine.protocols.consent import ConsentManagerProtocol
 from ciris_engine.protocols.services import ToolService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
@@ -122,7 +121,6 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         wise_bus: Optional[WiseBus] = None,
         filter_service: Optional["AdaptiveFilterService"] = None,
         secrets_service: Optional["SecretsService"] = None,
-        archive_dir: Optional[Path] = None,
     ):
         super().__init__(time_service=time_service, service_name="ConsentService")
         self._time_service = time_service
@@ -151,14 +149,12 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             on_forgotten=self._decay_manager.complete,
             filter_service=filter_service,
             secrets_service=secrets_service,
-            archive_dir=archive_dir,
         )
 
         self.former_owner = FormerOwner(
             time_service,
             drop_from_memory=self._drop_everybody_from_memory,
             secrets_service=secrets_service,
-            archive_dir=archive_dir,
         )
 
         # Core Metrics (real, no fake data)
@@ -200,8 +196,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
     async def _follow_end(self, user_id: str) -> None:
         """Forget somebody here as well who withdrew in another place, or whose 14 days that place saw run out.
 
-        What the agent kept of them is gone from here already. Their tasks, thoughts, archive and keys are this place's
-        own. Whoever is missed, because nobody said which records changed, is found by the hourly sweep."""
+        What the agent kept of them is gone from here already. Their tasks, thoughts and keys are this place's own.
+        Whoever is missed, because nobody said which records changed, is found by the hourly sweep."""
         agreement = await asyncio.to_thread(agreement_of, user_id)
         if agreement is None or agreement.forgotten():
             return

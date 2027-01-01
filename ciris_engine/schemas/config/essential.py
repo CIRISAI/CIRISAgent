@@ -20,34 +20,12 @@ def _get_default_main_db() -> Path:
     return get_data_dir() / "ciris_engine.db"
 
 
-def _get_default_secrets_db() -> Path:
-    """Get default secrets database path using central path resolution."""
-    from ciris_engine.logic.utils.path_resolution import get_data_dir
-
-    return get_data_dir() / "secrets.db"
-
-
-def _get_default_audit_db() -> Path:
-    """Get default audit database path using central path resolution."""
-    from ciris_engine.logic.utils.path_resolution import get_data_dir
-
-    return get_data_dir() / "ciris_audit.db"
-
-
 class DatabaseConfig(BaseModel):
     """Core database paths configuration."""
 
     main_db: Path = Field(
         default_factory=_get_default_main_db,
-        description="Main SQLite database for persistence",
-    )
-    secrets_db: Path = Field(
-        default_factory=_get_default_secrets_db,
-        description="Encrypted secrets storage database",
-    )
-    audit_db: Path = Field(
-        default_factory=_get_default_audit_db,
-        description="Audit trail database with signatures",
+        description="Where the agent's store is: persist opens it, and everything the agent keeps is in it",
     )
     database_url: Optional[str] = Field(
         None,
@@ -73,22 +51,8 @@ class ServiceEndpointsConfig(BaseModel):
 
 
 class SecurityConfig(BaseModel):
-    """Security and audit configuration."""
+    """How far a chain of thoughts may go. Keys, secrets and the signed audit trail are persist's and have no switch."""
 
-    audit_retention_days: int = Field(90, description="Days to retain audit logs")
-    secrets_encryption_key_env: str = Field(
-        "CIRIS_MASTER_KEY",
-        description="Environment variable containing master encryption key",
-    )
-    secrets_key_path: Path = Field(
-        Path(".ciris_keys"),
-        description="Read by nothing since 2.9.7, when Persist took over the key; kept so that settings that name it load",
-    )
-    secrets_key_storage_mode: str = Field(
-        "auto",
-        description="Key storage mode: 'software' (file-based), 'hardware' (CIRISVerify), 'auto' (hardware if available)",
-    )
-    enable_signed_audit: bool = Field(True, description="Enable cryptographic signing of audit entries")
     max_thought_depth: int = Field(
         5,
         description=(

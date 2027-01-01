@@ -36,7 +36,7 @@ def get_config_paths() -> list[Path]:
     "legacy fallbacks" whatever the home was, and main.py's boot loader merged
     every one of them into os.environ. A run launched with CIRIS_HOME=X and no
     X/.env therefore booted on X's keys and identity but on ~/ciris's
-    CIRIS_DB_PATH / CIRIS_DATA_DIR / AUDIT_LOG_PATH: a freshly minted node key
+    CIRIS_DB_PATH / CIRIS_DATA_DIR: a freshly minted node key
     against an already-claimed store, which the server correctly refuses to
     own AND refuses to let anyone claim. Two homes in one process is never
     what the operator asked for — home X is home X.

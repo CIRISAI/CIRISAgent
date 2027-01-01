@@ -355,11 +355,9 @@ CIRIS_AGENT_PORT={agent_port}
 CIRIS_API_PORT={agent_port}
 NEXT_PUBLIC_API_BASE_URL="http://localhost:{agent_port}"
 
-# Database Paths
+# Where the agent keeps its data
 CIRIS_DB_PATH="{data_dir}/ciris_engine.db"
 CIRIS_DATA_DIR="{data_dir}"
-SECRETS_DB_PATH="{data_dir}/secrets.db"
-AUDIT_LOG_PATH="{data_dir}/audit_logs.jsonl"
 """
     if configured:
         content += '\n# Mark as configured\nCIRIS_CONFIGURED="true"\n'

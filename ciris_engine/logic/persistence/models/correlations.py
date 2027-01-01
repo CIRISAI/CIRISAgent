@@ -19,10 +19,11 @@ import json
 import logging
 import threading
 from datetime import datetime, timedelta, timezone
+from itertools import islice
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Union
 
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
-
+from ciris_engine.logic.persistence.db.paging import ROWS_AT_ONCE, rows_of
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.persistence.core import CorrelationUpdateRequest, MetricsQuery
 from ciris_engine.schemas.persistence.correlations import ChannelInfo
@@ -339,80 +340,21 @@ def _row_to_service_correlation(row: Dict[str, Any]) -> Optional[ServiceCorrelat
         return None
 
 
-def _correlation_pages(filter_dict: Dict[str, Any], page_size: int = 200) -> Iterator[List[Dict[str, Any]]]:
-    """Yield persist's `correlation_query` pages (raw row dicts), newest first.
+def _correlation_rows(filter_dict: Dict[str, Any], at_once: int = ROWS_AT_ONCE) -> Iterator[Dict[str, Any]]:
+    """Persist's `correlation_query`, the one that changed last first. A caller that only needs the newest few stops:
+    the remaining pages are never fetched or decoded.
 
-    A caller that only needs the newest few matches stops iterating; the
-    remaining pages are never fetched or decoded.
+    Persist ignores filters by time (`start_time`/`end_time`), `action_type`, `status`, `channel_id`, `handler_name`
+    and `tags`, and does not say so: callers look for themselves.
     """
-    engine = _get_engine()
-    last_ts = "9999-12-31T23:59:59Z"
-    last_id = ""
-    while True:
-        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-        try:
-            raw = engine.correlation_query(json.dumps(filter_dict), cursor_json, page_size)
-        except Exception:
-            logger.exception("correlation_query failed; filter=%r", filter_dict)
-            return
-        try:
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-        except json.JSONDecodeError:
-            return
-        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-        rows = [row for row in items if isinstance(row, dict)]
-        if not rows:
-            return
-        yield rows
-        last_ts = str(rows[-1].get("created_at", last_ts))
-        last_id = str(rows[-1].get("correlation_id", ""))
-        if len(items) < page_size:
-            return
+    try:
+        yield from rows_of(_get_engine().correlation_query, filter_dict, at_once=at_once)
+    except Exception:
+        logger.exception("correlation_query failed; filter=%r", filter_dict)
 
 
-def _query_correlations(
-    filter_dict: Dict[str, Any],
-    *,
-    limit: Optional[int] = None,
-    page_size: int = 200,
-) -> List[Dict[str, Any]]:
-    """Paginate persist's `correlation_query`. Returns raw row dicts.
-
-    Persist returns DESC by `created_at`. Date-range filters
-    (`start_time`/`end_time`) and `action_type`/`status`/`channel_id`/
-    `handler_name`/`tags` filters are silently accepted but not honored
-    server-side — callers must Python-filter.
-    """
-    engine = _get_engine()
-    last_ts = "9999-12-31T23:59:59Z"
-    last_id = ""
-    collected: List[Dict[str, Any]] = []
-
-    while True:
-        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-        try:
-            raw = engine.correlation_query(json.dumps(filter_dict), cursor_json, page_size)
-        except Exception:
-            logger.exception("correlation_query failed; filter=%r", filter_dict)
-            break
-        try:
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-        except json.JSONDecodeError:
-            break
-        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-        if not items:
-            break
-        for row in items:
-            if not isinstance(row, dict):
-                continue
-            collected.append(row)
-            last_ts = str(row.get("created_at", last_ts))
-            last_id = str(row.get("correlation_id", ""))
-            if limit is not None and len(collected) >= limit:
-                return collected
-        if len(items) < page_size:
-            break
-    return collected
+def _query_correlations(filter_dict: Dict[str, Any], *, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    return list(islice(_correlation_rows(filter_dict), limit))
 
 
 def _row_action_type(row: Dict[str, Any]) -> str:
@@ -525,25 +467,23 @@ def delete_correlations(correlation_ids: List[str]) -> int:
 def correlations_of(people: Dict[str, datetime], person_of_task: Dict[str, str]) -> Dict[str, List[str]]:
     """The ids of each person's rows from before their moment: their chat, and what was noted about their tasks."""
     found: Dict[str, List[str]] = {person: [] for person in people}
-    for page in _correlation_pages({}, page_size=500):
-        for row in page:
-            person = next((p for p in _row_people(row) if p in people), person_of_task.get(_row_task_id(row) or ""))
-            if person is None or person not in people:
-                continue
-            written = _row_timestamp(row)
-            if written is not None and written < people[person]:
-                found[person].append(str(row.get("correlation_id", "")))
+    for row in _correlation_rows({}):
+        person = next((p for p in _row_people(row) if p in people), person_of_task.get(_row_task_id(row) or ""))
+        if person is None or person not in people:
+            continue
+        written = _row_timestamp(row)
+        if written is not None and written < people[person]:
+            found[person].append(str(row.get("correlation_id", "")))
     return found
 
 
 def correlations_before(moment: datetime) -> List[str]:
     """The ids of all rows from before this moment, whoever they are about."""
     found: List[str] = []
-    for page in _correlation_pages({}, page_size=500):
-        for row in page:
-            written = _row_timestamp(row)
-            if written is not None and written < moment:
-                found.append(str(row.get("correlation_id", "")))
+    for row in _correlation_rows({}):
+        written = _row_timestamp(row)
+        if written is not None and written < moment:
+            found.append(str(row.get("correlation_id", "")))
     return found
 
 
@@ -880,9 +820,9 @@ class _ChannelHistoryIndex:
     CorrelationFilter has no channel field, so each call paged every
     service_interaction correlation ever recorded -- and for a channel with no
     history (every new conversation) it could not stop early. This index is
-    kept current incrementally: each lookup reads only rows created after the
-    newest one already indexed (one small page in steady state), whoever wrote
-    them, and add_correlation indexes its own writes directly. Matches are
+    kept current incrementally: each lookup reads only rows that changed since
+    the last one (one small page in steady state), whoever wrote them, and
+    add_correlation indexes its own writes directly. Matches are
     materialized by point reads; one that has since been deleted is dropped.
     Thread-safe: lookups run on worker threads.
     """
@@ -906,24 +846,17 @@ class _ChannelHistoryIndex:
 
     def refresh(self) -> None:
         newest: Optional[str] = None
-        for page in _correlation_pages({"correlation_type": "service_interaction"}, page_size=self.REFRESH_PAGE):
-            reached_indexed = False
-            for row in page:
-                created = str(row.get("created_at", ""))
-                if self.high_water is not None and created < self.high_water:
-                    reached_indexed = True
-                    break
-                if newest is None or created > newest:
-                    newest = created
-                if _row_action_type(row) not in _HISTORY_ACTIONS:
-                    continue
-                channel = _row_channel_id(row)
-                if channel is not None:
-                    self.note(channel, str(row.get("correlation_id", "")), _row_timestamp(row))
-            if reached_indexed:
+        for row in _correlation_rows({"correlation_type": "service_interaction"}, at_once=self.REFRESH_PAGE):
+            changed = str(row.get("updated_at", ""))
+            if self.high_water is not None and changed < self.high_water:
                 break
-        if newest is not None and (self.high_water is None or newest > self.high_water):
-            self.high_water = newest
+            newest = newest or changed
+            if _row_action_type(row) not in _HISTORY_ACTIONS:
+                continue
+            channel = _row_channel_id(row)
+            if channel is not None:
+                self.note(channel, str(row.get("correlation_id", "")), _row_timestamp(row))
+        self.high_water = newest or self.high_water
 
 
 _channel_indexes: Dict[int, _ChannelHistoryIndex] = {}

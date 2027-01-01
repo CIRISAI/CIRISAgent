@@ -273,50 +273,24 @@ async def get_average_thought_depth(
         raise MemoryBusUnavailableError("Memory bus is not available")
 
     try:
-        # Post-A1 absorption (CIRISAgent#763): paginate thoughts via persist
-        # and compute the average client-side. The substrate's `thought_list`
-        # is DESC by created_at and supports an updated_at filter implicitly;
-        # we walk pages until we cross `window_start`. The window is 24h so
-        # the pagination is bounded.
-        import json
-
+        from ciris_engine.logic.persistence.db.paging import rows_of
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
 
         engine = get_persist_engine()
         if engine is None:
             raise ThoughtDepthQueryError("persist engine not wired")
 
+        # The one that changed last comes first, so the first that did not change in the window ends it.
         cutoff = window_start.isoformat()
         total = 0.0
         count = 0
-        last_ts = "9999-12-31T23:59:59Z"
-        last_id = ""
-        while True:
-            cur = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-            raw = engine.thought_list("{}", cur, 500)
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-            items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-            if not items:
+        for row in rows_of(engine.thought_list, {}):
+            if str(row.get("updated_at", "")) < cutoff:
                 break
-            stop = False
-            for row in items:
-                if not isinstance(row, dict):
-                    continue
-                created = str(row.get("created_at", ""))
-                if created < cutoff:
-                    stop = True
-                    break
-                depth = row.get("thought_depth")
-                if depth is not None:
-                    try:
-                        total += float(depth)
-                        count += 1
-                    except (TypeError, ValueError):
-                        pass
-                last_ts = created
-                last_id = str(row.get("thought_id", ""))
-            if stop or len(items) < 500:
-                break
+            depth = row.get("thought_depth")
+            if isinstance(depth, (int, float)):
+                total += depth
+                count += 1
 
         if count == 0:
             raise NoThoughtDataError("No thought data available in the last 24 hours")

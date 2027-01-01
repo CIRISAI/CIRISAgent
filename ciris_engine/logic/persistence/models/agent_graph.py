@@ -17,7 +17,7 @@ from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple
 
 from ciris_engine.constants import CIRIS_VERSION
 from ciris_engine.logic.persistence._substrate import Conflict, Engine
-from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.persistence.db.paging import rows_of
 from ciris_engine.logic.persistence.models import graph
 from ciris_engine.logic.persistence.models.kept_nodes import KEPT_TYPES, is_kept
 from ciris_engine.schemas.persistence.agent_records import AgentPut, PutAgain, StoredEdge, StoredNode
@@ -78,15 +78,10 @@ class _Again:
         return self.out
 
     def _nodes(self, scope: str, node_type: str) -> Iterator[StoredNode]:
-        wanted = json.dumps({"scope": scope, "node_type": node_type})
-        cursor: Optional[str] = None
-        while True:
-            page = json.loads(self._engine.cirisgraph_query_nodes(wanted, cursor, _PAGE))
-            for item in page["items"]:
-                yield StoredNode.model_validate(item)
-            cursor = next_page_cursor(page)
-            if not page["items"] or cursor is None:
-                return
+        for row in rows_of(
+            self._engine.cirisgraph_query_nodes, {"scope": scope, "node_type": node_type}, at_once=_PAGE
+        ):
+            yield StoredNode.model_validate(row)
 
     def _put_node(self, node: StoredNode) -> None:
         """Put a node as the store has it: the time it was written stays, which says what stands against what."""

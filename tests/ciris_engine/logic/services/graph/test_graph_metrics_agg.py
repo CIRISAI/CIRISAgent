@@ -280,9 +280,8 @@ class TestAuditServiceMetrics(BaseMetricsTest):
     @pytest_asyncio.fixture
     async def audit_service(self, mock_memory_bus, time_service):
         """Create audit service."""
-        from ciris_engine.logic.persistence._substrate import Engine, reset_engine  # type: ignore[import-untyped]
-
         import ciris_engine.logic.persistence.models.graph as _graph_mod
+        from ciris_engine.logic.persistence._substrate import Engine, reset_engine  # type: ignore[import-untyped]
         from ciris_engine.logic.persistence.models.graph import set_persist_engine
 
         # A3 cutover / 2.9.7: the audit hash-chain write goes through the
@@ -315,8 +314,6 @@ class TestAuditServiceMetrics(BaseMetricsTest):
                 service = GraphAuditService(
                     memory_bus=mock_memory_bus,
                     time_service=time_service,
-                    db_path=persist_db_path,
-                    enable_hash_chain=True,
                 )
                 await service.start()
                 yield service

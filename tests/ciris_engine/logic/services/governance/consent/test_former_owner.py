@@ -4,7 +4,6 @@ On a real store. What ciris-server does when somebody else owns the agent, takin
 played by deleting those nodes.
 """
 
-import os
 import sqlite3
 from pathlib import Path
 from typing import AsyncIterator, Dict, List, Optional
@@ -32,10 +31,10 @@ FIRST, SECOND = "sha-256:the-first-owner", "sha-256:the-second-owner"
 
 
 @pytest_asyncio.fixture
-async def home(test_db: str, tmp_path: Path, owner_is: Dict[str, Optional[bool]]) -> AsyncIterator[Home]:  # noqa: F811
+async def home(test_db: str, owner_is: Dict[str, Optional[bool]]) -> AsyncIterator[Home]:  # noqa: F811
     if not hasattr(get_persist_engine(), "correlation_delete_many"):
         pytest.skip("this wheel's store cannot delete chat rows")
-    made = Home(Clock(), tmp_path)
+    made = Home(Clock())
     await made.consent.start()
     yield made
     await made.consent.stop()
@@ -68,15 +67,12 @@ def _tables_with(path: str, word: str) -> List[str]:
     return found
 
 
-async def _a_time_with(home: Home, *people: str) -> Path:  # noqa: F811
+async def _a_time_with(home: Home, *people: str) -> None:  # noqa: F811
     for person in people:
         await home.talk(person)
     home.note("pattern_tool_usage_2_1766700000", content=WORDS)
     home.note("behavioral_th_1_thought", NodeType.BEHAVIORAL, content=WORDS)
     home.secrets.stored["a key"] = home.clock.now()
-    archive = home.archived("20261227_120000", *people)
-    os.utime(archive, (home.clock.now().timestamp(), home.clock.now().timestamp()))
-    return archive
 
 
 @pytest.mark.asyncio
@@ -85,7 +81,7 @@ async def test_another_owner_finds_nothing_of_the_former_time(
     home: Home, test_db: str, ended_in_between: bool  # noqa: F811
 ) -> None:
     await _says(home, FIRST)
-    archive = await _a_time_with(home, ANA, BEN)
+    await _a_time_with(home, ANA, BEN)
     home.clock.forward(1)
     _node_takes_what_was_kept()
     if ended_in_between:
@@ -94,7 +90,7 @@ async def test_another_owner_finds_nothing_of_the_former_time(
         await home.consent.start()
     await _says(home, SECOND, went=not ended_in_between)
 
-    assert _tables_with(test_db, WORDS) == [] and not archive.exists() and not home.secrets.stored
+    assert _tables_with(test_db, WORDS) == [] and not home.secrets.stored
     assert list(walk_tasks()) == [] and home.chat(ANA) == home.chat(BEN) == []
 
     # What begins now is the new owner's, also when the node says it once more, and after a new start.
@@ -113,11 +109,11 @@ async def test_another_owner_finds_nothing_of_the_former_time(
 async def test_one_person_by_another_name_loses_nothing(home: Home) -> None:  # noqa: F811
     """What the agent keeps is still there, so nobody else owns it: a new key, or a name that is written otherwise."""
     await _says(home, FIRST)
-    archive = await _a_time_with(home, ANA)
+    await _a_time_with(home, ANA)
     home.clock.forward(1)
     for owner in (SECOND, None, SECOND, FIRST):
         await _says(home, owner)
-    assert len(home.notes_of(ANA)) == 3 and home.chat(ANA) and archive.exists() and len(list(walk_tasks())) == 1
+    assert len(home.notes_of(ANA)) == 3 and home.chat(ANA) and len(list(walk_tasks())) == 1
     assert list(home.secrets.stored) == ["a key"]
 
 

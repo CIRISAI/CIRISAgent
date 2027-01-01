@@ -774,7 +774,7 @@ class CIRISRuntime(ServicePropertyMixin):
                 raise RuntimeError("persist engine not wired — initialize_database must run first")
 
             # Cheap sanity probe.
-            engine.task_list("{}", json.dumps({"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""}), 1)
+            engine.task_list("{}", None, 1)
 
             logger.info("Database integrity verified (persist engine healthy)")
             return True

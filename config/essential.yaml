@@ -1,11 +1,9 @@
 # Essential Configuration for CIRIS Bootstrap
 # This replaces the complex base.yaml with only mission-critical settings
 
-# Core database paths
+# Where the agent's store is
 database:
   main_db: "data/ciris_engine.db"
-  secrets_db: "data/secrets.db"
-  audit_db: "data/ciris_audit.db"
 
 # External service endpoints
 services:
@@ -18,11 +16,7 @@ services:
   # Remediation attempts for fixable 400s only; transport errors are not retried here.
   llm_max_retries: 3
 
-# Security and audit settings
 security:
-  audit_retention_days: 90
-  secrets_encryption_key_env: "CIRIS_MASTER_KEY"
-  enable_signed_audit: true
   max_thought_depth: 5
 
 # Operational limits

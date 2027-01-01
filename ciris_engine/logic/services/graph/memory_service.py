@@ -4,18 +4,19 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
 
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.persistence import initialize_database
+from ciris_engine.logic.persistence.db.paging import rows_of
 from ciris_engine.logic.persistence.models.graph import AttributeValues
 from ciris_engine.logic.secrets.in_chat import hide_keys, replace_texts, texts_with_keys
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
 from ciris_engine.logic.services.graph.agent_graph_watch import AgentGraphWatch
-from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_list, get_str
+from ciris_engine.logic.utils.jsondict_helpers import get_list
 from ciris_engine.protocols.services import GraphMemoryServiceProtocol, MemoryService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.runtime.enums import ServiceType
@@ -25,7 +26,7 @@ from ciris_engine.schemas.services.graph.attributes import AnyNodeAttributes, Lo
 from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
 from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, GraphNodeAttributes, GraphScope, NodeType
 from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED, MemoryOpResult, MemoryOpStatus, MemoryQuery
-from ciris_engine.schemas.types import JSONDict, JSONList, JSONValue
+from ciris_engine.schemas.types import JSONDict, JSONList
 
 # No longer using psutil - resource_monitor handles process metrics
 
@@ -450,12 +451,6 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             loop = asyncio.get_event_loop()
 
             def _query_tsdb_nodes() -> List[Any]:
-                # A1 completion: route through persist Engine instead of
-                # raw sqlite3 on cirisgraph_nodes. The persist NodeFilter
-                # honors scope + node_type but ignores time-range fields
-                # (silently accepted but unfiltered), so we paginate by
-                # cursor (DESC by recorded_at) and stop when we cross
-                # start_time. Limit-1000 mirrors the legacy bound.
                 from ciris_engine.logic.persistence.models.graph import get_persist_engine
 
                 engine = get_persist_engine()
@@ -463,49 +458,19 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                     logger.warning("persist engine not wired — recall_timeseries returning empty")
                     return []
 
-                persist_scope = scope.upper() if isinstance(scope, str) else scope
-                filter_json = json.dumps({"scope": persist_scope, "node_type": "tsdb_data"})
-                # last_ts at "future infinity" + empty last_id anchors at head;
-                # persist returns DESC by recorded_at so newest matches first.
-                last_ts = "9999-12-31T23:59:59Z"
-                last_id = ""
+                # Persist says nothing of a filter by time and ignores it. The rows come in the order of their last change,
+                # and a measurement is written once, so the ones before `start_time` end the walk.
+                asked: JSONDict = {"scope": scope.upper(), "node_type": "tsdb_data"}
                 collected: List[Any] = []
-                page_size = 200
-                max_total = 1000  # parity with legacy LIMIT 1000
-
-                while len(collected) < max_total:
-                    cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-                    raw = engine.cirisgraph_query_nodes(filter_json, cursor_json, page_size)
-                    parsed = json.loads(raw) if isinstance(raw, str) else raw
-                    items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-                    if not items:
+                for row in rows_of(engine.cirisgraph_query_nodes, asked):
+                    try:
+                        created = datetime.fromisoformat(str(row.get("created_at", "")).replace("Z", "+00:00"))
+                    except ValueError:
+                        continue
+                    if created < start_time or len(collected) >= 1000:
                         break
-
-                    crossed_start = False
-                    for row in items:
-                        if not isinstance(row, dict):
-                            continue
-                        created_at_str = str(row.get("created_at", ""))
-                        try:
-                            created_dt = datetime.fromisoformat(created_at_str.replace("Z", "+00:00"))
-                        except ValueError:
-                            continue
-                        if created_dt > end_time:
-                            # Newer than our window — page hasn't reached us yet.
-                            last_ts = created_at_str
-                            last_id = str(row.get("node_id", ""))
-                            continue
-                        if created_dt < start_time:
-                            # Crossed the window's lower bound — done.
-                            crossed_start = True
-                            break
+                    if created <= end_time:
                         collected.append(row)
-                        last_ts = created_at_str
-                        last_id = str(row.get("node_id", ""))
-
-                    if crossed_start or len(items) < page_size:
-                        break
-
                 return collected
 
             def _query_and_parse() -> List[TimeSeriesDataPoint]:
@@ -873,44 +838,12 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         storage_size_mb = 0.0
 
         try:
-            # A1 completion: query through persist Engine instead of raw
-            # sqlite3 on cirisgraph_nodes/edges. persist doesn't expose a
-            # cheap count helper, so we paginate per scope and sum. The
-            # LOCAL scope dominates in practice; checking the others is
-            # cheap (typically 0-few rows each) so we cover them all for
-            # an honest total.
-            from ciris_engine.logic.persistence.models.graph import get_persist_engine
+            from ciris_engine.logic.persistence.models.graph import PERSIST_SCOPES, get_persist_engine
 
             engine = get_persist_engine()
             if engine is not None:
-                # Persist caps limit at 10000 per call, so paginate by
-                # cursor (DESC by recorded_at) and accumulate. For very
-                # large graphs this is O(n / page_size) calls; in practice
-                # 1-5 pages per scope.
-                PAGE = 10000
-                MAX_PAGES = 50  # safety cap = 500k nodes per scope
-                for sc in ("LOCAL", "COMMUNITY", "IDENTITY", "ENVIRONMENT"):
-                    last_ts = "9999-12-31T23:59:59Z"
-                    last_id = ""
-                    for _ in range(MAX_PAGES):
-                        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-                        raw = engine.cirisgraph_query_nodes(json.dumps({"scope": sc}), cursor_json, PAGE)
-                        parsed = json.loads(raw) if isinstance(raw, str) else raw
-                        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-                        if not items:
-                            break
-                        node_count += len(items)
-                        if len(items) < PAGE:
-                            break
-                        tail = items[-1]
-                        last_ts = str(tail.get("created_at", last_ts)) if isinstance(tail, dict) else last_ts
-                        last_id = str(tail.get("node_id", "")) if isinstance(tail, dict) else ""
-                # Edges: no per-scope filter needed. cirisgraph_get_edges_for_node
-                # is per-node; for a count we'd need to enumerate all nodes,
-                # which is expensive. Leave edge_count=0 for now; a follow-up
-                # can land a cheaper helper from persist if this metric
-                # becomes load-bearing.
-                edge_count = 0
+                node_count = sum(int(engine.cirisgraph_count_nodes(json.dumps({"scope": s}))) for s in PERSIST_SCOPES)
+                edge_count = sum(int(engine.cirisgraph_count_edges(s)) for s in PERSIST_SCOPES)
         except Exception:
             pass
 
@@ -955,17 +888,14 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             return False
 
         def _check_database() -> bool:
-            # A1 completion: probe through persist Engine rather than raw
-            # sqlite3 on cirisgraph_nodes. A 1-row query against the LOCAL
-            # scope is the cheapest possible reachability check.
+            # One row is the cheapest way to see that the store answers.
             try:
                 from ciris_engine.logic.persistence.models.graph import get_persist_engine
 
                 engine = get_persist_engine()
                 if engine is None:
                     return False
-                cursor_json = json.dumps({"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""})
-                engine.cirisgraph_query_nodes(json.dumps({"scope": "LOCAL"}), cursor_json, 1)
+                engine.cirisgraph_query_nodes(json.dumps({"scope": "LOCAL"}), None, 1)
                 return True
             except Exception:
                 return False

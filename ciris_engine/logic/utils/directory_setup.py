@@ -357,7 +357,6 @@ def setup_application_directories(
     # 0o700 = rwx------ (only owner can read/write/execute)
     directories: Dict[str, int] = {
         "data": 0o755,  # Database files
-        "data_archive": 0o755,  # Archived thoughts/tasks
         "logs": 0o755,  # Log files
         "config": 0o755,  # Configuration files
         "secrets": 0o700,  # Secrets storage - restricted!
@@ -393,36 +392,7 @@ def setup_application_directories(
                 sys.exit(1)
             raise DirectorySetupError(error_msg)
 
-    # Check critical files that must be writable
-    critical_files = [
-        base_dir / "audit_logs.jsonl",  # Audit service export file
-    ]
-
-    for file_path in critical_files:
-        if file_path.exists():
-            # Check if we can write to it
-            try:
-                # Try to open in append mode (won't truncate)
-                with open(file_path, "a"):
-                    # Successfully opened for writing
-                    pass
-                print(f"[OK] Write access verified for {file_path}")
-            except (PermissionError, IOError) as e:
-                # Get file stats for debugging
-                stat = file_path.stat()
-                owner, group = _get_file_owner_info(stat)
-
-                error_msg = f"CANNOT WRITE TO CRITICAL FILE {file_path}"
-                print(f"CRITICAL ERROR: {error_msg}", file=sys.stderr)
-                print(f"  Owner: {owner}:{group} (uid={stat.st_uid}, gid={stat.st_gid})", file=sys.stderr)
-                print(f"  Permissions: {oct(stat.st_mode & 0o777)}", file=sys.stderr)
-                print(f"  Current user: uid={user_id}, gid={group_id}", file=sys.stderr)
-                print(f"  FIX: sudo chown {user_id}:{group_id} {file_path}", file=sys.stderr)
-                if fail_fast:
-                    sys.exit(1)
-                raise PermissionError(error_msg)
-
-    print("[OK] All directories and critical files successfully configured")
+    print("[OK] All directories successfully configured")
 
 
 def _validate_directory(dir_path: Path) -> None:
@@ -471,52 +441,13 @@ def validate_directories(base_dir: Optional[Path] = None) -> bool:
     # Check disk space first
     _check_disk_space_or_fail(base_dir, False)
 
-    required_dirs = ["data", "data_archive", "logs", "config"]
+    required_dirs = ["data", "logs", "config"]
 
     for dir_name in required_dirs:
         dir_path = base_dir / dir_name
         _validate_directory(dir_path)
 
-    # Check critical files if they exist
-    critical_files = [
-        base_dir / "audit_logs.jsonl",  # Audit service export file
-    ]
-
-    for file_path in critical_files:
-        if file_path.exists():
-            # Check if we can write to it
-            try:
-                with open(file_path, "a"):
-                    # File is writable
-                    pass
-            except (PermissionError, IOError):
-                # Get file stats for debugging
-                stat = file_path.stat()
-
-                # pwd/grp are Unix-only, not available on Windows
-                try:
-                    import grp
-                    import pwd
-
-                    owner = pwd.getpwuid(stat.st_uid).pw_name
-                    group = grp.getgrgid(stat.st_gid).gr_name
-                except (ImportError, KeyError, OSError):
-                    owner = str(stat.st_uid)
-                    group = str(stat.st_gid)
-
-                # getuid/getgid are Unix-only, not available on Windows
-                current_uid = getattr(os, "getuid", lambda: -1)()
-                current_gid = getattr(os, "getgid", lambda: -1)()
-
-                error_msg = f"CANNOT WRITE TO CRITICAL FILE: {file_path}"
-                print(f"CRITICAL ERROR: {error_msg}", file=sys.stderr)
-                print(f"  Owner: {owner}:{group} (uid={stat.st_uid}, gid={stat.st_gid})", file=sys.stderr)
-                print(f"  Permissions: {oct(stat.st_mode & 0o777)}", file=sys.stderr)
-                print(f"  Current user: uid={current_uid}, gid={current_gid}", file=sys.stderr)
-                print(f"  FIX: sudo chown {current_uid}:{current_gid} {file_path}", file=sys.stderr)
-                raise PermissionError(error_msg)
-
-    print("[OK] All directories and critical files validated successfully")
+    print("[OK] All directories validated successfully")
     return True
 
 

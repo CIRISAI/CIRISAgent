@@ -360,7 +360,7 @@ async def start_mobile_runtime_with_watchdog():
         from ciris_engine.logic.adapters.api.config import APIAdapterConfig
         from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
         from ciris_engine.logic.utils.path_resolution import get_ciris_home, get_data_dir
-        from ciris_engine.schemas.config.essential import DatabaseConfig, EssentialConfig, SecurityConfig
+        from ciris_engine.schemas.config.essential import EssentialConfig
         from ciris_engine.schemas.runtime.adapter_management import AdapterConfig
 
         log_step(runtime_log, _MSG_IMPORTING_RUNTIME, "OK")
@@ -385,19 +385,7 @@ async def start_mobile_runtime_with_watchdog():
 
     # Create configs
     log_step(runtime_log, "Creating configuration", "...")
-    security_config = SecurityConfig(
-        secrets_key_path=ciris_home / ".ciris_keys",
-    )
-    db_config = DatabaseConfig(
-        main_db=data_dir / "ciris_engine.db",
-        secrets_db=data_dir / "secrets.db",
-        audit_db=data_dir / "ciris_audit.db",
-    )
-    app_config = EssentialConfig(
-        security=security_config,
-        database=db_config,
-        template_directory=ciris_home / "ciris_templates",
-    )
+    app_config = EssentialConfig(template_directory=ciris_home / "ciris_templates")
 
     # The API adapter listens on loopback unless CIRIS_API_HOST (environment or the home's .env) says
     # otherwise, as on Android. Its identity stays `api_127.0.0.1_8080` wherever it listens: stored rows name

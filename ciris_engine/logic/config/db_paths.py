@@ -9,34 +9,6 @@ from typing import Optional
 
 from ciris_engine.schemas.config.essential import EssentialConfig
 
-
-def _get_config_from_registry() -> Optional[EssentialConfig]:
-    """Get EssentialConfig from the service registry.
-
-    Returns:
-        EssentialConfig instance or None if not available
-    """
-    try:
-        from ciris_engine.logic.registries.base import ServiceRegistry
-        from ciris_engine.schemas.runtime.enums import ServiceType
-
-        registry = ServiceRegistry()
-        config_services = registry.get_services_by_type(ServiceType.CONFIG)
-
-        if config_services:
-            config_service = config_services[0]
-            if hasattr(config_service, "essential_config"):
-                config: Optional[EssentialConfig] = getattr(config_service, "essential_config", None)
-                return config
-            elif hasattr(config_service, "_config"):
-                config = getattr(config_service, "_config", None)
-                return config
-
-        return None
-    except (ImportError, AttributeError):
-        return None
-
-
 #: What somebody reads who still names a database by its address, in CIRIS_DB_URL or as `database_url`. The address
 #: itself is not in it: there is a password in one.
 NO_DATABASE_BY_ADDRESS = (
@@ -96,53 +68,3 @@ def get_sqlite_db_full_path(config: Optional[EssentialConfig] = None) -> str:
     db_path = Path(config.database.main_db)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     return str(db_path.resolve())
-
-
-def get_secrets_db_full_path(config: Optional[EssentialConfig] = None) -> str:
-    """
-    Get the full path to the secrets database.
-
-    Args:
-        config: Optional EssentialConfig instance. If not provided, will attempt
-                to get from the config service via ServiceRegistry.
-
-    Returns:
-        Full path to the secrets database file
-    """
-    if config is None:
-        config = _get_config_from_registry()
-        if config is None:
-            # For secrets db, we can fall back to defaults as it's less critical
-            config = EssentialConfig()
-
-    db_path = Path(config.database.secrets_db)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    return str(db_path.resolve())
-
-
-def get_audit_db_full_path(config: Optional[EssentialConfig] = None) -> str:
-    """
-    Get the full path to the audit database.
-
-    Args:
-        config: Optional EssentialConfig instance. If not provided, will attempt
-                to get from the config service via ServiceRegistry.
-
-    Returns:
-        Full path to the audit database file
-    """
-    if config is None:
-        config = _get_config_from_registry()
-        if config is None:
-            # For audit db, we can fall back to defaults as it's less critical
-            config = EssentialConfig()
-
-    db_path = Path(config.database.audit_db)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    return str(db_path.resolve())
-
-
-# For backward compatibility - uses defaults
-def get_graph_memory_full_path() -> str:
-    """Legacy function - graph memory is now in the main database."""
-    return get_sqlite_db_full_path()

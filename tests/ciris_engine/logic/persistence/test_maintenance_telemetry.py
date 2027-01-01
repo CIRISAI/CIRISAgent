@@ -33,22 +33,11 @@ class TestDatabaseMaintenanceTelemetry:
         mock.get_config = AsyncMock(return_value=None)
         return mock
 
-    @pytest.fixture
-    def temp_archive_dir(self, tmp_path):
-        """Create a temporary archive directory."""
-        archive_dir = tmp_path / "test_archive"
-        archive_dir.mkdir()
-        # Create some fake archive files
-        (archive_dir / "archive_thoughts_20240101.jsonl").touch()
-        (archive_dir / "archive_thoughts_20240102.jsonl").touch()
-        return str(archive_dir)
-
     @pytest_asyncio.fixture
     async def maintenance_service(
         self,
         mock_time_service,
         mock_config_service,
-        temp_archive_dir,
         tmp_path,
         monkeypatch,
     ):
@@ -60,8 +49,6 @@ class TestDatabaseMaintenanceTelemetry:
 
         service = DatabaseMaintenanceService(
             time_service=mock_time_service,
-            archive_dir_path=temp_archive_dir,
-            archive_older_than_hours=24,
             config_service=mock_config_service,
         )
         await service.start()
@@ -75,7 +62,6 @@ class TestDatabaseMaintenanceTelemetry:
         maintenance_service._cleanup_runs = 5
         maintenance_service._records_deleted = 100
         maintenance_service._vacuum_runs = 2
-        maintenance_service._archive_runs = 3
 
         metrics = await maintenance_service.get_metrics()
 
@@ -90,22 +76,9 @@ class TestDatabaseMaintenanceTelemetry:
         assert metrics["cleanup_runs"] == 5.0
         assert metrics["records_deleted"] == 100.0
         assert metrics["vacuum_runs"] == 2.0
-        assert metrics["archive_runs"] == 3.0
         assert "database_size_mb" in metrics
         assert "last_cleanup_duration_s" in metrics
         assert "cleanup_due" in metrics
-        assert "archive_due" in metrics
-
-    @pytest.mark.asyncio
-    async def test_get_metrics_no_archive(self, maintenance_service):
-        """Test metrics when no archives exist."""
-        # Set metrics to zero
-        maintenance_service._archive_runs = 0
-
-        metrics = await maintenance_service.get_metrics()
-
-        assert metrics["archive_runs"] == 0.0
-        assert metrics["healthy"] == 1.0  # Service should be healthy
 
     @pytest.mark.asyncio
     async def test_get_metrics_without_run_count(self, maintenance_service):
@@ -113,13 +86,11 @@ class TestDatabaseMaintenanceTelemetry:
         # Reset all counters
         maintenance_service._cleanup_runs = 0
         maintenance_service._vacuum_runs = 0
-        maintenance_service._archive_runs = 0
 
         metrics = await maintenance_service.get_metrics()
 
         assert metrics["cleanup_runs"] == 0.0
         assert metrics["vacuum_runs"] == 0.0
-        assert metrics["archive_runs"] == 0.0
         assert metrics["healthy"] == 1.0
 
     @pytest.mark.asyncio

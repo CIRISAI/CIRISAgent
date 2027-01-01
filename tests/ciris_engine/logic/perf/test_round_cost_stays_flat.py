@@ -195,9 +195,7 @@ async def test_recall_timeseries_decodes_rows_on_the_worker(monkeypatch):
     real_point = TimeSeriesDataPoint
 
     class _Engine:
-        def cirisgraph_query_nodes(self, filter_json: str, cursor_json: str, page: int) -> str:
-            if json.loads(cursor_json)["last_id"]:
-                return json.dumps({"items": []})
+        def cirisgraph_query_nodes(self, filter_json: str, cursor_json: Any, page: int) -> str:
             attrs = {"metric_name": "m", "value": 1.0, "created_at": now.isoformat(), "labels": {"k": "v"}}
             row = {"node_id": "n1", "created_at": now.isoformat(), "attributes": json.dumps(attrs)}
             return json.dumps({"items": [row]})
@@ -298,24 +296,28 @@ def test_round_phase_timer_accumulates_and_drains():
 
 
 class _PagingEngine:
-    """A persist engine double serving `*_list` / `correlation_query` pages DESC by created_at."""
+    """A persist engine double serving `*_list` / `correlation_query` pages, the row that changed last first."""
 
     def __init__(self, rows: List[dict], id_key: str) -> None:
-        self.rows = sorted(rows, key=lambda r: r["created_at"], reverse=True)
+        self.rows = sorted(rows, key=lambda r: r["updated_at"], reverse=True)
         self.id_key = id_key
         self.pages_served = 0
 
-    def _page(self, filter_json: str, cursor_json: str, page_size: int) -> str:
+    def _page(self, filter_json: str, cursor_json: Any, page_size: int) -> str:
         import json
 
         flt = json.loads(filter_json)
-        cursor = json.loads(cursor_json)
         rows = [r for r in self.rows if all(r.get(k) == v for k, v in flt.items() if k in ("status", "correlation_type"))]
-        if cursor["last_id"]:
-            idx = next(i for i, r in enumerate(rows) if r[self.id_key] == cursor["last_id"])
+        if cursor_json:
+            last = json.loads(cursor_json)["last_id"]
+            idx = next(i for i, r in enumerate(rows) if r[self.id_key] == last)
             rows = rows[idx + 1 :]
         self.pages_served += 1
-        return json.dumps({"items": rows[:page_size]})
+        page = {"items": rows[:page_size]}
+        if len(rows) > page_size:
+            last = rows[page_size - 1]
+            page["next_cursor"] = {"version": "v1", "last_ts": last["updated_at"], "last_id": last[self.id_key]}
+        return json.dumps(page)
 
     task_list = thought_list = correlation_query = _page
 
@@ -352,7 +354,7 @@ def test_count_thoughts_by_status_does_not_build_thought_models(monkeypatch):
     from ciris_engine.schemas.runtime.enums import ThoughtStatus
 
     rows = [
-        {"thought_id": f"th-{i}", "status": "completed" if i % 3 else "pending", "created_at": f"2026-10-29T{i:06d}"}
+        {"thought_id": f"th-{i}", "status": "completed" if i % 3 else "pending", "updated_at": f"2026-10-29T{i:06d}"}
         for i in range(300)
     ]
     engine = _PagingEngine(rows, "thought_id")
@@ -373,7 +375,7 @@ class _IndexedEngine(_PagingEngine):
 
     def insert(self, row: dict) -> None:
         self.rows.insert(0, row)
-        self.rows.sort(key=lambda r: r["created_at"], reverse=True)
+        self.rows.sort(key=lambda r: r["updated_at"], reverse=True)
 
 
 def test_task_by_correlation_id_reads_only_new_rows(monkeypatch):
@@ -396,7 +398,8 @@ def test_task_by_correlation_id_reads_only_new_rows(monkeypatch):
     # a new message: a miss, answered from the index plus the one new row
     assert tasks_model.get_task_by_correlation_id("corr-new") is None
     assert engine.pages_served - warm_pages == 1  # negative: the old scan paged all 450 rows per lookup
-    new_row = dict(_task_rows(1)[0], task_id="task-new", created_at="2026-10-29T01:00:00Z",
+    later = "2026-10-29T01:00:00Z"
+    new_row = dict(_task_rows(1)[0], task_id="task-new", created_at=later, updated_at=later,
                    context=json.dumps({"correlation_id": "corr-new"}))
     engine.insert(new_row)
     before = engine.pages_served
@@ -411,7 +414,8 @@ def test_a_deleted_indexed_task_falls_back_to_the_scan(monkeypatch):
     from ciris_engine.logic.persistence.models import tasks as tasks_model
 
     rows = _task_rows(30)
-    rows.append(dict(rows[5], task_id="task-dup-newer", created_at="2026-10-29T00:59:00Z"))  # same corr-5, newer
+    later = "2026-10-29T00:59:00Z"
+    rows.append(dict(rows[5], task_id="task-dup-newer", created_at=later, updated_at=later))  # same corr-5, newer
     engine = _IndexedEngine(rows, "task_id")
     monkeypatch.setattr(tasks_model, "_get_engine", lambda: engine)
     monkeypatch.setattr(tasks_model, "_correlation_indexes", {})
@@ -420,6 +424,26 @@ def test_a_deleted_indexed_task_falls_back_to_the_scan(monkeypatch):
     assert tasks_model.get_task_by_correlation_id("corr-5").task_id == "task-00005"  # the older one, via the scan
     assert tasks_model.get_task_by_correlation_id("corr-5").task_id == "task-00005"  # and re-indexed
     assert tasks_model.get_task_by_correlation_id("corr-none") is None
+
+
+def test_a_change_to_an_old_task_does_not_hide_the_new_ones(monkeypatch):
+    """The list is in the order of the last change. The index stopped at the first row that was made before the newest
+    one it knew, so an old task that had just ended stood in front of a new one, and the new one was not found."""
+    import json
+
+    from ciris_engine.logic.persistence.models import tasks as tasks_model
+
+    engine = _IndexedEngine(_task_rows(30), "task_id")
+    monkeypatch.setattr(tasks_model, "_get_engine", lambda: engine)
+    monkeypatch.setattr(tasks_model, "_correlation_indexes", {})
+    assert tasks_model.get_task_by_correlation_id("corr-new") is None
+    new = dict(_task_rows(1)[0], task_id="task-new", created_at="2026-10-29T01:00:00Z", updated_at="2026-10-29T01:00:00Z",
+               context=json.dumps({"correlation_id": "corr-new"}))
+    old = next(r for r in engine.rows if r["task_id"] == "task-00003")
+    old["updated_at"] = "2026-10-29T01:00:05Z"
+    engine.insert(new)
+    found = tasks_model.get_task_by_correlation_id("corr-new")
+    assert found is not None and found.task_id == "task-new"
 
 
 def test_recent_completed_tasks_reads_a_bounded_window(monkeypatch):
@@ -485,7 +509,8 @@ def test_channel_history_stops_once_it_has_enough(monkeypatch):
     assert engine.pages_served - warm == 1  # negative: the old scan paged all 2000 rows per call
 
     # a correlation written since (by anyone) is picked up by the next lookup
-    new = dict(rows[0], correlation_id="corr-new", created_at="2026-10-29T01:00:00Z", timestamp="2026-10-29T01:00:00Z")
+    later = "2026-10-29T01:00:00Z"
+    new = dict(rows[0], correlation_id="corr-new", created_at=later, updated_at=later, timestamp=later)
     engine.rows.insert(0, new)
     assert corr_model.get_correlations_by_channel("chan", limit=1)[0].correlation_id == "corr-new"
 

@@ -1,6 +1,6 @@
 """The gateway secret is sealed by the secrets store's master key, where the hardware holds that key.
 
-Before 3.1.6 the secret's file was locked with a key made from the machine's id and its host name, and both lie on the
+Until 3.1.6 the secret's file was locked with a key made from the machine's id and its host name, and both lie on the
 same disk. On a machine with a TPM or a keystore the secrets master key is held by it, so a file sealed with that key
 opens on this machine only.
 
@@ -16,6 +16,7 @@ the hardware gives the same key every time.
 
 import asyncio
 import base64
+import json
 import os
 import secrets
 import stat
@@ -24,6 +25,7 @@ from typing import Callable, Dict, List, Tuple
 
 import pytest
 
+from ciris_engine.logic.persistence.models import graph
 from ciris_engine.logic.secrets import service as secrets_module
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.infrastructure.authentication import service as auth_module
@@ -41,8 +43,10 @@ class Substrate:
 
     def __init__(self) -> None:
         self.hardware = ""  # the key the machine's TPM or keystore gives; none: a machine without a key store
+        self.answers = True  # False: the hardware is there, and can't be reached in this start
         self.works = True  # False: this process has no master key at all (a tool beside the running agent)
         self.seals = True
+        self.moves = 0  # of the whole store under the hardware's key
         self._starts = 0
         self.key = ""
         self._made: Dict[str, Tuple[str, str]] = {}
@@ -54,8 +58,23 @@ class Substrate:
         if not (self.hardware and self.key == self.hardware):
             self.key = f"in memory, start {self._starts}"
 
+    def _reachable(self) -> bool:
+        return self.answers or self.key != self.hardware
+
     def secrets_test_encryption(self) -> bool:
+        if not self._reachable():
+            raise RuntimeError("hardware key path unavailable: secure storage init failed")
         return self.works
+
+    def secrets_get_service_stats(self) -> str:
+        held = bool(self.hardware) and self.key == self.hardware and self._reachable()
+        return json.dumps({"hardware_key_active": held})
+
+    def secrets_rotate_master_key(self, _bytes: None, _who: str) -> str:
+        return f"in memory, start {self._starts}"
+
+    def secrets_reencrypt_all(self, key: str, _who: str) -> None:
+        self.key = key
 
     def secrets_encrypt(self, plaintext: str) -> str:
         if not self.seals:
@@ -71,9 +90,10 @@ class Substrate:
         return plaintext
 
     def secrets_migrate_to_hardware_key(self, actor: str) -> None:
-        if not self.hardware:
+        if not self.hardware or not self.answers:
             raise RuntimeError("Permanent: hardware key path unavailable: no hardware-backed secure storage")
         self.key = self.hardware
+        self.moves += 1
 
     def secrets_list_stored(self, limit: int, query: str) -> str:
         return "[]"
@@ -82,7 +102,7 @@ class Substrate:
 @pytest.fixture
 def engine(monkeypatch: pytest.MonkeyPatch) -> Substrate:
     substrate = Substrate()
-    monkeypatch.setattr(auth_module, "_secrets_engine", lambda: substrate if substrate.works else None)
+    monkeypatch.setattr(graph, "get_persist_engine", lambda: substrate)
     monkeypatch.setattr(secrets_module, "_get_engine", lambda: substrate)
     return substrate
 
@@ -100,7 +120,7 @@ def start(engine: Substrate, tmp_path: Path) -> Callable[[], AuthenticationServi
             engine.restart()
         secrets_service = SecretsService(time_service=TimeService())
         service = AuthenticationService(str(tmp_path / "auth.db"), TimeService(), str(keys))
-        secrets_service.after_move_to_hardware_key(service.seal_gateway_secret)
+        secrets_service.while_hardware_holds_the_key(service.seal_gateway_secret)
         asyncio.run(secrets_service.migrate_to_hardware_key())
         started.append(service)
         return service
@@ -230,6 +250,33 @@ def test_when_sealing_fails_the_older_file_keeps_the_secret(
     assert sorted(files(later)) == [SEALED_GATEWAY_SECRET]
 
 
+def test_one_start_that_cannot_reach_the_hardware_loses_nothing(
+    engine: Substrate, start: Callable[[], AuthenticationService]
+) -> None:
+    """People sign in again for that one run. The start after it has the secret of before, and so their old sign-ins."""
+    engine.hardware = "the TPM's"
+    first = start()
+    as_it_was = files(first)
+
+    engine.answers = False
+    without = start()
+    assert without.gateway_secret != first.gateway_secret
+    assert files(without) == as_it_was
+
+    engine.answers = True
+    assert start().gateway_secret == first.gateway_secret
+
+
+def test_the_store_moves_and_the_secret_is_sealed_once(
+    engine: Substrate, start: Callable[[], AuthenticationService]
+) -> None:
+    engine.hardware = "the TPM's"
+    as_it_was = files(start())
+    assert files(start()) == as_it_was
+    assert files(start()) == as_it_was
+    assert engine.moves == 1
+
+
 @pytest.mark.parametrize("damage", [b"", b"not an envelope of this store\n", b"\xff\xfe\x00not text"])
 def test_a_sealed_file_that_does_not_open_gives_way(
     engine: Substrate, start: Callable[[], AuthenticationService], damage: bytes
@@ -260,8 +307,6 @@ class TestWhichEngineSeals:
     """`_secrets_engine` itself: an engine only when its master key can lock right now."""
 
     def given(self, monkeypatch: pytest.MonkeyPatch, engine: object) -> None:
-        from ciris_engine.logic.persistence.models import graph
-
         monkeypatch.setattr(graph, "get_persist_engine", lambda: engine)
 
     def test_an_engine_whose_master_key_locks(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -288,23 +333,25 @@ class TestWhichEngineSeals:
         assert auth_module._secrets_engine() is None
 
 
-class TestAfterTheMoveToTheHardwareKey:
-    """The secrets service tells whoever keeps an envelope of its own, each time the store has moved."""
+class TestWhileTheHardwareHoldsTheKey:
+    """The secrets service tells whoever keeps an envelope of its own, at each start."""
 
-    def test_every_step_runs_after_a_move_in_the_order_given(self, engine: Substrate) -> None:
+    def test_every_step_runs_in_the_order_given(self, engine: Substrate) -> None:
         engine.hardware = "the TPM's"
         service = SecretsService(time_service=TimeService())
         ran: List[str] = []
-        service.after_move_to_hardware_key(lambda: ran.append(f"first, under {engine.key}"))
-        service.after_move_to_hardware_key(lambda: ran.append("second"))
+        service.while_hardware_holds_the_key(lambda: ran.append(f"first, under {engine.key}"))
+        service.while_hardware_holds_the_key(lambda: ran.append("second"))
 
         assert asyncio.run(service.migrate_to_hardware_key()) is True
         assert ran == ["first, under the TPM's", "second"]  # the first step already sees the hardware's key
+        assert asyncio.run(service.migrate_to_hardware_key()) is True
+        assert len(ran) == 4, "also in a start that finds the store there already"
 
     def test_no_step_runs_on_a_machine_without_a_key_store(self, engine: Substrate) -> None:
         service = SecretsService(time_service=TimeService())
         ran: List[str] = []
-        service.after_move_to_hardware_key(lambda: ran.append("ran"))
+        service.while_hardware_holds_the_key(lambda: ran.append("ran"))
 
         assert asyncio.run(service.migrate_to_hardware_key()) is False
         assert ran == []
@@ -317,8 +364,8 @@ class TestAfterTheMoveToTheHardwareKey:
         def fails() -> None:
             raise OSError("the disk is full")
 
-        service.after_move_to_hardware_key(fails)
-        service.after_move_to_hardware_key(lambda: ran.append("the next one"))
+        service.while_hardware_holds_the_key(fails)
+        service.while_hardware_holds_the_key(lambda: ran.append("the next one"))
 
         assert asyncio.run(service.migrate_to_hardware_key()) is True
         assert ran == ["the next one"]

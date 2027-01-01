@@ -276,7 +276,7 @@ class TestServiceInitializer:
         ), patch("ciris_engine.logic.runtime.service_initializer.WiseAuthorityService") as wise:
             wise.return_value = Mock(start=AsyncMock())
             await service_initializer.initialize_security_services(mock_essential_config, mock_essential_config)
-        service_initializer.secrets_service.after_move_to_hardware_key.assert_called_once_with(auth.seal_gateway_secret)
+        service_initializer.secrets_service.while_hardware_holds_the_key.assert_called_once_with(auth.seal_gateway_secret)
 
     @pytest.mark.asyncio
     async def test_initialize_services(self, service_initializer, mock_essential_config):

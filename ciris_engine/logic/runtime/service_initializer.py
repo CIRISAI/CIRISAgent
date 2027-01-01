@@ -460,7 +460,7 @@ class ServiceInitializer:
         # The gateway secret is sealed by the secrets master key once the hardware holds that key. The store moves
         # to it later in the start (the verify adapter), where the machine has a TPM or a keystore.
         if self.secrets_service is not None:
-            self.secrets_service.after_move_to_hardware_key(self.auth_service.seal_gateway_secret)
+            self.secrets_service.while_hardware_holds_the_key(self.auth_service.seal_gateway_secret)
 
         # Before the node starts: it takes a ROOT account for an owner, and agents 3.0.0 to 3.1.1 brought one along from
         # a 2.x home. After the auth service, which has the store open.

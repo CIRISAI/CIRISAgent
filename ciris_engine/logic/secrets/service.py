@@ -175,8 +175,8 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         self._failed_decryptions = 0
         self._rotation_count = 0
         self._start_time = time_service.now()
-        # What runs after the store has moved to the hardware-held master key: see `after_move_to_hardware_key`.
-        self._after_move_to_hardware_key: List[Callable[[], None]] = []
+        # See `while_hardware_holds_the_key`.
+        self._while_hardware_holds_the_key: List[Callable[[], None]] = []
 
         # Ensure persist has a master key. Idempotent — persist returns
         # the existing handle if one is set.
@@ -377,23 +377,15 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         """List all stored secrets (no filters)."""
         return await self.list_secrets()
 
-    def after_move_to_hardware_key(self, call: Callable[[], None]) -> None:
-        """Have ``call`` run each time the store has moved to the hardware-held master key (at a start, where there
-        is such hardware).
+    def while_hardware_holds_the_key(self, call: Callable[[], None]) -> None:
+        """Have ``call`` run at each start in which this machine's chip or key store holds the master key.
 
-        Only then is the master key one that outlives this process: on a machine without a key store it lives in
-        memory and is new at every start. And the substrate opens an envelope of ``secrets_encrypt`` only with the
-        master key that is active. So whoever keeps such an envelope of its own (the gateway secret's file) makes
-        it here, while the plain value is in memory, and nowhere earlier.
+        Only such a key outlives the process: on a machine without a key store it lives in memory and is new at
+        every start. And the substrate opens an envelope of ``secrets_encrypt`` only with the master key that is
+        active. So whoever keeps such an envelope of its own (the gateway secret's file) makes it here, while the
+        plain value is in memory, and nowhere earlier.
         """
-        self._after_move_to_hardware_key.append(call)
-
-    def _moved_to_hardware_key(self) -> None:
-        for call in self._after_move_to_hardware_key:
-            try:
-                call()
-            except Exception as e:
-                logger.warning(f"A step after the move to the hardware key failed: {type(e).__name__}: {e}")
+        self._while_hardware_holds_the_key.append(call)
 
     async def migrate_to_hardware_key(self) -> bool:
         """Put the store under a master key that this machine's chip or key store keeps.
@@ -404,9 +396,9 @@ class SecretsService(BaseService, SecretsServiceProtocol):
             engine = _get_engine()
             if json.loads(engine.secrets_get_service_stats()).get("hardware_key_active"):
                 logger.info("persist secrets are under a hardware-backed master key")
-                return True
-            engine.secrets_migrate_to_hardware_key("system")
-            logger.info("persist secrets migrated to hardware-backed master key")
+            else:
+                engine.secrets_migrate_to_hardware_key("system")
+                logger.info("persist secrets migrated to hardware-backed master key")
         except Exception as e:
             # Not an error: persist's secrets-hw path is pending upstream
             # (CIRISPersist#87). The service keeps its software-backed master
@@ -415,7 +407,11 @@ class SecretsService(BaseService, SecretsServiceProtocol):
                 f"Hardware-backed master key unavailable; using software-backed " f"key: {type(e).__name__}: {e}"
             )
             return False
-        self._moved_to_hardware_key()
+        for call in self._while_hardware_holds_the_key:
+            try:
+                call()
+            except Exception as e:
+                logger.warning(f"A step under the hardware key failed: {type(e).__name__}: {e}")
         return True
 
     # ------------------------------------------------------------------

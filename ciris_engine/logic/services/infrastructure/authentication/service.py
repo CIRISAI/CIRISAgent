@@ -161,7 +161,7 @@ def _attestation_gate_deadline(budget_seconds: float) -> float:
 
 #: The gateway secret, sealed by the secrets store's master key: one line, the substrate's own envelope.
 SEALED_GATEWAY_SECRET = "gateway.secret.sealed"
-#: Before 3.1.6: locked with a key made from the machine's id and host name.
+#: Until 3.1.6, and where no hardware holds the master key: locked with a key made from the machine's id and host name.
 OLDER_GATEWAY_SECRET = "gateway.secret.enc"
 #: Before that: not locked at all.
 PLAIN_GATEWAY_SECRET = "gateway.secret"
@@ -473,7 +473,8 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
 
         ``gateway.secret.sealed``: locked by that master key (the substrate's ``secrets_encrypt``), once the key has
         moved to the machine's TPM or keystore (`seal_gateway_secret`). The file then opens on this machine only, so
-        a copy of the disk does not give the secret away.
+        a copy of the disk does not give the secret away. In a start that can't reach the hardware the file stays as
+        it is: this run signs with a secret of its own, and the next start that can reach it reads the file again.
 
         ``gateway.secret.enc``: locked with a key made from the machine's id and its host name. That is all there is
         on a machine without a key store, and it has to stay there: the master key of such a machine lives in the
@@ -515,14 +516,16 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         return secret
 
     def seal_gateway_secret(self) -> None:
-        """Seal the gateway secret under the secrets master key. Called once that key is held by the hardware.
+        """Seal the gateway secret under the secrets master key, unless it is sealed already.
 
-        The secrets service calls this after the store has moved to the hardware key (`after_move_to_hardware_key`),
-        at every start of a machine that has one. Before the move the master key is the software key of this one
+        The secrets service calls this when the hardware holds that key (`while_hardware_holds_the_key`), at every
+        start of a machine that has such hardware. Until then the master key is the software key of this one
         process, and nothing is sealed with that. The older file is removed when the sealed one is in place.
         """
         engine = _secrets_engine()
-        if engine is not None and self._seal_gateway_secret(engine, self.gateway_secret):
+        if engine is None or self._open_sealed_gateway_secret(engine) == self.gateway_secret:
+            return
+        if self._seal_gateway_secret(engine, self.gateway_secret):
             logger.info("The gateway secret is sealed by the secrets master key, which the hardware holds")
 
     def _open_sealed_gateway_secret(self, engine: Any) -> Optional[bytes]:
@@ -580,7 +583,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         return True
 
     def _read_older_gateway_secret(self) -> Tuple[Optional[bytes], bool]:
-        """The secret from a file of before 3.1.6, and whether ``gateway.secret.enc`` already holds it."""
+        """The secret from a file of the older kind, and whether ``gateway.secret.enc`` already holds it."""
         encrypted_path = self.key_dir / OLDER_GATEWAY_SECRET
         if encrypted_path.exists():
             try:
@@ -594,7 +597,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         return None, False
 
     def _keep_gateway_secret_in_older_file(self, secret: bytes) -> None:
-        """``gateway.secret.enc``, as before 3.1.6: for a process that has no secrets master key."""
+        """``gateway.secret.enc``, where no hardware holds the secrets master key."""
         encrypted_path = self.key_dir / OLDER_GATEWAY_SECRET
         encrypted_path.write_bytes(self._encrypt_secret(secret))
         encrypted_path.chmod(0o600)

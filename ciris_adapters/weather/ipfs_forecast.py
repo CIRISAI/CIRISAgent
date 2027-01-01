@@ -47,6 +47,22 @@ class _Link:
         self.cid = cid
 
 
+def _cbor_list(data: bytes, at: int, count: int) -> Tuple[List[Any], int]:
+    items: List[Any] = []
+    for _ in range(count):
+        item, at = _cbor(data, at)
+        items.append(item)
+    return items, at
+
+
+def _cbor_table(data: bytes, at: int, count: int) -> Tuple[Dict[str, Any], int]:
+    table: Dict[str, Any] = {}
+    for _ in range(count):
+        key, at = _cbor(data, at)
+        table[key], at = _cbor(data, at)
+    return table, at
+
+
 def _cbor(data: bytes, at: int = 0) -> Tuple[Any, int]:
     """DAG-CBOR, the little of CBOR that IPFS uses."""
     first = data[at]
@@ -62,17 +78,9 @@ def _cbor(data: bytes, at: int = 0) -> Tuple[Any, int]:
         piece = data[at : at + value]
         return (piece if kind == 2 else piece.decode("utf-8")), at + value
     if kind == 4:
-        items: List[Any] = []
-        for _ in range(value):
-            item, at = _cbor(data, at)
-            items.append(item)
-        return items, at
+        return _cbor_list(data, at, value)
     if kind == 5:
-        table: Dict[str, Any] = {}
-        for _ in range(value):
-            key, at = _cbor(data, at)
-            table[key], at = _cbor(data, at)
-        return table, at
+        return _cbor_table(data, at, value)
     if kind == 6 and value == 42:
         name, at = _cbor(data, at)
         return _Link(name[1:]), at
@@ -217,7 +225,12 @@ def _sky(rain: float, celsius: float) -> str:
     """What comes down; whether it is cloudy these arrays don't say."""
     if rain < 0.2:
         return "dry"
-    return ("light " if rain < 2 else "heavy " if rain > 15 else "") + ("snow" if celsius < 0.5 else "rain")
+    how = ""
+    if rain < 2:
+        how = "light "
+    elif rain > 15:
+        how = "heavy "
+    return how + ("snow" if celsius < 0.5 else "rain")
 
 
 async def _at_place(root: bytes, place: Place) -> Tuple[datetime, List[int], List[float]]:

@@ -16,7 +16,7 @@ from ciris_engine.schemas.adapters import AdapterServiceRegistration
 from ciris_engine.schemas.runtime.adapter_management import AdapterConfig, RuntimeAdapterStatus
 from ciris_engine.schemas.runtime.enums import ServiceType
 
-from .service import WeatherToolService
+from .service import ALERTS, CURRENT, FORECAST, WeatherToolService
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +57,9 @@ class WeatherAdapter(Service):
                 provider=self.weather_service,
                 priority=Priority.NORMAL,
                 capabilities=[
-                    "weather:current",
-                    "weather:forecast",
-                    "weather:alerts",
+                    CURRENT,
+                    FORECAST,
+                    ALERTS,
                     "domain:weather",
                 ],
             )
@@ -81,10 +81,8 @@ class WeatherAdapter(Service):
 
         if self._lifecycle_task and not self._lifecycle_task.done():
             self._lifecycle_task.cancel()
-            try:
-                await self._lifecycle_task
-            except asyncio.CancelledError:
-                pass
+            # Its own cancellation comes back as a result. If it is this stop that is cancelled, that is raised on.
+            await asyncio.gather(self._lifecycle_task, return_exceptions=True)
 
         # Stop the weather service
         await self.weather_service.stop()

@@ -36,6 +36,9 @@ from .words import Units, by_the_hour, days, moment
 
 logger = logging.getLogger(__name__)
 
+#: The tools by their names, as the assistant calls them.
+CURRENT, FORECAST = "weather:current", "weather:forecast"
+ALERTS, MY_LOCATION = "weather:alerts", "weather:my_location"
 _MOST_DAYS = 9
 _FOR_THE_CONTEXT = 5.0  # seconds
 
@@ -101,7 +104,7 @@ class WeatherToolService:
         )
         tools = [
             ToolInfo(
-                name="weather:current",
+                name=CURRENT,
                 description=f"The weather now, and in the next hours, anywhere in the world.{lives}",
                 parameters=ToolParameterSchema(type="object", properties=_PLACE, required=[]),
                 category="weather",
@@ -109,7 +112,7 @@ class WeatherToolService:
                 dma_guidance=guidance,
             ),
             ToolInfo(
-                name="weather:forecast",
+                name=FORECAST,
                 description=f"The weather of the next days, anywhere in the world, for up to {_MOST_DAYS} days.{lives}",
                 parameters=ToolParameterSchema(
                     type="object",
@@ -133,7 +136,7 @@ class WeatherToolService:
                 dma_guidance=guidance,
             ),
             ToolInfo(
-                name="weather:alerts",
+                name=ALERTS,
                 description=f"Official weather warnings in force for a place, worldwide.{lives}",
                 parameters=ToolParameterSchema(type="object", properties=_PLACE, required=[]),
                 category="weather",
@@ -149,7 +152,7 @@ class WeatherToolService:
         if self._home is not None:
             tools.append(
                 ToolInfo(
-                    name="weather:my_location",
+                    name=MY_LOCATION,
                     description=f"The weather now where the person lives ({self._home.full_name})",
                     parameters=ToolParameterSchema(type="object", properties={}, required=[]),
                     category="weather",
@@ -175,7 +178,7 @@ class WeatherToolService:
         self._running = True
         logger.info("Weather tools ready: %s", ", ".join(self._tools))
 
-    async def stop(self) -> None:
+    async def stop(self) -> None:  # NOSONAR - the tool service's interface is async
         self._running = False
 
     async def is_healthy(self) -> bool:
@@ -188,7 +191,7 @@ class WeatherToolService:
             actions=list(self._tools),
             version="2.0.0",
             dependencies=[],
-            metadata={"capabilities": ["weather:current", "weather:forecast", "weather:alerts", "domain:weather"]},
+            metadata={"capabilities": [CURRENT, FORECAST, ALERTS, "domain:weather"]},
         )
 
     def get_service_metadata(self) -> Dict[str, Any]:
@@ -216,7 +219,9 @@ class WeatherToolService:
     async def get_all_tool_info(self) -> List[ToolInfo]:
         return list(self._tools.values())
 
-    async def validate_parameters(self, tool_name: str, parameters: Dict[str, Any]) -> bool:
+    async def validate_parameters(  # NOSONAR - the interface's signature; each tool checks its own parameters
+        self, tool_name: str, parameters: Dict[str, Any]
+    ) -> bool:
         return tool_name in self._tools
 
     async def get_tool_result(self, correlation_id: str, timeout: float = 30.0) -> Optional[ToolExecutionResult]:
@@ -224,15 +229,15 @@ class WeatherToolService:
 
     async def execute_tool(self, tool_name: str, parameters: Dict[str, Any]) -> ToolExecutionResult:
         tools: Dict[str, Callable[[Place, Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
-            "weather:current": self._now,
-            "weather:my_location": self._at_home,
-            "weather:forecast": self._forecast,
-            "weather:alerts": self._warnings,
+            CURRENT: self._now,
+            MY_LOCATION: self._at_home,
+            FORECAST: self._forecast,
+            ALERTS: self._warnings,
         }
         if tool_name not in tools:
             return self._result(tool_name, ToolExecutionStatus.NOT_FOUND, error=f"Unknown tool: {tool_name}")
         try:
-            found = await self._places({} if tool_name == "weather:my_location" else parameters)
+            found = await self._places({} if tool_name == MY_LOCATION else parameters)
             if not found:
                 raise PlaceNotFound("Which place is meant? The person hasn't said where they live, so name one.")
             told = await tools[tool_name](found[0], parameters)

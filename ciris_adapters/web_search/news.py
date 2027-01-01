@@ -92,14 +92,11 @@ async def _of(service: str, path: str) -> List[Tuple[datetime, Headline]]:
     return found
 
 
-async def headlines(language: str, about: str = "", most: int = 12) -> Tuple[List[Headline], List[str]]:
-    """The latest ones, those of each voice in turn, and who gave no answer.
-
-    ``about``: only those in which one of these words stands.
-    """
-    asked = feeds(language)
+async def _voices(asked: List[Tuple[str, str]]) -> Tuple[List[List[Headline]], List[str]]:
+    """Each feed's headlines, the newest first, and who gave no answer."""
     said = await asyncio.gather(*(_of(service, path) for service, path in asked), return_exceptions=True)
-    refusals, voices = [], []
+    refusals: List[str] = []
+    voices: List[List[Headline]] = []
     for (service, _), result in zip(asked, said):
         if isinstance(result, BaseException):
             if not isinstance(result, (NotAnswered, ValueError, SyntaxError)):
@@ -107,6 +104,15 @@ async def headlines(language: str, about: str = "", most: int = 12) -> Tuple[Lis
             refusals.append(str(result) if isinstance(result, NotAnswered) else f"{credit_of(service)} can't be read")
             continue
         voices.append([h for _, h in sorted(result, key=lambda pair: pair[0], reverse=True)])
+    return voices, refusals
+
+
+async def headlines(language: str, about: str = "", most: int = 12) -> Tuple[List[Headline], List[str]]:
+    """The latest ones, those of each voice in turn, and who gave no answer.
+
+    ``about``: only those in which one of these words stands.
+    """
+    voices, refusals = await _voices(feeds(language))
     wanted = [word for word in re.split(r"\W+", plain(about)) if len(word) > 2]
     if wanted:
         voices = [[h for h in voice if any(w in plain(f"{h.title} {h.text}") for w in wanted)] for voice in voices]

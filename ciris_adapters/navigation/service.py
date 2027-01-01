@@ -36,6 +36,9 @@ from ciris_engine.schemas.services.core import ServiceCapabilities
 
 logger = logging.getLogger(__name__)
 
+#: The tools by their names, as the assistant calls them.
+GEOCODE, REVERSE_GEOCODE, ROUTE = "navigation:geocode", "navigation:reverse_geocode", "navigation:route"
+NEARBY, MY_LOCATION = "navigation:nearby", "navigation:my_location"
 _BY = ("car", "bicycle", "foot", "transit")
 _COSTING = {"car": "auto", "bicycle": "bicycle", "foot": "pedestrian"}
 _OSRM = {
@@ -85,7 +88,7 @@ class NavigationToolService:
         )
         tools = [
             ToolInfo(
-                name="navigation:geocode",
+                name=GEOCODE,
                 description=f"Find a place, an address or a landmark: where it is, and how far away.{lives}",
                 parameters=ToolParameterSchema(
                     type="object",
@@ -98,7 +101,7 @@ class NavigationToolService:
                 when_to_use="Where is X, which of several places of that name is meant",
             ),
             ToolInfo(
-                name="navigation:reverse_geocode",
+                name=REVERSE_GEOCODE,
                 description="What is at a point on the map: the address, or the nearest town",
                 parameters=ToolParameterSchema(
                     type="object",
@@ -112,7 +115,7 @@ class NavigationToolService:
                 when_to_use="Somebody gives coordinates",
             ),
             ToolInfo(
-                name="navigation:route",
+                name=ROUTE,
                 description=f"The way from one place to another: how far, how long, and the directions.{lives}",
                 parameters=ToolParameterSchema(
                     type="object",
@@ -142,7 +145,7 @@ class NavigationToolService:
                 ),
             ),
             ToolInfo(
-                name="navigation:nearby",
+                name=NEARBY,
                 description=f"What there is near a place: shops, pharmacies, cafés, cash machines, stops and more.{lives}",
                 parameters=ToolParameterSchema(
                     type="object",
@@ -166,7 +169,7 @@ class NavigationToolService:
         if self._home is not None:
             tools.append(
                 ToolInfo(
-                    name="navigation:my_location",
+                    name=MY_LOCATION,
                     description=f"Where the person lives ({self._home.full_name}), with coordinates and time zone",
                     parameters=ToolParameterSchema(type="object", properties={}, required=[]),
                     category="navigation",
@@ -191,7 +194,7 @@ class NavigationToolService:
         self._running = True
         logger.info("Navigation tools ready: %s", ", ".join(self._tools))
 
-    async def stop(self) -> None:
+    async def stop(self) -> None:  # NOSONAR - the tool service's interface is async
         self._running = False
 
     async def is_healthy(self) -> bool:
@@ -199,7 +202,7 @@ class NavigationToolService:
         return self._running
 
     def get_capabilities(self) -> ServiceCapabilities:
-        capabilities = ["navigation:geocode", "navigation:reverse_geocode", "navigation:route", "domain:navigation"]
+        capabilities = [GEOCODE, REVERSE_GEOCODE, ROUTE, "domain:navigation"]
         return ServiceCapabilities(
             service_name="navigation",
             actions=list(self._tools),
@@ -242,11 +245,11 @@ class NavigationToolService:
 
     async def execute_tool(self, tool_name: str, parameters: Dict[str, Any]) -> ToolExecutionResult:
         tools: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
-            "navigation:geocode": self._find,
-            "navigation:reverse_geocode": self._name,
-            "navigation:route": self._route,
-            "navigation:nearby": self._nearby,
-            "navigation:my_location": self._my_location,
+            GEOCODE: self._find,
+            REVERSE_GEOCODE: self._name,
+            ROUTE: self._route,
+            NEARBY: self._nearby,
+            MY_LOCATION: self._my_location,
         }
         status, data, error = ToolExecutionStatus.COMPLETED, None, None
         if tool_name not in tools:
@@ -301,7 +304,7 @@ class NavigationToolService:
             told["what_is_there"] = there
         return {**told, "source": credit_of("photon") if there or place.kind != "town" else _OUR_LIST}
 
-    async def _my_location(self, _: Dict[str, Any]) -> Dict[str, Any]:
+    async def _my_location(self, _: Dict[str, Any]) -> Dict[str, Any]:  # NOSONAR - called like the tools that ask
         if self._home is None:
             raise PlaceNotFound("The person hasn't said where they live.")
         return {**self._told(self._home), "time_zone": self._home.timezone}

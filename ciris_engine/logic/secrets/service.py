@@ -376,9 +376,15 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         return await self.list_secrets()
 
     async def migrate_to_hardware_key(self) -> bool:
-        """Migrate persist's master key to the CIRISVerify hardware path."""
+        """Put the store under a master key that this machine's chip or key store keeps.
+
+        Once. Every further move would make one more key from the same seed and encrypt every secret again.
+        """
         try:
             engine = _get_engine()
+            if json.loads(engine.secrets_get_service_stats()).get("hardware_key_active"):
+                logger.info("persist secrets are under a hardware-backed master key")
+                return True
             engine.secrets_migrate_to_hardware_key("system")
             logger.info("persist secrets migrated to hardware-backed master key")
             return True

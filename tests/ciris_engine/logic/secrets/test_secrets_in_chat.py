@@ -509,6 +509,19 @@ def test_a_store_whose_key_cannot_be_reached_now_loses_nothing(
     assert "What it holds stays" in caplog.text
 
 
+async def test_the_store_moves_under_the_key_of_the_chip_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It moved at every start, and encrypted every secret again each time."""
+    engine = Mock(secrets_test_encryption=Mock(return_value=True))
+    engine.secrets_get_service_stats.side_effect = lambda: json.dumps(
+        {"hardware_key_active": engine.secrets_migrate_to_hardware_key.called}
+    )
+    monkeypatch.setattr("ciris_engine.logic.secrets.service._get_engine", lambda: engine)
+    store = SecretsService(time_service=Mock())
+    assert await store.migrate_to_hardware_key() is True
+    assert await store.migrate_to_hardware_key() is True
+    engine.secrets_migrate_to_hardware_key.assert_called_once_with("system")
+
+
 _ASKED_IN_A_PROCESS_OF_ITS_OWN = """
 import os, sys
 from ciris_engine.logic.persistence.db.core import initialize_database

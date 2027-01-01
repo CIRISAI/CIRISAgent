@@ -7,25 +7,15 @@ Extracted from memory.py to improve modularity and testability.
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 from ciris_engine.logic.utils.jsondict_helpers import get_dict
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 from ciris_engine.schemas.types import JSONDict
 
-from .memory_query_helpers import DatabaseExecutor, DateTimeParser, GraphNodeBuilder, QueryBuilder, TimeRangeCalculator
+from .memory_query_helpers import DatabaseExecutor, GraphNodeBuilder, QueryBuilder, TimeRangeCalculator
 
 logger = logging.getLogger(__name__)
-
-# SQL Query Constants
-SQL_SELECT_NODES = "SELECT node_id, scope, node_type, attributes_json, version, updated_by, updated_at, created_at"
-SQL_FROM_NODES = "FROM graph_nodes"
-SQL_WHERE_TIME_RANGE = "WHERE updated_at >= ? AND updated_at < ?"
-SQL_EXCLUDE_METRICS = "AND NOT (node_type = 'tsdb_data' AND node_id LIKE 'metric_%')"
-SQL_WHERE_SCOPE = "AND scope = ?"
-SQL_WHERE_NODE_TYPE = "AND node_type = ?"
-SQL_ORDER_RANDOM = "ORDER BY RANDOM()"
-SQL_LIMIT = "LIMIT ?"
 
 
 async def query_timeline_nodes(

@@ -3,17 +3,8 @@ import logging
 import uuid
 from typing import Any, Optional
 
-from ciris_engine.schemas.runtime.enums import TaskOrigin, TaskStatus, ThoughtStatus
-from ciris_engine.schemas.runtime.models import (
-    FinalAction,
-    Task,
-    TaskContext,
-    TaskOutcome,
-    Thought,
-    ThoughtContext,
-    VerifiedSender,
-    WAAuthorization,
-)
+from ciris_engine.schemas.runtime.enums import TaskOrigin, TaskStatus
+from ciris_engine.schemas.runtime.models import Task, TaskContext, TaskOutcome, VerifiedSender, WAAuthorization
 from ciris_engine.schemas.runtime.task_envelope import TaskEnvelope
 
 logger = logging.getLogger(__name__)
@@ -96,10 +87,8 @@ def map_row_to_task(row: Any) -> Task:
                     correlation_id=ctx_data.get("correlation_id", str(uuid.uuid4())),
                     parent_task_id=ctx_data.get("parent_task_id"),
                     agent_occurrence_id=ctx_data.get("agent_occurrence_id", agent_occurrence_id),
-                    # Persisted preferred_language must round-trip — see same
-                    # fix in map_row_to_thought below for the production
-                    # impact (every conscience falling through to env-default
-                    # locale regardless of the user's actual language).
+                    # Persisted preferred_language must round-trip, or every conscience
+                    # falls through to the device's language whatever the user's is.
                     preferred_language=ctx_data.get("preferred_language"),
                     # Task-scoped authorization envelope (CIRISAgent#938). A
                     # decode failure resolves to None, the fail-closed
@@ -199,116 +188,3 @@ def map_row_to_task(row: Any) -> Task:
         )
         row_dict["status"] = TaskStatus.PENDING
     return Task(**row_dict)
-
-
-def map_row_to_thought(row: Any) -> Thought:
-    row_dict = dict(row)
-    # Get agent_occurrence_id from row (defaults to "default" for backwards compatibility)
-    agent_occurrence_id = row_dict.get("agent_occurrence_id", "default")
-
-    # Handle PostgreSQL JSONB vs SQLite TEXT for JSON columns
-    # PostgreSQL JSONB returns parsed Python objects, SQLite TEXT returns JSON strings
-    if row_dict.get("context_json"):
-        try:
-            ctx_json = row_dict["context_json"]
-            ctx_data = ctx_json if isinstance(ctx_json, dict) else json.loads(ctx_json)
-            if isinstance(ctx_data, dict) and ctx_data:  # Check if dict is not empty
-                # Extract only the fields that ThoughtContext expects
-                # This makes us resilient to schema changes
-                # Note: task_id and correlation_id are required fields
-                task_id = ctx_data.get("task_id")
-                correlation_id = ctx_data.get("correlation_id")
-
-                if task_id and correlation_id:
-                    row_dict["context"] = ThoughtContext(
-                        task_id=task_id,
-                        channel_id=ctx_data.get("channel_id"),
-                        round_number=ctx_data.get("round_number", 0),
-                        depth=ctx_data.get("depth", 0),
-                        parent_thought_id=ctx_data.get("parent_thought_id"),
-                        correlation_id=correlation_id,
-                        agent_occurrence_id=ctx_data.get("agent_occurrence_id", agent_occurrence_id),
-                        # Critical: persisted preferred_language must round-trip
-                        # so the localization helper finds it on the loaded
-                        # thought. Dropping this here was the root cause of
-                        # every conscience falling through to env-default
-                        # CIRIS_PREFERRED_LANGUAGE regardless of the user's
-                        # actual locale.
-                        preferred_language=ctx_data.get("preferred_language"),
-                        # The sender of the message this thought answers (#1366 item 5).
-                        verified_sender=decode_verified_sender(
-                            ctx_data.get("verified_sender"), row_dict.get("thought_id")
-                        ),
-                    )
-                    # Mirror onto the Thought's top-level field — Task is the
-                    # record of truth, Thought inherits at creation, persistence
-                    # keeps it in context_json only (no DB column).
-                    row_dict["preferred_language"] = ctx_data.get("preferred_language")
-                else:
-                    # Missing required fields, set to None
-                    row_dict["context"] = None
-            else:
-                # For empty or invalid context, set to None instead of trying to create invalid ThoughtContext
-                row_dict["context"] = None
-        except Exception as e:
-            logger.warning(f"Failed to decode context_json for thought {row_dict.get('thought_id')}: {e}")
-            # For failed decoding, set to None instead of trying to create invalid ThoughtContext
-            row_dict["context"] = None
-    else:
-        # No context provided, set to None
-        row_dict["context"] = None
-    if row_dict.get("ponder_notes_json"):
-        try:
-            ponder_json = row_dict["ponder_notes_json"]
-            row_dict["ponder_notes"] = ponder_json if isinstance(ponder_json, list) else json.loads(ponder_json)
-        except Exception:
-            logger.warning(f"Failed to decode ponder_notes_json for thought {row_dict.get('thought_id')}")
-            row_dict["ponder_notes"] = None
-    else:
-        row_dict["ponder_notes"] = None
-    if row_dict.get("final_action_json"):
-        try:
-            action_json = row_dict["final_action_json"]
-            action_data = action_json if isinstance(action_json, dict) else json.loads(action_json)
-            # Only set final_action if it's a valid FinalAction dict (has required keys)
-            # Error objects like {"error": "..."} should be skipped silently
-            if isinstance(action_data, dict) and "action_type" in action_data:
-                row_dict["final_action"] = FinalAction.model_validate(action_data)
-            else:
-                # Not a FinalAction format (e.g., error object) - skip silently
-                row_dict["final_action"] = None
-        except Exception:
-            logger.warning(f"Failed to decode final_action_json for thought {row_dict.get('thought_id')}")
-            row_dict["final_action"] = None
-    else:
-        row_dict["final_action"] = None
-
-    # Handle PostgreSQL TIMESTAMP vs SQLite TEXT for datetime columns
-    # PostgreSQL TIMESTAMP returns datetime objects, SQLite TEXT returns ISO strings
-    from datetime import datetime, timezone
-
-    for dt_field in ["created_at", "updated_at"]:
-        if dt_field in row_dict and row_dict[dt_field]:
-            if isinstance(row_dict[dt_field], datetime):
-                # Ensure timezone-aware datetime (assume UTC if naive)
-                dt = row_dict[dt_field]
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
-                row_dict[dt_field] = dt.isoformat()
-
-    # Note: Images are stored at the TASK level, not THOUGHT level.
-    # Thoughts inherit images from their source task when loaded via ProcessingQueueItem.from_thought()
-    # which looks up the task and copies its images.
-    row_dict["images"] = []
-
-    for k in ["context_json", "ponder_notes_json", "final_action_json"]:
-        if k in row_dict:
-            del row_dict[k]
-    try:
-        row_dict["status"] = ThoughtStatus(row_dict["status"])
-    except Exception:
-        logger.warning(
-            f"Invalid status value '{row_dict['status']}' for thought {row_dict.get('thought_id')}. Defaulting to PENDING."
-        )
-        row_dict["status"] = ThoughtStatus.PENDING
-    return Thought(**row_dict)

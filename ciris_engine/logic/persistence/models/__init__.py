@@ -21,7 +21,6 @@ from .identity import (
     get_identity_for_context,
     retrieve_agent_identity,
     store_agent_identity,
-    store_creation_ceremony,
     update_agent_identity,
 )
 from .queue_status import QueueStatus, get_queue_status
@@ -116,7 +115,6 @@ __all__ = [
     "store_agent_identity",
     "retrieve_agent_identity",
     "update_agent_identity",
-    "store_creation_ceremony",
     "get_identity_for_context",
     "get_queue_status",
     "QueueStatus",

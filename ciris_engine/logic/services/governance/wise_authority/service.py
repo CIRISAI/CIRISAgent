@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, Dict, Iterator, List, Optional, Tuple, Union
 
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import parse_iso_timestamp
-from ciris_engine.logic.persistence.db.dialect import get_adapter
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.services.governance.wise_authority.deferral_rows import (
     DeferralRowRefused,
@@ -259,19 +258,6 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         from ciris_engine.logic.persistence.db.core import _redact_dsn
 
         logger.info(f"Consolidated WA Service initialized with DB: {_redact_dsn(str(self.db_path))}")
-
-    def _get_placeholder(self) -> str:
-        """Get the appropriate parameter placeholder for the current dialect."""
-        return get_adapter().placeholder()
-
-    def _get_context_json_like_clause(self) -> str:
-        """Get the appropriate LIKE clause for context_json based on dialect."""
-        adapter = get_adapter()
-        placeholder = self._get_placeholder()
-        if adapter.is_postgresql():
-            return f"context_json::text LIKE {placeholder}"
-        else:
-            return f"context_json LIKE {placeholder}"
 
     async def _on_start(self) -> None:
         """Custom startup logic for WA service."""

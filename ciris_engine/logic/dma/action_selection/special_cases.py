@@ -73,7 +73,7 @@ class ActionSelectionSpecialCases:
                 ponder_params = PonderParams(
                     questions=[
                         "This wakeup step requires a SPEAK action before task completion.",
-                        "What affirmation should I speak for this wakeup ritual step?",
+                        "What does this wakeup step ask me to confirm, and what in my context shows it?",
                     ]
                 )
                 return ActionSelectionDMAResult(

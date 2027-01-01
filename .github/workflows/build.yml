@@ -1642,8 +1642,18 @@ jobs:
           shopt -s nullglob
           # A failed installer leg leaves no dist-installers/ at all; the payloads
           # must still be attached (v2.24.1: ls on the missing dir exited 2).
-          mkdir -p dist-payload dist-installers
+          mkdir -p dist-payload dist-installers mac-unsigned
           ls -lh dist-payload/ dist-installers/
+          # The Mac installers are signed and notarized by hand on the owner's Mac; the certificate stays there (Eric,
+          # 2026-12-31). Until then they are kept off the public page, so that nobody downloads an unsigned one and
+          # nothing public has to be replaced: this run keeps them as its artifacts ciris-installer-macos-*. The signed
+          # ones are added to the release afterwards, with a checksum file of their own.
+          for dmg in dist-installers/*.dmg; do mv -- "$dmg" mac-unsigned/; done
+          waiting=(mac-unsigned/*)
+          if [ ${#waiting[@]} -gt 0 ]; then
+            { echo "### Mac installers to be signed by hand (not on the release page)"; echo '```'
+              (cd mac-unsigned && sha256sum -- *); echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           installers=(dist-installers/*)
           if [ ${#installers[@]} -gt 0 ]; then
             version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"

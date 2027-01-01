@@ -16,16 +16,21 @@ All data is stored as a SkillDraft (serializable JSON) that can be
 converted to a full CIRIS adapter at any time.
 """
 
-import json
 import logging
-import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from ciris_engine.logic.persistence.models.graph import (
+    add_graph_node,
+    delete_graph_node,
+    get_graph_node,
+    get_nodes_by_type,
+)
+from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.schemas.adapters.tools import (
     InstallStep,
     ToolDMAGuidance,
@@ -34,27 +39,19 @@ from ciris_engine.schemas.adapters.tools import (
     ToolParameterSchema,
     ToolRequirements,
 )
+from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 
 logger = logging.getLogger(__name__)
 
-# Directory for skill drafts
-_DRAFTS_DIR = Path.home() / ".ciris" / "skill_drafts"
+#: Where the drafts were until 3.1.6.
+_OLD_DRAFTS = Path.home() / ".ciris" / "skill_drafts"
 
-#: A draft id is ALWAYS a uuid4 (see ``SkillDraft.draft_id``), so nothing
-#: legitimate needs the freedom that made this exploitable: the id arrives as a
-#: raw FastAPI path parameter and was interpolated straight into a filename.
-#:
-#: ``/skills/drafts/{draft_id}`` matches one path segment on the RAW path and
-#: percent-decodes afterwards, so ``..%2F..%2Fetc%2Fpasswd`` matches as a single
-#: segment and then becomes a traversal. That reached ``path.unlink()`` in
-#: ``delete_draft`` (arbitrary ``.json`` deletion — ``oauth.json`` holds the
-#: deployment's OAuth client secrets) and ``path.read_text()`` in
-#: ``load_draft``, whose failure branch logs the pydantic error — and pydantic
-#: echoes the offending input, so an unparseable file's CONTENTS land in the log.
-#:
-#: Admin-gated, which caps the blast radius but does not make it acceptable: an
-#: admin has no business deleting files outside the drafts directory.
+#: A draft id is ALWAYS a uuid4 (see ``SkillDraft.draft_id``). It arrives as a raw path parameter, so anything else is
+#: turned away before it names a node of the agent's graph.
 _DRAFT_ID_RE = re.compile(r"\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z")
+
+#: What the nodes of drafts are found by.
+_MARK = "skill_draft"
 
 
 # ============================================================================
@@ -301,12 +298,12 @@ class SkillBuilder:
     adapter converter. It handles:
     - Creating new drafts (blank or from OpenClaw import)
     - Validating card data against schemas
-    - Saving/loading drafts to disk
+    - Keeping drafts in the agent's store
     - Converting drafts to full CIRIS adapters
     """
 
-    def __init__(self, drafts_dir: Optional[Path] = None):
-        self.drafts_dir = drafts_dir or _DRAFTS_DIR
+    def __init__(self, old_drafts: Path = _OLD_DRAFTS):
+        self._old_drafts = old_drafts
 
     def create_draft(self) -> SkillDraft:
         """Create a new blank skill draft."""
@@ -422,73 +419,71 @@ class SkillBuilder:
 
         return errors
 
-    def _draft_path(self, draft_id: str) -> Optional[Path]:
-        """The on-disk path for ``draft_id``, or None if the id is not a draft id.
-
-        Validate-then-build, rather than build-then-check-it-is-inside: the
-        id has exactly one legal shape (uuid4) and anything else is not a
-        request we can serve, so there is nothing to normalise or recover.
-        """
+    @staticmethod
+    def _node_id(draft_id: str) -> Optional[str]:
+        """The node a draft is kept in, or None if the id is not a draft's."""
         if not _DRAFT_ID_RE.match(draft_id or ""):
-            # Never echo the rejected id — it is attacker-controlled, and
-            # this log line is the one place it would otherwise reach a log
-            # unescaped (CWE-117).
+            # Never echo the rejected id: whoever asks chose it (CWE-117).
             logger.warning("Rejected a draft id that is not a uuid4")
             return None
-        # Belt to the uuid4 check, in the form static analysis recognises: the
-        # normalised path must sit directly inside the drafts directory.
-        root = os.path.normpath(os.path.abspath(self.drafts_dir))
-        candidate = os.path.normpath(os.path.join(root, f"{draft_id}.json"))
-        if not candidate.startswith(root + os.sep):
-            logger.warning("Rejected a draft path outside the drafts directory")
-            return None
-        return Path(candidate)
+        return f"skill_draft/{draft_id.lower()}"
 
-    def save_draft(self, draft: SkillDraft) -> Path:
-        """Save a draft to disk as JSON."""
-        path = self._draft_path(draft.draft_id)
-        if path is None:
+    def save_draft(self, draft: SkillDraft) -> None:
+        """Keep a draft in the store."""
+        node_id = self._node_id(draft.draft_id)
+        if node_id is None:
             raise ValueError("draft_id must be a uuid4")
-        self.drafts_dir.mkdir(parents=True, exist_ok=True)
-        path.write_text(draft.model_dump_json(indent=2), encoding="utf-8")
-        logger.info(f"Saved draft {draft.draft_id} to {path}")
-        return path
+        node = GraphNode(
+            id=node_id,
+            type=NodeType.CONFIG,
+            scope=GraphScope.LOCAL,
+            attributes={_MARK: True, "draft": draft.model_dump(mode="json")},
+            updated_by="skill_builder",
+        )
+        add_graph_node(node, TimeService())
 
     def load_draft(self, draft_id: str) -> Optional[SkillDraft]:
-        """Load a draft from disk."""
-        path = self._draft_path(draft_id)
-        if path is None or not path.exists():
+        """The draft with this id, if there is one that can be read."""
+        node_id = self._node_id(draft_id)
+        if node_id is None:
             return None
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            return SkillDraft.model_validate(data)
-        except Exception as e:
-            # Type name only. A pydantic ValidationError renders the input it
-            # rejected, so logging `e` here would print the contents of
-            # whatever file was read — the second half of the traversal bug.
-            logger.error(f"Failed to load draft {draft_id}: {type(e).__name__}")
-            return None
+        self._take_in_old_drafts()
+        node = get_graph_node(node_id, GraphScope.LOCAL)
+        return self._draft_of(node) if node is not None else None
 
     def list_drafts(self) -> List[SkillDraft]:
-        """List all saved drafts."""
-        if not self.drafts_dir.exists():
-            return []
-        drafts = []
-        for path in self.drafts_dir.glob("*.json"):
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-                drafts.append(SkillDraft.model_validate(data))
-            except Exception as e:
-                logger.debug(f"Skipping invalid draft {path}: {e}")
-        return drafts
+        """All drafts that can be read."""
+        self._take_in_old_drafts()
+        nodes = get_nodes_by_type(NodeType.CONFIG.value, GraphScope.LOCAL, attributes={_MARK: True})
+        return [draft for draft in map(self._draft_of, nodes) if draft is not None]
 
     def delete_draft(self, draft_id: str) -> bool:
-        """Delete a draft from disk."""
-        path = self._draft_path(draft_id)
-        if path is not None and path.exists():
-            path.unlink()
-            return True
-        return False
+        """Delete a draft. False if there was none."""
+        node_id = self._node_id(draft_id)
+        if node_id is None:
+            return False
+        self._take_in_old_drafts()
+        return delete_graph_node(node_id, GraphScope.LOCAL) > 0
+
+    @staticmethod
+    def _draft_of(node: GraphNode) -> Optional[SkillDraft]:
+        try:
+            attributes = node.attributes if isinstance(node.attributes, dict) else {}
+            return SkillDraft.model_validate(attributes.get("draft"))
+        except ValidationError as e:
+            # Only the type: the error itself repeats what it could not read.
+            logger.error("A skill draft could not be read: %s", type(e).__name__)
+            return None
+
+    def _take_in_old_drafts(self) -> None:
+        """Until 3.1.6 each draft was a file in the person's home folder. It goes once the store has the draft."""
+        for path in self._old_drafts.glob("*.json"):
+            try:
+                self.save_draft(SkillDraft.model_validate_json(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as e:
+                logger.error("An old skill draft could not be read and stays where it is: %s", type(e).__name__)
+                continue
+            path.unlink(missing_ok=True)
 
     def build_adapter(self, draft: SkillDraft) -> Path:
         """Convert a draft to a full CIRIS adapter directory.

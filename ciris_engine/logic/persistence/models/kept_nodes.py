@@ -70,10 +70,12 @@ _NOTE_IDS: Dict[NodeType, Pattern[str]] = {
     NodeType.CONSENT: re.compile(
         r"consent_forgetting(@[^/]+)?/.+|consent_forgetting_(began|took_over)|consent_owed/.+"
     ),
-    # Peers this device knows, what it has sent, what of the agent's it has put into records, and the timers that run in
-    # it, which would go off in every place (runtime/bootstrap_peers.py, the accord metrics adapter,
-    # persistence/models/agent_graph.py, lifecycle/scheduler/service.py).
-    NodeType.CONFIG: re.compile(r"(canonical_peer|organic_peer|accord_metrics|agent_records|planned_tasks)/.+"),
+    # Peers this device knows, what it has sent, what of the agent's it has put into records, the timers that run in it,
+    # which would go off in every place, and adapters somebody is building on it (runtime/bootstrap_peers.py, the accord
+    # metrics adapter, persistence/models/agent_graph.py, lifecycle/scheduler/service.py, skill_import/builder.py).
+    NodeType.CONFIG: re.compile(
+        r"(canonical_peer|organic_peer|accord_metrics|agent_records|planned_tasks|skill_draft)/.+"
+    ),
 }
 
 _SETTING = "config:"

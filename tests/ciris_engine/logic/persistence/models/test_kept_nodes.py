@@ -150,6 +150,8 @@ NODES: Dict[Tuple[str, str], Known] = {
     (ENGINE + "persistence/models/agent_graph.py", "_PUT"): (NodeType.CONFIG, "agent_records/put", NOTE),
     (ENGINE + "services/governance/consent/former_owner.py", "_NOTE"): (NodeType.CONFIG, "agent_records/owner", NOTE),
     (ENGINE + "services/governance/consent/former_owner.py", "_FOR_THEM"): (NodeType.CONFIG, "agent/owned", KEPT),
+    # An adapter somebody is building here.
+    (ENGINE + "services/skill_import/builder.py", "node_id"): (NodeType.CONFIG, "skill_draft/3f0c", NOTE),
     # The timers that run in this place.
     (ENGINE + "services/lifecycle/scheduler/service.py", "self._node_id"): (
         NodeType.CONFIG,

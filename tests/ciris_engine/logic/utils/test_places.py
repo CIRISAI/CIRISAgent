@@ -38,7 +38,9 @@ def test_a_town_is_found_by_the_name_people_use(said: str, name: str, country: s
 
 
 def test_part_of_a_word_is_no_town() -> None:
-    assert find_towns("Lond") == [] and find_towns("") == [] and find_towns("'; DROP TABLE cities") == []
+    assert find_towns("Lond") == []
+    assert find_towns("") == []
+    assert find_towns("'; DROP TABLE cities") == []
 
 
 def test_of_several_the_near_one_comes_first_unless_a_big_city_is_meant() -> None:
@@ -50,10 +52,13 @@ def test_of_several_the_near_one_comes_first_unless_a_big_city_is_meant() -> Non
 
 def test_coordinates_get_a_name_a_country_and_a_time_zone() -> None:
     here = at_coordinates(51.4816, -3.1791)
-    assert here.country_code == "GB" and here.timezone == "Europe/London" and here.name == "Cardiff"
+    assert here.country_code == "GB"
+    assert here.timezone == "Europe/London"
+    assert here.name == "Cardiff"
     assert here.latitude == 51.4816
     ocean = at_coordinates(-48.9, -123.4)
-    assert nearest_town(-48.9, -123.4) is None and ocean.name == "-48.90, -123.40"
+    assert nearest_town(-48.9, -123.4) is None
+    assert ocean.name == "-48.90, -123.40"
     assert at_coordinates(52.0, 5.0).name
 
 
@@ -61,17 +66,21 @@ def test_where_the_person_lives(open_answers: OpenAnswers, monkeypatch: pytest.M
     assert home() is None
     monkeypatch.setenv("CIRIS_USER_CITY", "Nairobi")
     first = home()
-    assert first is not None and first.timezone == "Africa/Nairobi"
+    assert first is not None
+    assert first.timezone == "Africa/Nairobi"
     monkeypatch.setenv("CIRIS_USER_LATITUDE", "-1.29")
     monkeypatch.setenv("CIRIS_USER_LONGITUDE", "36.82")
     exactly = home()
-    assert exactly is not None and exactly.latitude == -1.29 and exactly.name == "Nairobi"
+    assert exactly is not None
+    assert exactly.latitude == -1.29
+    assert exactly.name == "Nairobi"
 
 
 def test_distance_and_direction() -> None:
     berlin, munich = find_towns("Berlin")[0], find_towns("Munich")[0]
     assert distance_km(berlin, munich) == pytest.approx(504, abs=3)
-    assert direction(berlin, munich) == "south" and direction(munich, berlin) == "north"
+    assert direction(berlin, munich) == "south"
+    assert direction(munich, berlin) == "north"
 
 
 def test_said_as_people_there_say_it() -> None:

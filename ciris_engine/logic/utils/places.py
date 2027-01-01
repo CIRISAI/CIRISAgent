@@ -83,15 +83,16 @@ def _rows(sql: str, values: List[object]) -> List[sqlite3.Row]:
 
 
 def _place(row: sqlite3.Row) -> Place:
+    town = dict(row)  # by the columns' names
     return Place(
-        name=row["name"],
-        region=row["region_name"] or "",
-        country=row["country_name"] or row["country_code"],
-        country_code=row["country_code"],
-        latitude=row["latitude"],
-        longitude=row["longitude"],
-        timezone=row["timezone"] or "",
-        population=row["population"],
+        name=town["name"],
+        region=town["region_name"] or "",
+        country=town["country_name"] or town["country_code"],
+        country_code=town["country_code"],
+        latitude=town["latitude"],
+        longitude=town["longitude"],
+        timezone=town["timezone"] or "",
+        population=town["population"],
     )
 
 
@@ -213,12 +214,12 @@ def far(km: float, miles: bool) -> str:
     """A distance as somebody there would say it: "350 m", "4.2 km", "27 miles"."""
     if miles:
         distance = km / 1.609344
-        return (
-            f"{round(distance * 5280, -1):.0f} feet"
-            if distance < 0.2
-            else f"{distance:.1f} miles" if distance < 10 else f"{distance:.0f} miles"
-        )
-    return f"{round(km * 1000, -1):.0f} m" if km < 1 else f"{km:.1f} km" if km < 10 else f"{km:.0f} km"
+        if distance < 0.2:
+            return f"{round(distance * 5280, -1):.0f} feet"
+        return f"{distance:.1f} miles" if distance < 10 else f"{distance:.0f} miles"
+    if km < 1:
+        return f"{round(km * 1000, -1):.0f} m"
+    return f"{km:.1f} km" if km < 10 else f"{km:.0f} km"
 
 
 __all__ = [

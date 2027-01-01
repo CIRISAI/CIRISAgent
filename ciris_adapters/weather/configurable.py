@@ -33,7 +33,9 @@ class WeatherConfigurableAdapter:
             for key, (label, text) in self.UNIT_OPTIONS.items()
         ]
 
-    async def validate_config(self, config: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+    async def validate_config(  # NOSONAR - the configurable adapter's interface is async
+        self, config: Dict[str, Any]
+    ) -> Tuple[bool, Optional[str]]:
         units = (config or {}).get("units")
         if units and units not in self.UNIT_OPTIONS:
             return False, f"Invalid units: {units} (one of: {', '.join(self.UNIT_OPTIONS)})"
@@ -60,4 +62,4 @@ class WeatherConfigurableAdapter:
             if env_path and env_path.exists():
                 set_env_values(env_path, {key: value})
         except Exception as error:
-            logger.error("%s could not be written down for the next start: %s", key, type(error).__name__)
+            logger.exception("%s could not be written down for the next start", key)

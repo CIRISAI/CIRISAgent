@@ -79,10 +79,8 @@ class WebSearchAdapter(Service):
 
         if self._lifecycle_task and not self._lifecycle_task.done():
             self._lifecycle_task.cancel()
-            try:
-                await self._lifecycle_task
-            except asyncio.CancelledError:
-                pass
+            # Its own cancellation comes back as a result. If it is this stop that is cancelled, that is raised on.
+            await asyncio.gather(self._lifecycle_task, return_exceptions=True)
 
         await self.web_service.stop()
         logger.info("Web adapter stopped")

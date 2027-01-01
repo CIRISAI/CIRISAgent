@@ -270,10 +270,11 @@ class Reminders:
         cancelled = [task.name for task in meant if await self._tasks.cancel_task(task.task_id)]
         return {"cancelled": list(cancelled)}
 
-    def _when(self, params: JSONDict, before: Optional[ScheduledTaskInfo], zone: Optional[ZoneInfo]) -> _When:
+    def _first_time(
+        self, params: JSONDict, before: Optional[ScheduledTaskInfo], zone: Optional[ZoneInfo]
+    ) -> Optional[datetime]:
+        """When it is first due: in so many minutes, at a time, or when the one it replaces was."""
         now, minutes, at = self._now(), params.get("in_minutes"), str(params.get("at") or "").strip()
-        repeat = str(params.get("repeat") or "").strip().lower()
-        first: Optional[datetime] = None
         if minutes not in (None, ""):
             try:
                 first = now + timedelta(minutes=float(str(minutes)))
@@ -281,10 +282,17 @@ class Reminders:
                 raise _No(f"'{minutes}' is no number of minutes.") from None
             if first <= now:
                 raise _No("A timer runs for more than no time.")
-        elif at:
-            first = _read_time(at, now, zone)
-        elif before is not None:
-            first = self._next(before)
+            return first
+        if at:
+            return _read_time(at, now, zone)
+        if before is not None:
+            return self._next(before)
+        return None
+
+    def _when(self, params: JSONDict, before: Optional[ScheduledTaskInfo], zone: Optional[ZoneInfo]) -> _When:
+        minutes, at = params.get("in_minutes"), str(params.get("at") or "").strip()
+        repeat = str(params.get("repeat") or "").strip().lower()
+        first = self._first_time(params, before, zone)
         if first is None:
             raise _No("When? Give 'in_minutes', or 'at' as YYYY-MM-DDTHH:MM.")
         if repeat and repeat not in ("no", "none", "never", "once"):

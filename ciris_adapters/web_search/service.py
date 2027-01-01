@@ -125,14 +125,14 @@ class WebToolService:
 
     # ========== Tool Service Protocol Methods ==========
 
-    async def start(self) -> None:
+    async def start(self) -> None:  # NOSONAR - the tool service's interface is async
         self._running = True
         logger.info("Web tools ready: %s", ", ".join(self._tools))
 
-    async def stop(self) -> None:
+    async def stop(self) -> None:  # NOSONAR - the tool service's interface is async
         self._running = False
 
-    async def is_healthy(self) -> bool:
+    async def is_healthy(self) -> bool:  # NOSONAR - the tool service's interface is async
         """Started, and not stopped. That a site doesn't answer is no fault of the agent's: the tools say it."""
         return self._running
 
@@ -154,27 +154,35 @@ class WebToolService:
             "connector_id": "web",
         }
 
-    async def list_tools(self) -> List[str]:
+    async def list_tools(self) -> List[str]:  # NOSONAR - the tool service's interface is async
         return list(self._tools)
 
-    async def get_available_tools(self) -> List[str]:
+    async def get_available_tools(self) -> List[str]:  # NOSONAR - the tool service's interface is async
         return list(self._tools)
 
-    async def get_tool_schema(self, tool_name: str) -> Optional[ToolParameterSchema]:
+    async def get_tool_schema(
+        self, tool_name: str
+    ) -> Optional[ToolParameterSchema]:  # NOSONAR - the tool service's interface is async
         tool = self._tools.get(tool_name)
         return tool.parameters if tool else None
 
-    async def get_tool_info(self, tool_name: str) -> Optional[ToolInfo]:
+    async def get_tool_info(
+        self, tool_name: str
+    ) -> Optional[ToolInfo]:  # NOSONAR - the tool service's interface is async
         return self._tools.get(tool_name)
 
-    async def get_all_tool_info(self) -> List[ToolInfo]:
+    async def get_all_tool_info(self) -> List[ToolInfo]:  # NOSONAR - the tool service's interface is async
         return list(self._tools.values())
 
-    async def validate_parameters(self, tool_name: str, parameters: Dict[str, Any]) -> bool:
+    async def validate_parameters(
+        self, tool_name: str, parameters: Dict[str, Any]
+    ) -> bool:  # NOSONAR - the tool service's interface is async
         tool = self._tools.get(tool_name)
         return tool is not None and all(name in parameters for name in tool.parameters.required)
 
-    async def get_tool_result(self, correlation_id: str, timeout: float = 30.0) -> Optional[ToolExecutionResult]:
+    async def get_tool_result(  # NOSONAR - the interface's signature; these tools answer at once
+        self, correlation_id: str, timeout: float = 30.0
+    ) -> Optional[ToolExecutionResult]:
         return None
 
     async def execute_tool(self, tool_name: str, parameters: Dict[str, Any]) -> ToolExecutionResult:

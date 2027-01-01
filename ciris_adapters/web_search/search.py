@@ -18,6 +18,8 @@ from ciris_engine.logic.utils.open_services import NotAnswered, Params, address_
 
 logger = logging.getLogger(__name__)
 
+_HTTPS = "https://"
+
 
 class Found(BaseModel):
     title: str
@@ -40,7 +42,7 @@ def _short(text: Any, most: int) -> str:
 
 def _found(title: Any, url: Any, text: Any) -> Optional[Found]:
     address = str(url or "")
-    if not address.startswith(("http://", "https://")):
+    if not address.startswith(("http://", _HTTPS)):
         return None
     return Found(title=_short(title, 160) or address, url=address, text=_short(text, 320))
 
@@ -56,7 +58,7 @@ def _one_each(found: List[Optional[Found]], most: int) -> List[Found]:
         before = kept.get(same)
         if before is None:
             kept[same] = entry
-        elif entry.url.startswith("https://") and not before.url.startswith("https://"):
+        elif entry.url.startswith(_HTTPS) and not before.url.startswith(_HTTPS):
             before.url = entry.url
     return list(kept.values())[:most]
 
@@ -119,31 +121,33 @@ async def article(title: str, language: str) -> Optional[str]:
     return str(pages[0].get("extract") or "") or None if pages else None
 
 
+async def _the_web(found: Search, query: str, language: str, most: int) -> None:
+    """The first engine that finds something; those before it are named as asked, or as refusing."""
+    for name in engines():
+        try:
+            found.results = _one_each(await _ENGINES[name](query, language), most)
+        except (NotAnswered, KeyError, ValueError, TypeError, AttributeError) as error:
+            found.refusals.append(str(error) if isinstance(error, NotAnswered) else f"{name} can't be read")
+            continue
+        found.answered.append(name)
+        if found.results:
+            found.credits.append(credit_of(name))
+            return
+
+
+async def _the_encyclopedia(found: Search, query: str, language: str) -> None:
+    try:
+        found.encyclopedia = await encyclopedia(query, language)
+        found.answered.append("wikipedia")
+        if found.encyclopedia:
+            found.credits.append(credit_of("wikipedia"))
+    except (NotAnswered, KeyError, ValueError, TypeError, AttributeError) as error:
+        found.refusals.append(str(error) if isinstance(error, NotAnswered) else "Wikipedia can't be read")
+
+
 async def search(query: str, language: str, most: int = 8) -> Search:
     found = Search()
-
-    async def the_web() -> None:
-        for name in engines():
-            try:
-                found.results = _one_each(await _ENGINES[name](query, language), most)
-            except (NotAnswered, KeyError, ValueError, TypeError, AttributeError) as error:
-                found.refusals.append(str(error) if isinstance(error, NotAnswered) else f"{name} can't be read")
-                continue
-            found.answered.append(name)
-            if found.results:
-                found.credits.append(credit_of(name))
-                return
-
-    async def the_encyclopedia() -> None:
-        try:
-            found.encyclopedia = await encyclopedia(query, language)
-            found.answered.append("wikipedia")
-            if found.encyclopedia:
-                found.credits.append(credit_of("wikipedia"))
-        except (NotAnswered, KeyError, ValueError, TypeError, AttributeError) as error:
-            found.refusals.append(str(error) if isinstance(error, NotAnswered) else "Wikipedia can't be read")
-
-    await asyncio.gather(the_web(), the_encyclopedia())
+    await asyncio.gather(_the_web(found, query, language, most), _the_encyclopedia(found, query, language))
     listed = {entry.url for entry in found.encyclopedia}
     found.results = [entry for entry in found.results if entry.url not in listed]
     return found

@@ -1692,18 +1692,22 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             await self.reload_adapter(adapter_id, config_param)
             return
 
-        # For individual config values, check if the adapter supports hot reload
-        if hasattr(instance.adapter, "update_config"):
-            try:
-                # Extract the specific config key (e.g., "host" from "adapter.api_bootstrap.host")
-                config_key = parts[2] if len(parts) > 2 else None
-                if config_key:
-                    logger.info(f"Updating {config_key} for adapter {adapter_id}")
-                    await instance.adapter.update_config({config_key: new_value})
-            except Exception as e:
-                logger.error(f"Failed to update config for adapter {adapter_id}: {e}")
-        else:
+        # Extract the specific config key (e.g., "host" from "adapter.api_bootstrap.host")
+        await self._update_one_setting(adapter_id, instance, parts[2] if len(parts) > 2 else None, new_value)
+
+    async def _update_one_setting(
+        self, adapter_id: str, instance: AdapterInstance, config_key: Optional[str], new_value: Any
+    ) -> None:
+        """One config value changed: hand it to the adapter, if it can take it while it runs."""
+        if not hasattr(instance.adapter, "update_config"):
             logger.info(f"Adapter {adapter_id} doesn't support hot config updates, consider reloading")
+            return
+        try:
+            if config_key:
+                logger.info(f"Updating {config_key} for adapter {adapter_id}")
+                await instance.adapter.update_config({config_key: new_value})
+        except Exception as e:
+            logger.error(f"Failed to update config for adapter {adapter_id}: {e}")
 
     def register_config_listener(self) -> None:
         """Register to listen for adapter config changes."""

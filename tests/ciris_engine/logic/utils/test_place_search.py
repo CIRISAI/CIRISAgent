@@ -27,7 +27,8 @@ async def test_a_town_of_our_list_is_asked_for_nowhere(open_answers: OpenAnswers
 
 async def test_nothing_named_is_where_the_person_lives(open_answers: OpenAnswers) -> None:
     lives = find_towns("Berlin")[0]
-    assert await find_place("", near=lives) == [lives] and await find_place(None) == []
+    assert await find_place("", near=lives) == [lives]
+    assert await find_place(None) == []
     assert (await find_place(None, "48.14", 11.58, near=lives))[0].name == "Munich"
 
 
@@ -41,7 +42,8 @@ async def test_a_landmark(open_answers: OpenAnswers) -> None:
     open_answers.give(PHOTON, {"features": [cathedral, cathedral]})
     places = await find_places("Kölner Dom")
     assert [p.full_name for p in places] == ["Cologne Cathedral, Cologne, Germany"]  # the map has it twice
-    assert places[0].kind == "place of worship" and places[0].timezone == "Europe/Berlin"
+    assert places[0].kind == "place of worship"
+    assert places[0].timezone == "Europe/Berlin"
 
 
 async def test_a_city_in_another_language_comes_before_a_hamlet_around_here(open_answers: OpenAnswers) -> None:
@@ -52,7 +54,8 @@ async def test_a_city_in_another_language_comes_before_a_hamlet_around_here(open
     open_answers.give(PHOTON, {"features": [munich, hamlet]})
     open_answers.give(f"{PHOTON}/api/?q=M%C3%BCnchen&limit=5&lang=en&lat", by_place["52.5"])
     places = await find_places("München", find_towns("Berlin")[0])
-    assert [p.name for p in places] == ["Munich", "München"] and places[0].kind == "city"
+    assert [p.name for p in places] == ["Munich", "München"]
+    assert places[0].kind == "city"
 
 
 async def test_a_shop_around_here_comes_before_one_far_away(open_answers: OpenAnswers) -> None:
@@ -79,7 +82,8 @@ async def test_nominatim_when_photon_does_not_answer(open_answers: OpenAnswers) 
     address = {"road": "Pariser Platz", "city": "Berlin", "country": "Germany", "country_code": "de"}
     open_answers.give(NOMINATIM, [{**entry, "address": address}])
     place = (await find_places("Brandenburger Tor"))[0]
-    assert place.full_name == "Brandenburg Gate, Pariser Platz, Berlin, Germany" and place.country_code == "DE"
+    assert place.full_name == "Brandenburg Gate, Pariser Platz, Berlin, Germany"
+    assert place.country_code == "DE"
 
 
 async def test_nobody_answers_is_not_there_is_no_such_place(open_answers: OpenAnswers) -> None:
@@ -99,10 +103,13 @@ async def test_what_is_at_a_point(open_answers: OpenAnswers) -> None:
     ]
     open_answers.give(PHOTON, {"features": there})
     place, names = await what_is_at(48.8584, 2.2945)
-    assert place.full_name == "Avenue Anatole France 5, Paris, France" and place.kind == "address"
+    assert place.full_name == "Avenue Anatole France 5, Paris, France"
+    assert place.kind == "address"
     assert names == ["Eiffel Tower", "Shop"]
 
 
 async def test_a_point_without_a_network_is_named_after_the_next_town(open_answers: OpenAnswers) -> None:
     place, names = await what_is_at(48.8584, 2.2945)
-    assert place.country_code == "FR" and place.region == "Île-de-France" and names == []
+    assert place.country_code == "FR"
+    assert place.region == "Île-de-France"
+    assert names == []

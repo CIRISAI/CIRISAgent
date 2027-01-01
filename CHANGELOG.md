@@ -27,7 +27,7 @@ On ciris-server 0.7.13 and ciris-client 0.8.3. The server has notes of its own: 
 - **Many contact requests are a number and a few rows.** You can ignore them all, bring them back, or take none for now.
 
 ### Changed
-- **The assistant's wakeup has new words.** An assistant with a wakeup goes through five steps before it starts work. They now say what is checked and where to read it, ask for nothing about feelings, and say what to do if something isn't right. And the assistant is shown how its services are: until now a step told it to confirm figures that it was not shown.
+- **The assistant's wakeup has new words.** An assistant with a wakeup goes through five steps before it starts work. They now say what is checked and where to read it, ask for nothing about feelings, and say what to do if something isn't right. And the assistant is shown how its services are: until now a step told it to confirm figures that it was not shown. Whoever runs an agent can turn the wakeup on for it with the setting `CIRIS_WAKEUP=true`; the assistant on your own device starts without one, as before.
 - **The Windows installer and its uninstaller are signed.** Windows names CIRIS L3C as their publisher. The installer of 3.1.5 was signed after its release, its uninstaller not.
 - **The weather where you live is looked up when you ask for it.** Until now, the assistant also asked for it by itself, at each start and every few minutes while it was thinking.
 - **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.

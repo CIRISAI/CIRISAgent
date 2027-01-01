@@ -394,3 +394,10 @@ async def test_telemetry_service_get_node_type(telemetry_service):
     """Test get_node_type returns correct value."""
     node_type = telemetry_service.get_node_type()
     assert node_type == "TELEMETRY"  # Still returns TELEMETRY for compatibility
+
+
+@pytest.mark.asyncio
+async def test_without_a_store_there_are_no_metrics_to_count(monkeypatch):
+    service = GraphTelemetryService.__new__(GraphTelemetryService)
+    monkeypatch.setattr("ciris_engine.logic.persistence.models.graph.get_persist_engine", lambda: None)
+    assert await service.get_metric_count() == 0

@@ -103,20 +103,12 @@ def ensure_database_exclusive_access(db_path: str, fail_fast: bool = True) -> No
     sqlite3 import needed.
 
     Args:
-        db_path: Path to the SQLite database file or PostgreSQL connection string
+        db_path: Path to the database file
         fail_fast: If True, exit immediately on access conflict (default True)
 
     Raises:
         DatabaseAccessError: If database is already in use by another agent
     """
-    # Skip exclusive access check for PostgreSQL — sqlx pools handle
-    # multi-process safely, and there's no notion of file-level locking.
-    if db_path.startswith(("postgresql://", "postgres://")):
-        # No DSN in this line: it carries the database password and goes to
-        # container stdout on every boot (2.18.0 scouts).
-        print("[OK] Skipping exclusive access check for PostgreSQL")
-        return
-
     db_path_obj = Path(db_path)
     db_path_obj.parent.mkdir(parents=True, exist_ok=True)
 
@@ -342,11 +334,7 @@ def setup_application_directories(
     if check_database_access:
         if essential_config:
             # Use the provided config directly
-            # Prefer database_url (for PostgreSQL), fallback to main_db path (for SQLite)
-            if essential_config.database.database_url:
-                main_db_path = essential_config.database.database_url
-            else:
-                main_db_path = str(Path(essential_config.database.main_db).resolve())
+            main_db_path = str(Path(essential_config.database.main_db).resolve())
             ensure_database_exclusive_access(main_db_path, fail_fast)
         else:
             # Try to get config from service registry

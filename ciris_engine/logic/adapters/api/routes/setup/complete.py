@@ -376,9 +376,7 @@ async def _create_setup_users(
     logger.info("=" * 70)
     logger.info("CIRIS_USER_CREATE: _create_setup_users() called")
     logger.info("=" * 70)
-    from ciris_engine.logic.persistence.db.core import _redact_dsn
-
-    logger.info(f"CIRIS_USER_CREATE: main_db_path = {_redact_dsn(str(main_db_path))}")
+    logger.info(f"CIRIS_USER_CREATE: main_db_path = {main_db_path}")
     logger.info(f"CIRIS_USER_CREATE: skip_user_creation = {setup.skip_user_creation}")
     # SECURITY: Log provider only, not full external_id (could be PII)
     ingress_provider = ingress_user_id.split(":")[0] if ingress_user_id and ":" in ingress_user_id else None
@@ -1237,9 +1235,7 @@ async def complete_setup(
         # main DB. The auth service attaches to that engine — handing it any
         # other path trips EngineConfigMismatch.
         main_db_path = get_sqlite_db_full_path(runtime.essential_config)
-        from ciris_engine.logic.persistence.db.core import _redact_dsn
-
-        logger.info(f"Using runtime main database: {_redact_dsn(main_db_path)}")
+        logger.info(f"Using runtime main database: {main_db_path}")
 
         # Create users immediately (don't wait for restart)
         # For ingress auth, pass the detected user info for auto-mint

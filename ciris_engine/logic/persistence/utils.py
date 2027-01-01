@@ -72,8 +72,6 @@ def map_row_to_task(row: Any) -> Task:
     # Get agent_occurrence_id from row (defaults to "default" for backwards compatibility)
     agent_occurrence_id = row_dict.get("agent_occurrence_id", "default")
 
-    # Handle PostgreSQL JSONB vs SQLite TEXT for JSON columns
-    # PostgreSQL JSONB returns parsed Python objects, SQLite TEXT returns JSON strings
     if row_dict.get("context_json"):
         try:
             ctx_json = row_dict["context_json"]
@@ -145,8 +143,6 @@ def map_row_to_task(row: Any) -> Task:
     else:
         row_dict["outcome"] = None
 
-    # Handle PostgreSQL TIMESTAMP vs SQLite TEXT for datetime columns
-    # PostgreSQL TIMESTAMP returns datetime objects, SQLite TEXT returns ISO strings
     from datetime import datetime, timezone
 
     for dt_field in ["created_at", "updated_at", "signed_at"]:

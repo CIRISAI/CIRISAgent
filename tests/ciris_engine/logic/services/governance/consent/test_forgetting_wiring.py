@@ -512,7 +512,6 @@ async def test_the_archive_is_not_read_while_a_start_fills_it(housekeeping, monk
         "_cleanup_non_persistent_adapters",
         "_check_legacy_covenant_config",
         "_sweep_old_active_tasks_at_startup",
-        "_cleanup_duplicate_temporal_edges",
     ):
         monkeypatch.setattr(housekeeping, step, AsyncMock())
     for read in ("get_tasks_by_status", "get_thoughts_by_status"):

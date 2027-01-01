@@ -1203,19 +1203,6 @@ def test_the_size_is_that_of_the_database_file(test_db: str) -> None:
     assert forgetting_module._store_size() == Path(test_db).stat().st_size > 0
 
 
-def test_postgres_is_left_to_its_own_vacuum(test_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    from ciris_engine.logic.persistence.models import graph
-
-    asked: List[object] = []
-    monkeypatch.setattr(graph, "_engine", type("E", (), {"maintain": lambda self, force: asked.append(force)})())
-    monkeypatch.setattr(graph, "_engine_dsn", "postgresql://u:p@h/db")
-    forgetting_module.empty_the_side_log(True)
-    assert asked == []
-    monkeypatch.setattr(graph, "_engine_dsn", "sqlite:///x.db")
-    forgetting_module.empty_the_side_log(True)
-    assert asked == [True]
-
-
 @pytest.mark.asyncio
 async def test_a_key_they_wrote_goes_with_them(home: Home) -> None:
     await home.consent.they_wrote(ANA)

@@ -82,22 +82,6 @@ class TestGetAvailableDiskBytes:
         ):
             assert resource_monitor.get_available_disk_bytes(Path("/x")) == 0
 
-    def test_postgres_db_path_falls_back_to_data_dir(self, time_service: TimeService) -> None:
-        """When db_path is a Postgres URL and path resolution fails, we get 0
-        (the documented silent-zero contract). When path resolution succeeds,
-        we measure the data dir, not the URL."""
-        monitor = ResourceMonitorService(
-            budget=ResourceBudget(),
-            db_path="postgresql://localhost/ciris",
-            time_service=time_service,
-            signal_bus=ResourceSignalBus(),
-        )
-        # With path_resolution working, the call should not raise and should
-        # return a non-negative int (measured against the resolved data dir).
-        result = monitor.get_available_disk_bytes()
-        assert isinstance(result, int)
-        assert result >= 0
-
 
 class TestIsServerModeEligible:
     def test_eligible_when_disk_above_threshold(self, resource_monitor: ResourceMonitorService) -> None:

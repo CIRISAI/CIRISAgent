@@ -186,7 +186,6 @@ async def test_startup_cleanup_uses_the_deferring_sweep(monkeypatch, latch):
         "_dedupe_adapter_configs",
         "_cleanup_non_persistent_adapters",
         "_check_legacy_covenant_config",
-        "_cleanup_duplicate_temporal_edges",
     ):
         setattr(svc, step, AsyncMock())
     latch.state = UNREACHABLE

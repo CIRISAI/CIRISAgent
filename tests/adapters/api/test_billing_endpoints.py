@@ -21,6 +21,7 @@ from fastapi import HTTPException
 from ciris_engine.logic.adapters.api.routes.billing import (
     ERROR_BILLING_SERVICE_UNAVAILABLE,
     ERROR_CREDIT_PROVIDER_NOT_CONFIGURED,
+    ERROR_INVALID_PAYMENT_ID,
     ERROR_RESOURCE_MONITOR_UNAVAILABLE,
     _billing_get,
     _billing_post,
@@ -938,3 +939,13 @@ class TestSanitizeForLog:
 
         result = _sanitize_for_log("short", max_length=64)
         assert result == "short"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payment_id", ["../../../etc/passwd", "payment/../admin", "id with spaces", "id/slash", "", "a" * 129]
+)
+async def test_a_payment_id_that_could_lead_elsewhere_is_refused(payment_id: str) -> None:
+    with pytest.raises(HTTPException) as refused:
+        await get_purchase_status(payment_id=payment_id, request=Mock(), auth=Mock())
+    assert (refused.value.status_code, refused.value.detail) == (400, ERROR_INVALID_PAYMENT_ID)

@@ -7,8 +7,7 @@ phase. persist was not silent — it emits
     tracing::info!(lock_id = …, "ciris-persist: migration phase begin \
                                  (advisory lock acquired)")
 
-at `src/store/postgres.rs:1181`, plus a matching "migration phase complete".
-Those lines went nowhere because a Rust `tracing` event reaches a sink only
+plus a matching "migration phase complete". Those lines went nowhere because a Rust `tracing` event reaches a sink only
 if some subscriber is installed, and a Python host that never calls
 `init_tracing()` installs none. Every substrate log — persist, edge, server
 — was being discarded at the source.

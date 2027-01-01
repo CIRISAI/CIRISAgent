@@ -305,9 +305,6 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # --- Clean up old active tasks from previous runs ---
         await self._sweep_old_active_tasks_at_startup()
 
-        # --- Clean up duplicate temporal edges (v1.5.6 PostgreSQL bug) ---
-        await self._cleanup_duplicate_temporal_edges()
-
         # --- 1. Remove orphaned active tasks and thoughts ---
         orphaned_tasks_deleted_count = 0
         orphaned_thoughts_deleted_count = 0
@@ -1257,24 +1254,6 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
 
         except Exception as e:
             logger.error(f"Failed to clean up stale wakeup tasks: {e}", exc_info=True)
-
-    async def _cleanup_duplicate_temporal_edges(self) -> None:
-        """No-op shim — the v1.5.5 Postgres dedupe cleanup is no longer
-        needed on 2.9.0 deployments.
-
-        The original code targeted a placeholder-bug in persist v1.5.5
-        edge_manager that produced duplicate TEMPORAL_NEXT/PREV edges on
-        Postgres. CIRISAgent 2.9.0 pins persist >=1.6.0 which has the bug
-        fixed for many minor versions. Any deployment that needed this
-        cleanup ran it long ago when persist was on a 1.5.x line.
-
-        The raw SQL (GROUP BY HAVING + per-source iteration + DELETE IN)
-        was the last remaining `get_db_connection` consumer in
-        database_maintenance. Removing it eliminates that touchpoint.
-        Future dedupe runs (if needed) should ship as a one-off
-        `tools/ops/` script, not runtime maintenance.
-        """
-        logger.debug("_cleanup_duplicate_temporal_edges: no-op on 2.9.0 (v1.5.5 dedupe shim)")
 
     def get_capabilities(self) -> "ServiceCapabilities":
         """Get service capabilities."""

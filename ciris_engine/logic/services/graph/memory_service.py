@@ -517,7 +517,6 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
 
                 for row in rows:
                     try:
-                        # Parse attributes - handle PostgreSQL JSONB vs SQLite TEXT
                         attrs_json = row["attributes"]
                         if attrs_json:
                             attrs = attrs_json if isinstance(attrs_json, dict) else json.loads(attrs_json)

@@ -318,8 +318,6 @@ class ServiceInitializer:
         self.secrets_tool_service = CoreToolService(
             secrets_service=self.secrets_service,
             time_service=self.time_service,
-            # Don't pass db_path - let persistence layer use current config
-            # This allows runtime database switching (SQLite → PostgreSQL via CIRIS_DB_URL)
         )
         await self.secrets_tool_service.start()
         self._services_started_count += 1

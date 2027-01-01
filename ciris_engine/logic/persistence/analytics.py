@@ -20,9 +20,8 @@ def get_pending_thoughts_for_active_tasks(occurrence_id: str = "default", limit:
     `populate_queue` appends the same thought twice and it runs through
     ASPDMA twice (duplicate aspdma_result, no clean action_result).
 
-    The race window is sub-millisecond on SQLite (in-process) but wide
-    enough on the Postgres backend (per-query network round-trip) to hit
-    reliably under the QA streaming load — CIRISAgent#763 follow-up.
+    The window is short, and under load it was hit all the same
+    (CIRISAgent#763).
     """
     active_tasks = get_tasks_by_status(TaskStatus.ACTIVE, occurrence_id)
     active_task_ids = {t.task_id for t in active_tasks}

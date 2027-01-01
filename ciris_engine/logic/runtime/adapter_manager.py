@@ -1583,8 +1583,6 @@ class RuntimeAdapterManager(AdapterManagerInterface):
         """Remove adapter configuration from graph config service.
 
         IMPORTANT: Multi-occurrence safety - only removes configs belonging to the current occurrence.
-        This prevents cross-contamination in shared database deployments where multiple occurrences
-        share the same PostgreSQL database.
         """
         try:
             # Get config service from runtime

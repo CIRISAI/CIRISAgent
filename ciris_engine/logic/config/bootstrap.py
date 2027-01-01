@@ -39,7 +39,7 @@ class ConfigBootstrap:
         """Apply environment variable overrides to config data."""
         from typing import cast
 
-        # Database URL (overrides main_db path if set)
+        # Not read any more, but who sets it is told (see `NO_DATABASE_BY_ADDRESS`)
         db_url = get_env_var("CIRIS_DB_URL")
         if db_url:
             db_section = cast(JSONDict, config_data.setdefault("database", {}))

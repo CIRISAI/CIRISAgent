@@ -1,10 +1,4 @@
-"""Functional tests for `get_task_by_correlation_id` post-2.9.0 absorption.
-
-The legacy file in this slot probed SQL-dialect formatting (sqlite ? vs
-postgres %s, json_extract vs ->>). Now that tasks are routed through
-ciris-persist's typed substrate API, dialect choice happens inside the
-Rust crate. These tests verify behaviour at the public function level.
-"""
+"""A task is found by the id that its request had."""
 
 from __future__ import annotations
 

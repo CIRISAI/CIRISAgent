@@ -6,7 +6,7 @@ New simplified runtime that properly orchestrates all components.
 This file has been refactored to use extracted helper modules for better
 separation of concerns and reduced complexity:
 - service_property_mixin.py: Service property accessors
-- initialization_steps.py: Initialization step handlers
+- initialization_steps.py: Saved adapters and tools at a start
 - config_migration.py: Configuration migration utilities
 - billing_helpers.py: Billing provider helpers
 - resume_helpers.py: Resume from first-run helpers
@@ -632,9 +632,7 @@ class CIRISRuntime(ServicePropertyMixin):
         )
 
         # Warm the context-enrichment cache before the first thought needs it.
-        # Shipped in 2.4.2 (#669) but only ever registered by the dead duplicate
-        # registrar in initialization_steps.py, so it never ran at boot: every
-        # first thought paid the full 200-400ms per enrichment tool.
+        # Without it the first thought pays 200-400ms per enrichment tool (#669).
         # Non-critical by construction — the handler is first-run aware and
         # swallows its own failures; enrichment then runs lazily as before.
         init_manager.register_step(
@@ -742,9 +740,7 @@ class CIRISRuntime(ServicePropertyMixin):
         from ciris_engine.logic.utils.busy_probe import install as install_busy_probe
 
         try:
-            db_path = get_sqlite_db_full_path(self.essential_config)
-            sqlite = not db_path.startswith(("postgresql://", "postgres://"))
-            install_busy_probe(Path(db_path) if sqlite else None)
+            install_busy_probe(Path(get_sqlite_db_full_path(self.essential_config)))
         except Exception as e:  # noqa: BLE001 - a diagnostic is never a reason not to start
             logger.warning("Busy probe not started: %s", type(e).__name__)
 
@@ -753,22 +749,9 @@ class CIRISRuntime(ServicePropertyMixin):
         from ciris_engine.logic import persistence
         from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
 
-        # One canonical DB-path resolver — honors config.database.database_url
-        # (Postgres, including the CIRIS_DB_URL env var) and otherwise returns
-        # the SQLite main_db path. Every consumer (memory service, auth, etc.)
-        # resolves the same way; diverging here would construct the process
-        # persist Engine with a different DSN and trip EngineConfigMismatch.
-        db_path = get_sqlite_db_full_path(self.essential_config)
-        if db_path.startswith(("postgresql://", "postgres://")):
-            logger.info("Using PostgreSQL database")
-        else:
-            from ciris_engine.logic.persistence.db.core import _redact_dsn
-
-            logger.info(f"Using SQLite database: {_redact_dsn(db_path)}")
-
-        # initialize_database bootstraps persist's Engine end-to-end (schema
-        # via persist's own sqlx migrations).
-        persistence.initialize_database(db_path)
+        # Every consumer (memory service, auth, etc.) asks the same function: another path
+        # here would be a second engine in the process, and Persist refuses that.
+        persistence.initialize_database(get_sqlite_db_full_path(self.essential_config))
 
         if not self.essential_config:
             self.essential_config = EssentialConfig()

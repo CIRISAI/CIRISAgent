@@ -51,9 +51,7 @@ class DatabaseConfig(BaseModel):
     )
     database_url: Optional[str] = Field(
         None,
-        description="Database connection string. If set, overrides main_db path. "
-        "Format: 'sqlite://path/to/db' or 'postgresql://user:pass@host:port/dbname'. "
-        "Defaults to SQLite at main_db path for backward compatibility.",
+        description="No longer read. The agent doesn't start while it is set, and says why: its data would seem gone.",
     )
 
     model_config = ConfigDict(defer_build=True, extra="forbid")
@@ -262,7 +260,7 @@ class EssentialConfig(BaseModel):
         if env_occurrence_id:
             self.agent_occurrence_id = env_occurrence_id
 
-        # Load database URL from environment (supports PostgreSQL with credentials)
+        # Not read any more, but who sets it is told (see `NO_DATABASE_BY_ADDRESS`)
         env_db_url = os.getenv("CIRIS_DB_URL")
         if env_db_url:
             self.database.database_url = env_db_url

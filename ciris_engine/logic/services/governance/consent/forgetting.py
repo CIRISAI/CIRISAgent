@@ -60,7 +60,6 @@ from ciris_engine.logic.persistence.models.graph import (
     get_graph_node,
     get_nodes_by_type,
     get_persist_engine,
-    on_postgres,
     store_file,
     walk_nodes_with_age,
 )
@@ -895,8 +894,8 @@ def _store_size() -> int:
 
 def empty_the_side_log(asked_for: bool) -> None:
     engine = get_persist_engine()
-    if engine is None or on_postgres():
-        return  # PostgreSQL takes deleted rows out by itself
+    if engine is None:
+        return
     if not asked_for and _store_size() >= _SMALL_STORE:
         logger.info(
             "The side log is left to be overwritten by the next writes: the database is too large to write it anew"

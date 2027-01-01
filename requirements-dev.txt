@@ -44,7 +44,6 @@ astunparse>=1.6.3,<2.0.0
 
 # QA Testing Tools
 websocket-client>=1.6.0,<2.0.0  # For QA runner WebSocket testing
-psycopg2-binary>=2.9.0,<3.0.0  # Dev-only: qa_runner + tools/database manage Postgres test instances. Production code routes through ciris-persist (sqlx); psycopg2 is NOT shipped with the agent.
 
 # Packaging: tests/ciris_sdk/test_sdk_package.py builds the ciris-sdk wheel (from 70.1 on it needs no `wheel`)
 setuptools>=70.1

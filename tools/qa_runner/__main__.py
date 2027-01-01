@@ -73,9 +73,6 @@ Examples:
   # Run in parallel with JSON output
   python -m tools.qa_runner --parallel --json --report-dir ./reports
 
-  # Run tests against both SQLite and PostgreSQL backends (automatically parallel)
-  python -m tools.qa_runner auth --database-backends sqlite postgres
-
 Available modules:
   auth            - Authentication endpoints
   telemetry       - Telemetry and metrics
@@ -213,36 +210,6 @@ Available modules:
         "--live-portal",
         action="store_true",
         help="Run tests against live CIRISPortal server (portal.ciris.ai) for licensed_agent tests",
-    )
-
-    # Database backend configuration
-    parser.add_argument(
-        "--database-backends",
-        nargs="+",
-        choices=["sqlite", "postgres"],
-        default=None,
-        help="Database backends to test (default: sqlite only). Multiple backends run in parallel for proper state isolation.",
-    )
-    parser.add_argument(
-        "--postgres-url",
-        default="postgresql://ciris_test:ciris_test_password@localhost:5432/ciris_test_db",
-        help="PostgreSQL connection URL (default: postgresql://ciris_test:ciris_test_password@localhost:5432/ciris_test_db)",
-    )
-    parser.add_argument(
-        "--postgres-api-port",
-        dest="postgres_api_port",
-        type=int,
-        default=8001,
-        help="API-SERVER port for the postgres-backend test run (default: 8001). "
-        "NOT the PostgreSQL database port — the DB connection is in --postgres-url. "
-        "In --parallel-backends mode the SQLite run uses --port and the postgres "
-        "run uses this, so they must differ and neither may collide with the "
-        "actual Postgres port.",
-    )
-    parser.add_argument(
-        "--parallel-backends",
-        action="store_true",
-        help="(Deprecated: now automatic) Multiple backends always run in parallel for proper state isolation",
     )
 
     # Data management
@@ -672,10 +639,6 @@ def main():
         incidents_log_path=Path(args.incidents_log) if args.incidents_log else None,
         mock_llm=use_mock_llm,
         adapter=args.adapter,
-        database_backends=args.database_backends,
-        postgres_url=args.postgres_url,
-        postgres_api_port=args.postgres_api_port,
-        parallel_backends=args.parallel_backends,
         # Live LLM configuration
         live_api_key=live_api_key,
         live_model=live_model,

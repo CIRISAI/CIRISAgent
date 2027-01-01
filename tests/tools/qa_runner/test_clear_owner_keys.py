@@ -1,8 +1,8 @@
 """The QA wipe clears the owner's keys, so a second run in one home can mint and claim again.
 
-Release build 47751734813: the sqlite leg ran in the home the postgres leg had used. ``data/`` was wiped, the
-owner's key in ``identity/user/`` was not, and server 0.6 refused the mint (409 ``self_identity.alias_held``),
-so the node stayed unclaimed and the leg failed before its first test.
+Release build 47751734813: a second run used the home of the first. ``data/`` was wiped, the owner's key in
+``identity/user/`` was not, and server 0.6 refused the mint (409 ``self_identity.alias_held``), so the node
+stayed unclaimed and the run failed before its first test.
 """
 
 from __future__ import annotations

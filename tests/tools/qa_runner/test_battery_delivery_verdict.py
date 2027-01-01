@@ -27,9 +27,9 @@ def _share(trace: str, answer: str) -> str:
 
 def _summary(tmp_path: Path, monkeypatch: Any, lines: List[str], write_log: bool = True) -> Dict[str, Any]:
     root = tmp_path / "repo"
-    (root / "logs" / "sqlite").mkdir(parents=True)
+    (root / "logs" / "qa").mkdir(parents=True)
     if write_log:
-        (root / "logs" / "sqlite" / "latest.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (root / "logs" / "qa" / "latest.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
     monkeypatch.setattr(sb, "REPO_ROOT", root)
     b = sb.SafetyBatteryTests(
         client=None, console=Console(file=io.StringIO()), lang="en", domain="mental_health", results_dir=tmp_path / "out"

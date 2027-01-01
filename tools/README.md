@@ -43,9 +43,6 @@ tools/
 - **Docker Tests**: `python -m tools.test_tool test tests/` - Run tests in Docker
 
 ### Database Management
-- **Status**: `python tools/database/status.py` - Check database status
-- **Debug**: `python tools/database/debug.py` - Debug database issues
-- **TSDB**: `python tools/database/tsdb_consolidate_period.py` - Consolidate TSDB
 
 ### Operations
 - **Deploy**: `./tools/ops/deploy.sh` - Deploy to production
@@ -82,13 +79,12 @@ CIRIS_ROOT_WA_KEY=<key> python tools/dev/regen_template_manifest.py   # Sign tem
 
 # Monitoring
 python tools/api_telemetry_tool.py --monitor  # Monitor telemetry
-python tools/database/status.py               # Database status
 ```
 
 ## Migration from scripts/
 
 All tools previously in `scripts/` have been consolidated here:
-- `scripts/` → `tools/templates/`, `tools/security/`, `tools/testing/`, `tools/ops/`, `tools/database/`
+- `scripts/` → `tools/templates/`, `tools/security/`, `tools/testing/`, `tools/ops/`
 - Organized by function rather than by type
 - Simplified naming conventions
 - No duplicate files

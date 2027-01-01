@@ -38,7 +38,7 @@ import psutil
 import requests
 from rich.console import Console
 
-from .config import QAConfig
+from .config import LOG_DIR, TRACES_DIR, QAConfig
 
 logger = logging.getLogger(__name__)
 
@@ -89,12 +89,8 @@ class _MockLogshipperHTTPServer(HTTPServer):
     """HTTPServer subclass that holds per-instance state.
 
     The handler reads state from `self.server` rather than from the handler
-    class itself, so two MockLogshipperServer instances running concurrently
-    in the same Python process (e.g. SQLITE + POSTGRES under
-    --parallel-backends) keep their `output_dir` and `received_traces`
-    separate. The previous class-level storage on MockLogshipperHandler
-    meant the second .start() call clobbered the first's state and ALL
-    received traces went to whichever backend won the assignment race.
+    class itself, so two MockLogshipperServer instances in the same Python
+    process keep their `output_dir` and `received_traces` separate.
     """
 
     output_dir: Optional[Path]
@@ -272,272 +268,6 @@ class MockLogshipperServer:
         return f"http://127.0.0.1:{self.port}"
 
 
-# PostgreSQL Docker container name for QA testing
-POSTGRES_CONTAINER_NAME = "ciris-qa-postgres"
-POSTGRES_IMAGE = "postgres:15-alpine"
-POSTGRES_PORT = 5432
-
-
-def _is_docker_available() -> bool:
-    """Check if Docker is available."""
-    try:
-        result = subprocess.run(["docker", "--version"], capture_output=True, text=True, timeout=5)
-        return result.returncode == 0
-    except Exception:
-        return False
-
-
-def _is_postgres_container_running() -> bool:
-    """Check if the PostgreSQL container is running."""
-    try:
-        result = subprocess.run(
-            ["docker", "ps", "-q", "-f", f"name={POSTGRES_CONTAINER_NAME}"], capture_output=True, text=True, timeout=5
-        )
-        return bool(result.stdout.strip())
-    except Exception:
-        return False
-
-
-def _start_postgres_container(console: Console) -> bool:
-    """Start PostgreSQL container for QA testing."""
-    if not _is_docker_available():
-        console.print("[red][FAIL] Docker not available - cannot start PostgreSQL[/red]")
-        return False
-
-    if _is_postgres_container_running():
-        console.print("[green][OK] PostgreSQL container already running[/green]")
-        return True
-
-    console.print("[cyan] Starting PostgreSQL container...[/cyan]")
-
-    # Check if container exists but is stopped
-    try:
-        result = subprocess.run(
-            ["docker", "ps", "-aq", "-f", f"name={POSTGRES_CONTAINER_NAME}"], capture_output=True, text=True, timeout=5
-        )
-        if result.stdout.strip():
-            # Container exists, just start it
-            subprocess.run(["docker", "start", POSTGRES_CONTAINER_NAME], capture_output=True, timeout=10)
-            console.print("[green][OK] Started existing PostgreSQL container[/green]")
-        else:
-            # Create and start new container
-            subprocess.run(
-                [
-                    "docker",
-                    "run",
-                    "-d",
-                    "--name",
-                    POSTGRES_CONTAINER_NAME,
-                    "-e",
-                    "POSTGRES_USER=ciris_test",
-                    "-e",
-                    "POSTGRES_PASSWORD=ciris_test_password",
-                    "-e",
-                    "POSTGRES_DB=ciris_test_db",
-                    "-p",
-                    f"{POSTGRES_PORT}:5432",
-                    POSTGRES_IMAGE,
-                ],
-                capture_output=True,
-                timeout=60,
-            )
-            console.print("[green][OK] Created new PostgreSQL container[/green]")
-    except Exception as e:
-        console.print(f"[red][FAIL] Failed to start PostgreSQL: {e}[/red]")
-        return False
-
-    # Wait for PostgreSQL to be ready
-    console.print("[cyan]⏳ Waiting for PostgreSQL to be ready...[/cyan]")
-    for _ in range(30):  # Wait up to 30 seconds
-        try:
-            result = subprocess.run(
-                ["docker", "exec", POSTGRES_CONTAINER_NAME, "pg_isready", "-U", "ciris_test"],
-                capture_output=True,
-                timeout=5,
-            )
-            if result.returncode == 0:
-                console.print("[green][OK] PostgreSQL is ready[/green]")
-                # Create derivative databases (_secrets, _auth)
-                if not _create_derivative_databases(console):
-                    console.print("[yellow][WARN] Failed to create derivative databases, continuing anyway[/yellow]")
-                return True
-        except Exception:
-            pass
-        time.sleep(1)
-
-    console.print("[red][FAIL] PostgreSQL failed to become ready[/red]")
-    return False
-
-
-def _create_derivative_databases(console: Console) -> bool:
-    """Create derivative databases (_secrets, _auth) for CIRIS."""
-    try:
-        # Use docker exec to run SQL commands as postgres superuser
-        # Create ciris_test_db_secrets
-        result = subprocess.run(
-            [
-                "docker",
-                "exec",
-                POSTGRES_CONTAINER_NAME,
-                "psql",
-                "-U",
-                "ciris_test",
-                "-d",
-                "postgres",
-                "-c",
-                "CREATE DATABASE ciris_test_db_secrets OWNER ciris_test;",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        if result.returncode == 0:
-            console.print("[green][OK] Created ciris_test_db_secrets[/green]")
-        elif "already exists" in result.stderr:
-            console.print("[dim]ciris_test_db_secrets already exists[/dim]")
-        else:
-            console.print(f"[yellow][WARN] Could not create secrets db: {result.stderr}[/yellow]")
-
-        # Create ciris_test_db_auth
-        result = subprocess.run(
-            [
-                "docker",
-                "exec",
-                POSTGRES_CONTAINER_NAME,
-                "psql",
-                "-U",
-                "ciris_test",
-                "-d",
-                "postgres",
-                "-c",
-                "CREATE DATABASE ciris_test_db_auth OWNER ciris_test;",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        if result.returncode == 0:
-            console.print("[green][OK] Created ciris_test_db_auth[/green]")
-        elif "already exists" in result.stderr:
-            console.print("[dim]ciris_test_db_auth already exists[/dim]")
-        else:
-            console.print(f"[yellow][WARN] Could not create auth db: {result.stderr}[/yellow]")
-
-        return True
-    except Exception as e:
-        console.print(f"[yellow][WARN] Failed to create derivative databases: {e}[/yellow]")
-        return False
-
-
-def _stop_postgres_container(console: Console):
-    """Stop PostgreSQL container."""
-    if _is_postgres_container_running():
-        console.print("[cyan] Stopping PostgreSQL container...[/cyan]")
-        try:
-            subprocess.run(["docker", "stop", POSTGRES_CONTAINER_NAME], capture_output=True, timeout=15)
-            console.print("[green][OK] PostgreSQL container stopped[/green]")
-        except Exception as e:
-            console.print(f"[yellow][WARN] Failed to stop PostgreSQL: {e}[/yellow]")
-
-
-def _wipe_postgres_databases(console: Console) -> bool:
-    """Wipe all tables in PostgreSQL databases for clean QA testing.
-
-    This drops and recreates all three databases:
-    - ciris_test_db (main)
-    - ciris_test_db_secrets
-    - ciris_test_db_auth
-
-    Returns:
-        True if wipe succeeded, False otherwise
-    """
-    if not _is_postgres_container_running():
-        console.print("[yellow][WARN] PostgreSQL container not running, nothing to wipe[/yellow]")
-        return True
-
-    console.print("[cyan] Wiping PostgreSQL databases for clean QA state...[/cyan]")
-
-    databases = ["ciris_test_db", "ciris_test_db_secrets", "ciris_test_db_auth"]
-
-    for db_name in databases:
-        try:
-            # Drop and recreate the database
-            # First, terminate all connections to the database
-            result = subprocess.run(
-                [
-                    "docker",
-                    "exec",
-                    POSTGRES_CONTAINER_NAME,
-                    "psql",
-                    "-U",
-                    "ciris_test",
-                    "-d",
-                    "postgres",
-                    "-c",
-                    f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{db_name}' AND pid <> pg_backend_pid();",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-
-            # Drop the database
-            result = subprocess.run(
-                [
-                    "docker",
-                    "exec",
-                    POSTGRES_CONTAINER_NAME,
-                    "psql",
-                    "-U",
-                    "ciris_test",
-                    "-d",
-                    "postgres",
-                    "-c",
-                    f"DROP DATABASE IF EXISTS {db_name};",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-
-            if result.returncode != 0 and "does not exist" not in result.stderr:
-                console.print(f"[yellow][WARN] Could not drop {db_name}: {result.stderr}[/yellow]")
-
-            # Recreate the database
-            result = subprocess.run(
-                [
-                    "docker",
-                    "exec",
-                    POSTGRES_CONTAINER_NAME,
-                    "psql",
-                    "-U",
-                    "ciris_test",
-                    "-d",
-                    "postgres",
-                    "-c",
-                    f"CREATE DATABASE {db_name} OWNER ciris_test;",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-
-            if result.returncode == 0:
-                console.print(f"[green][OK] Wiped and recreated {db_name}[/green]")
-            elif "already exists" in result.stderr:
-                console.print(f"[dim]{db_name} already exists (drop may have failed)[/dim]")
-            else:
-                console.print(f"[yellow][WARN] Could not create {db_name}: {result.stderr}[/yellow]")
-
-        except subprocess.TimeoutExpired:
-            console.print(f"[yellow][WARN] Timeout wiping {db_name}[/yellow]")
-        except Exception as e:
-            console.print(f"[yellow][WARN] Error wiping {db_name}: {e}[/yellow]")
-
-    console.print("[green][OK] PostgreSQL databases wiped[/green]")
-    return True
-
-
 def _ensure_env_file(console: Console, mock_llm: bool = True) -> bool:
     """Ensure a minimal .env file exists for QA testing.
 
@@ -594,94 +324,28 @@ CIRIS_CONFIGURED=true
 class APIServerManager:
     """Manages the API server lifecycle for testing."""
 
-    def __init__(self, config: QAConfig, database_backend: str = "sqlite", modules: Optional[list] = None):
+    def __init__(self, config: QAConfig, modules: Optional[list] = None):
         """Initialize server manager.
 
         Args:
             config: QA runner configuration
-            database_backend: Database backend to use ("sqlite" or "postgres")
             modules: Optional list of QAModule enums being tested
         """
         self.config = config
-        self.database_backend = database_backend
         self.modules = modules or []
         self.console = Console()
         self.process: Optional[subprocess.Popen] = None
         self.pid: Optional[int] = None
         self.mock_logshipper: Optional[MockLogshipperServer] = None
         self._extracted_password: Optional[str] = None  # Dynamically extracted from server output
-        #: The backend's CIRIS_HOME (the node writes its claim PIN there) and when
+        #: The server's CIRIS_HOME (the node writes its claim PIN there) and when
         #: it was launched: a PIN older than the launch is a previous run's.
         self._backend_home: Optional[str] = None
         self._launched_at: Optional[float] = None
 
-        # Per-backend output namespace. In parallel-backend mode both SQLITE
-        # and POSTGRES backends would otherwise share `qa_reports/` and
-        # collide on hash-keyed trace filenames — one backend's
-        # `_clear_trace_files()` would delete the other's traces mid-run.
-        # Logs are already namespaced by backend (logs/sqlite/, logs/postgres/);
-        # mirror the same shape for trace output here.
         self._repo_root = Path(__file__).parent.parent.parent
-        self.qa_reports_dir: Path = self._repo_root / "qa_reports" / self.database_backend
-        # Mock logshipper port also needs per-backend offset so two backends
-        # can both bind a receiver. sqlite=18080 (canonical), postgres=18081.
-        self._mock_logshipper_port: int = 18080 if self.database_backend == "sqlite" else 18081
-
-    def _clear_wakeup_state(self) -> bool:
-        """Clear wakeup state from database for fresh wakeup run.
-
-        Returns:
-            True if cleared successfully or not needed, False on error
-        """
-        db_path = Path(__file__).parent.parent.parent / "data" / "ciris_engine.db"
-        if not db_path.exists():
-            return True  # No database yet
-
-        try:
-            import sqlite3
-
-            conn = sqlite3.connect(str(db_path))
-            cursor = conn.cursor()
-
-            # Delete shared wakeup tasks and individual wakeup step tasks
-            cursor.execute(
-                """
-                DELETE FROM tasks WHERE
-                task_id LIKE '%WAKEUP%' OR
-                task_id LIKE '%VERIFY_IDENTITY%' OR
-                task_id LIKE '%VALIDATE_INTEGRITY%' OR
-                task_id LIKE '%EVALUATE_RESILIENCE%' OR
-                task_id LIKE '%ACCEPT_INCOMPLETENESS%' OR
-                task_id LIKE '%EXPRESS_GRATITUDE%'
-            """
-            )
-            tasks_deleted = cursor.rowcount
-
-            # Delete related thoughts
-            cursor.execute(
-                """
-                DELETE FROM thoughts WHERE
-                source_task_id LIKE '%WAKEUP%' OR
-                source_task_id LIKE '%VERIFY_IDENTITY%' OR
-                source_task_id LIKE '%VALIDATE_INTEGRITY%' OR
-                source_task_id LIKE '%EVALUATE_RESILIENCE%' OR
-                source_task_id LIKE '%ACCEPT_INCOMPLETENESS%' OR
-                source_task_id LIKE '%EXPRESS_GRATITUDE%'
-            """
-            )
-            thoughts_deleted = cursor.rowcount
-
-            conn.commit()
-            conn.close()
-
-            if tasks_deleted > 0 or thoughts_deleted > 0:
-                self.console.print(
-                    f"[cyan]🧹 Cleared wakeup state: {tasks_deleted} tasks, {thoughts_deleted} thoughts[/cyan]"
-                )
-            return True
-        except Exception as e:
-            self.console.print(f"[yellow][WARN] Could not clear wakeup state: {e}[/yellow]")
-            return True  # Continue anyway
+        self.qa_reports_dir: Path = self._repo_root / TRACES_DIR
+        self._mock_logshipper_port: int = 18080
 
     def _prune_lens_trace_dirs(self) -> None:
         """Retention sweep for `/tmp/qa-runner-lens-traces-*` dirs.
@@ -745,14 +409,10 @@ class APIServerManager:
     def _clear_trace_files(self) -> None:
         """Clear existing trace files for fresh capture.
 
-        Only clears THIS backend's trace dir. Under --parallel-backends each
-        backend has its own qa_reports/<backend>/ namespace, so clearing
-        one can't delete the other's in-flight traces.
-
         Also sweeps any legacy traces left at qa_reports/ root (pre-2.7.8
-        single-backend layout) so they don't accumulate across upgrades.
+        layout) so they don't accumulate across upgrades.
         """
-        # Per-backend dir. lens-batch-*.json sit in per-instance subdirs
+        # lens-batch-*.json sit in per-instance subdirs
         # (2.9.6 fold: the substrate tee replaced the logshipper exports),
         # hence the rglob.
         if self.qa_reports_dir.exists():
@@ -767,14 +427,9 @@ class APIServerManager:
             for f in trace_files:
                 f.unlink()
             if trace_files:
-                self.console.print(
-                    f"[cyan]🧹 Cleared {len(trace_files)} old trace files in "
-                    f"qa_reports/{self.database_backend}/[/cyan]"
-                )
+                self.console.print(f"[cyan]🧹 Cleared {len(trace_files)} old trace files in {TRACES_DIR}/[/cyan]")
 
-        # Legacy root-level traces from older single-backend runs — only the
-        # FIRST backend to enter start() will have these to clear; subsequent
-        # parallel backends find nothing.
+        # Legacy root-level traces from older runs.
         legacy_root = self._repo_root / "qa_reports"
         if legacy_root.exists():
             legacy_files = list(legacy_root.glob("real_trace_*.json")) + list(legacy_root.glob("trace_*.json"))
@@ -782,7 +437,7 @@ class APIServerManager:
                 try:
                     f.unlink()
                 except OSError:
-                    pass  # Another parallel backend may have already removed it
+                    pass  # best-effort
 
     def _probe_canonical_reachability(self, env: dict) -> None:
         """Record whether this host can reach the canonical, before boot.
@@ -810,9 +465,8 @@ class APIServerManager:
         line = f"[CANONICAL-REACHABILITY] target={target} verdict={verdict} {detail}"
         self.console.print(f"[{'green' if verdict == 'reachable' else 'red'}] {line}[/]")
         try:
-            log_dir = Path(f"logs/{self.database_backend}")
-            log_dir.mkdir(parents=True, exist_ok=True)
-            with open(log_dir / "canonical_reachability.log", "a", encoding="utf-8") as f:
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            with open(LOG_DIR / "canonical_reachability.log", "a", encoding="utf-8") as f:
                 f.write(f"{datetime.now(timezone.utc).isoformat()} {line}\n")
         except Exception:  # noqa: BLE001
             pass
@@ -864,7 +518,7 @@ class APIServerManager:
         the failure it exists to catch.
         """
         want = self.resolve_template_id()
-        log_path = Path(f"logs/{self.database_backend}/latest.log")
+        log_path = LOG_DIR / "latest.log"
         try:
             text = log_path.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -905,7 +559,7 @@ class APIServerManager:
     def start(self) -> bool:
         """Start the API server."""
         # CIRISAgent#1244: refuse a remote trace sink under the mock LLM FIRST,
-        # before any side effect (trace-file clearing, .env rewrite, Postgres,
+        # before any side effect (trace-file clearing, .env rewrite,
         # data wipe). __main__ refuses this too; this catches programmatic
         # QAConfig callers that bypass the CLI.
         if self.config.mock_llm and (self.config.live_lens or self.config.federation_delivery):
@@ -920,10 +574,6 @@ class APIServerManager:
             self.console.print("[yellow][WARN] Server already running[/yellow]")
             return True
 
-        # For live mode, clear wakeup state for fresh 5-step wakeup
-        if self.config.live_api_key:
-            self._clear_wakeup_state()
-
         # Always clear trace files to ensure validation reflects current run
         self._clear_trace_files()
 
@@ -931,16 +581,6 @@ class APIServerManager:
         if not _ensure_env_file(self.console, mock_llm=self.config.mock_llm):
             self.console.print("[red][FAIL] Failed to create .env - cannot proceed[/red]")
             return False
-
-        # Auto-start PostgreSQL container if using postgres backend
-        if self.database_backend == "postgres":
-            if not _start_postgres_container(self.console):
-                self.console.print("[red][FAIL] Failed to start PostgreSQL - cannot proceed[/red]")
-                return False
-            # Wipe PostgreSQL databases if --wipe-data is set
-            if self.config.wipe_data:
-                if not _wipe_postgres_databases(self.console):
-                    self.console.print("[yellow][WARN] PostgreSQL wipe failed, continuing anyway[/yellow]")
 
         # Start mock logshipper to receive accord traces (unless using live lens)
         if self.config.live_lens:
@@ -950,10 +590,6 @@ class APIServerManager:
             self.console.print("[cyan] Enabling accord_metrics adapter for live trace capture[/cyan]")
             self.mock_logshipper = None
         else:
-            # Per-backend port + per-backend output dir so parallel SQLITE
-            # and POSTGRES runs don't collide on either the network port or
-            # the trace filename (FSD scoring trace dedup uses a hash that
-            # collides cross-backend; the backend dir is what disambiguates).
             self.mock_logshipper = MockLogshipperServer(
                 port=self._mock_logshipper_port,
                 output_dir=self.qa_reports_dir,
@@ -961,7 +597,7 @@ class APIServerManager:
             if self.mock_logshipper.start():
                 self.console.print(
                     f"[cyan]📡 Mock logshipper started at {self.mock_logshipper.endpoint_url} "
-                    f"→ qa_reports/{self.database_backend}/[/cyan]"
+                    f"→ {TRACES_DIR}/[/cyan]"
                 )
             else:
                 self.console.print("[yellow][WARN] Could not start mock logshipper[/yellow]")
@@ -1003,23 +639,15 @@ class APIServerManager:
         env.setdefault("CIRIS_DISABLE_TASK_APPEND", "1")
         # Emit the auth-service [AUTH SERVICE DEBUG] traces at INFO so a
         # CI/QA INFO-level capture records which key_id validate_api_key
-        # sought and which key_ids _api_keys actually held — the decisive
-        # evidence for the --parallel-backends "Invalid API key" 401s.
+        # sought and which key_ids _api_keys actually held.
         env.setdefault("CIRIS_AUTH_DEBUG", "1")
         # Pin the server-side interact() response-correlation window for
         # QA. (Production derives it from the LLM budget since #1186 —
         # 195s hosted / 900s local; it was once 55s, the ceiling that
         # returned "Still processing".) A module's SERVER_ENV overrides
-        # this generic default (apply_module_server_env). Under the
-        # --parallel-backends matrix (two agent stacks sharing a CI
-        # runner) the agent's ASPDMA loop legitimately takes 60-90s,
-        # and the air-test stall we keep seeing on the postgres leg
-        # is the SERVER giving up at 55s before the client even
-        # times out. Bumping to 180s gives parallel-backend headroom
-        # while still acting as a circuit breaker if the agent really
-        # hangs. The client-side timeouts in air / context_enrichment
-        # tests are already sized above this (140s / 240s under
-        # CIRIS_QA_PARALLEL_BACKENDS=1).
+        # this generic default (apply_module_server_env). On a busy CI
+        # runner the agent's ASPDMA loop legitimately takes 60-90s. 180s
+        # is above that and still a circuit breaker if the agent hangs.
         env.setdefault("CIRIS_API_INTERACTION_TIMEOUT", "180")
 
         # Ensure CIRIS_MOCK_LLM matches our config (unset if not using mock)
@@ -1173,44 +801,19 @@ class APIServerManager:
                 f"[yellow]SERVER_ENV conflicts across modules (last-write-wins): " f"{conflicts}[/yellow]"
             )
 
-        # Set backend-specific log directory to avoid symlink collisions
-        # But preserve existing CIRIS_LOG_DIR if set (for multi-occurrence)
+        # A log directory of the runner's own, unless the caller names one
         if "CIRIS_LOG_DIR" in env:
             log_dir = env["CIRIS_LOG_DIR"]
             self.console.print(f"[dim]Log directory: {log_dir} (from environment)[/dim]")
         else:
-            log_dir = f"logs/{self.database_backend}"
+            log_dir = str(LOG_DIR)
             env["CIRIS_LOG_DIR"] = log_dir
             self.console.print(f"[dim]Log directory: {log_dir}[/dim]")
 
-        # Set database URL based on backend
-        if self.database_backend == "postgres":
-            env["CIRIS_DB_URL"] = self.config.postgres_url
-            self.console.print(f"[dim]Using PostgreSQL: {self.config.postgres_url.split('@')[0]}@...[/dim]")
-        else:
-            # SQLite is the default, no need to set CIRIS_DB_URL
-            self.console.print(f"[dim]Using SQLite (default)[/dim]")
-
-        # Per-backend Edge (Reticulum) listen port. Under --parallel-backends
-        # both legs otherwise race for 0.0.0.0:4242; the loser's Edge init
-        # fails "Address already in use", its federation signer key never
-        # registers with persist, and EVERY lens-core trace seal then fails
-        # verify_unknown_key (the whole trace pipeline silently dies for
-        # that leg). Respect an operator override if one is set.
-        # 4243 IS NOT AVAILABLE FOR THIS. It is the node's fixed HTTP port —
-        # node_fold serves federation/self/accord/auth/config/health there. The
-        # postgres leg used to take it, so the edge runtime bound 4243 first and
-        # the node could never have it: every /v1/auth call on that leg answered
-        # 502 for the whole run while sqlite passed the identical suite. One
-        # collision fixed by walking into another.
-        if "CIRIS_EDGE_LISTEN_ADDR" not in env:
-            edge_port = 4242 if self.database_backend != "postgres" else 4244
-            assert edge_port != NODE_HTTP_PORT, (
-                f"edge port {edge_port} collides with the node's fixed HTTP port "
-                f"{NODE_HTTP_PORT} — the node never binds and every auth call 502s"
-            )
-            env["CIRIS_EDGE_LISTEN_ADDR"] = f"0.0.0.0:{edge_port}"
-            self.console.print(f"[dim]Edge listen addr: 0.0.0.0:{edge_port} (per-backend)[/dim]")
+        # Edge's (Reticulum's) listen port. Respect an operator override if one is set.
+        # 4243 IS NOT AVAILABLE FOR THIS. It is the node's fixed HTTP port: when Edge took it,
+        # the node could never have it and every /v1/auth call answered 502.
+        env.setdefault("CIRIS_EDGE_LISTEN_ADDR", "0.0.0.0:4242")
 
         # Set billing configuration from QAConfig if enabled
         if self.config.billing_enabled:
@@ -1380,7 +983,7 @@ class APIServerManager:
             # bundles only ever held hashed traces (no full text).
             trace_level = "generic" if (model_eval_requested or safety_battery_requested) else "detailed"
             env["CIRIS_ACCORD_METRICS_TRACE_LEVEL"] = trace_level
-            # Point the substrate's local-tee stream at qa_reports/<backend>/ for
+            # Point the substrate's local-tee stream at qa_reports/qa/ for
             # ANY accord_metrics-enabled run — not only federation-delivery ones.
             # accord_metrics_tests.py reads <instance>/lens-batch-<seq>.json from
             # exactly this dir (see AccordMetricsTests.qa_reports_dir, wired from
@@ -1445,7 +1048,7 @@ class APIServerManager:
                 # substrate seals straight into persist. The lens-core
                 # local tee (lens-batch-*.json under a per-instance subdir)
                 # is now THE on-disk stream accord_metrics_tests.py reads,
-                # so point it at this backend's qa_reports/ namespace.
+                # so point it there.
                 if "CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR" not in env:
                     self.qa_reports_dir.mkdir(parents=True, exist_ok=True)
                     env["CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR"] = str(self.qa_reports_dir)
@@ -1491,13 +1094,11 @@ class APIServerManager:
         # Start server process
         try:
             # Open log file to capture console output (includes early startup logs)
-            # Save to logs/{backend}/ so it's discoverable alongside other logs
-            log_dir_path = Path(f"logs/{self.database_backend}")
-            log_dir_path.mkdir(parents=True, exist_ok=True)
-            console_log_path = str(log_dir_path / "console.log")
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            console_log_path = str(LOG_DIR / "console.log")
             self._console_log_path = console_log_path  # Store for reference in error messages
             self.console.print(f"[dim] Console log: {console_log_path}[/dim]")
-            self.console.print(f"[dim] CIRIS log: logs/{self.database_backend}/latest.log[/dim]")
+            self.console.print(f"[dim] CIRIS log: {LOG_DIR}/latest.log[/dim]")
             self.console.print(f"[dim] Command: {' '.join(cmd)}[/dim]")
 
             # Use PTY for stdout - the Rust FFI code crashes when stdout is not a TTY
@@ -1653,20 +1254,11 @@ class APIServerManager:
         RESUME cycle: it loads post-setup adapters, initializes the LLM service,
         and only then reaches WORK state. /v1/system/health flips to 200 once
         the FastAPI app is mounted, but /v1/auth/login can still hang for the
-        duration of resume because the auth_service is wired late in resume on
-        some backends.
+        duration of resume because the auth_service is wired late in resume.
 
-        Empirically observed timings (mock-llm, GitHub Actions runner):
-          - sqlite resume:    < 1 s
-          - postgres resume:  ~10-12 s (multi-table migration handover via persist)
-
-        Pre-fix this function called requests.post(..., timeout=5) exactly once
-        — postgres routinely tripped the timeout, raised a ReadTimeout, and the
-        whole QA backend was declared failed (#796 review observed this as a
-        deterministic CI failure during the duplicate Build-and-Deploy run on
-        9cc15f1, not a flake). Now we retry until either the server returns a
-        non-transient response or the overall server_startup_timeout budget is
-        exhausted — the same budget _is_server_running honors.
+        So we retry until either the server returns a non-transient response or
+        the overall server_startup_timeout budget is exhausted — the same budget
+        _is_server_running honors (#796).
         """
         deadline = start_time + self.config.server_startup_timeout
         attempt = 0
@@ -1681,7 +1273,7 @@ class APIServerManager:
                         "username": self.config.admin_username,
                         "password": admin_password,
                     },
-                    timeout=10,  # Generous per-attempt cap — handles slow postgres resume
+                    timeout=10,  # Generous per-attempt cap — handles a slow resume
                 )
                 last_status = auth_response.status_code
                 if auth_response.status_code == 200:
@@ -1985,7 +1577,7 @@ class APIServerManager:
         # reached WORK" bug used to require downloading artifacts and grep'ing
         # by hand; surfacing all ERROR/CRITICAL lines here makes it visible
         # right in the step log.
-        incidents_path = Path(f"logs/{self.database_backend}/incidents_latest.log")
+        incidents_path = LOG_DIR / "incidents_latest.log"
         if incidents_path.exists():
             try:
                 content = incidents_path.read_text(errors="ignore")
@@ -2046,7 +1638,7 @@ class APIServerManager:
                 # Process died - read error from console log file
                 exit_code = self.process.returncode
                 error_output = ""
-                console_log_path = getattr(self, "_console_log_path", f"logs/{self.database_backend}/console.log")
+                console_log_path = getattr(self, "_console_log_path", str(LOG_DIR / "console.log"))
                 try:
                     with open(console_log_path, "r") as f:
                         # Read last 1000 chars to find error
@@ -2059,8 +1651,8 @@ class APIServerManager:
                 self.console.print(f"[red][FAIL] Server process died (exit code: {exit_code})[/red]")
                 self.console.print(f"[yellow] Troubleshooting info:[/yellow]")
                 self.console.print(f"[dim]   Console log: {console_log_path}[/dim]")
-                self.console.print(f"[dim]   CIRIS log: logs/{self.database_backend}/latest.log[/dim]")
-                self.console.print(f"[dim]   Incidents: logs/{self.database_backend}/incidents_latest.log[/dim]")
+                self.console.print(f"[dim]   CIRIS log: {LOG_DIR}/latest.log[/dim]")
+                self.console.print(f"[dim]   Incidents: {LOG_DIR}/incidents_latest.log[/dim]")
                 if error_output:
                     # Show last few lines of output
                     lines = error_output.strip().split("\n")[-15:]
@@ -2068,7 +1660,7 @@ class APIServerManager:
                     for line in lines:
                         self.console.print(f"[dim]{line}[/dim]")
                 # Also check incidents log
-                incidents_log = Path(f"logs/{self.database_backend}/incidents_latest.log")
+                incidents_log = LOG_DIR / "incidents_latest.log"
                 if incidents_log.exists():
                     try:
                         with open(incidents_log, "r") as f:

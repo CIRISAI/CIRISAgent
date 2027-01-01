@@ -253,10 +253,10 @@ def main():
     latest_log = log_dir / "incidents_latest.log"
 
     if not latest_log.exists():
-        # Find in sqlite subdirectory
-        sqlite_logs = list((log_dir / "sqlite").glob("incidents_*.log"))
-        if sqlite_logs:
-            latest_log = max(sqlite_logs, key=lambda p: p.stat().st_mtime)
+        # Where the QA runner has them
+        qa_logs = list((log_dir / "qa").glob("incidents_*.log"))
+        if qa_logs:
+            latest_log = max(qa_logs, key=lambda p: p.stat().st_mtime)
         else:
             # Try root logs directory
             root_logs = list(log_dir.glob("incidents_*.log"))

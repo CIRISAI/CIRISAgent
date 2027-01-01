@@ -12,8 +12,6 @@ import json
 import logging
 import os
 import re
-import subprocess
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -26,7 +24,7 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from .config import QAConfig, QAModule, QATestCase
+from .config import LOG_DIR, QAConfig, QAModule, QATestCase
 from .modules.filter_test_helper import FilterTestHelper
 from .modules.interact_outcome import interact_non_reply, reply_problem
 from .server import APIServerManager
@@ -38,7 +36,7 @@ logger = logging.getLogger(__name__)
 # Incident-log lines that are EXPECTED during a QA run and must not fail it.
 #
 # ONE list, used by all three readers (the WARNING-flood detector, the
-# per-backend surfacer, and the incidents gate). It was three separate
+# surfacer, and the incidents gate). It was three separate
 # literals that had drifted to 26 / 14 / 27 entries — and the 14-entry copy
 # was the one the GATE used, so the gate failed on exactly the lines the
 # other two knew to ignore: qa_manifest_test_, Invalid target state,
@@ -69,12 +67,8 @@ EXPECTED_QA_INCIDENT_PATTERNS = [
     "MANIFEST_CACHE MISS",
     # CIRISVerify's file-integrity periodic re-check fails in CI
     # because CI runs against the working tree, not a registry-
-    # published build. The re-check fires every ~3 minutes and on
-    # 2026-05-28 (run 26608575466) the SQLite-vs-Postgres timing
-    # diff made the third re-check land inside the SQLite test
-    # window while Postgres just missed it — flaking the SQLite
-    # backend. Both backends always produce ≥2 of these per run.
-    # Environmental; tracked at CIRISAgent#836.
+    # published build. The re-check fires every ~3 minutes, so every
+    # run has some. Environmental; tracked at CIRISAgent#836.
     "check_full: manifest integrity verification FAILED",
     # QA/CI hosts have no TPM and no hardware Ed25519 key, so the
     # CIRISVerify FFI key probe + TPM TCTI context creation log
@@ -323,49 +317,29 @@ class QARunner:
                 self.config.adapter = joined
                 self.console.print(f"[dim]Auto-configured adapters: {joined}[/dim]")
 
-        # Determine database backends to test
-        if self.config.database_backends is None:
-            self.database_backends = ["sqlite"]  # Default to SQLite only
-        else:
-            self.database_backends = self.config.database_backends
+        # Copy the CLI config, overriding ONLY what the server manager needs
+        # otherwise. dataclasses.replace ensures every OTHER field — present
+        # and future — flows through automatically. (A field-by-field
+        # QAConfig(...) silently dropped any newly added field: model_eval
+        # filters and safety_battery_lang each hit it, and safety_battery_limit
+        # hit it again.)
+        import dataclasses
 
-        # Create server managers for each backend
-        self.server_managers: Dict[str, APIServerManager] = {}
-        for backend in self.database_backends:
-            port = self.config.api_port if backend == "sqlite" else self.config.postgres_api_port
-            # Copy the CLI config, overriding ONLY the backend-specific
-            # fields. dataclasses.replace ensures every OTHER field — present
-            # and future — flows through automatically. (The previous
-            # field-by-field QAConfig(...) enumeration silently dropped any
-            # newly added field: model_eval filters and safety_battery_lang
-            # each hit it before, and safety_battery_limit hit it again.)
-            import dataclasses
-
-            backend_config = dataclasses.replace(
-                self.config,
-                base_url=f"http://localhost:{port}",
-                api_port=port,
-                database_backends=None,  # Don't pass this recursively
-                # staged_env is deliberately RESET (matching the historical
-                # field-by-field copy, which always dropped it): the server
-                # manager launches `python main.py` from the checkout, and
-                # the staged job's byte-parity hash gate guarantees the tree
-                # equals the wheel. Inheriting it flips the launch onto the
-                # staged `ciris-server` console script, which fails with
-                # "No module named 'main'" in CI (latent script bug).
-                staged_env=None,
-            )
-            self.server_managers[backend] = APIServerManager(
-                backend_config, database_backend=backend, modules=self.modules
-            )
-
-        # For backward compatibility, keep a reference to the first server manager
-        self.server_manager = self.server_managers[self.database_backends[0]]
-
-        # For single-backend runs, update self.config to use the backend-specific config
-        # This ensures all test execution uses the correct base_url/port
-        if len(self.database_backends) == 1:
-            self.config = self.server_manager.config
+        server_config = dataclasses.replace(
+            self.config,
+            base_url=f"http://localhost:{self.config.api_port}",
+            # staged_env is deliberately RESET (matching the historical
+            # field-by-field copy, which always dropped it): the server
+            # manager launches `python main.py` from the checkout, and
+            # the staged job's byte-parity hash gate guarantees the tree
+            # equals the wheel. Inheriting it flips the launch onto the
+            # staged `ciris-server` console script, which fails with
+            # "No module named 'main'" in CI (latent script bug).
+            staged_env=None,
+        )
+        self.server_manager = APIServerManager(server_config, modules=self.modules)
+        # All test execution uses the same base_url/port as the server.
+        self.config = self.server_manager.config
 
         self.results: Dict[str, Dict] = {}
         self._startup_incidents_position = 0
@@ -378,26 +352,14 @@ class QARunner:
         """Run QA tests for specified modules."""
         # Expand `all` / `all_1` / `all_2` so the HTTP/SDK routing split
         # below runs SDK modules too. Idempotent — __init__ already expanded
-        # self.modules, but run() may be called directly (and is, per-backend,
-        # by _run_parallel_backends).
+        # self.modules, but run() may be called directly.
         modules = _expand_module_aggregates(modules)
 
-        # Multi-backend always routes through subprocess isolation (in-process
-        # sequential mode cross-contaminates auth/server state). Whether the
-        # isolated children run one-at-a-time (default; the node-folded
-        # substrate binds host-wide :4242/:4243 — all_1 RCA 2026-07-20) or
-        # concurrently (--parallel-backends) is decided inside.
-        if len(self.database_backends) > 1:
-            return self._run_parallel_backends(modules)
-
-        # Single backend execution (original flow)
         start_time = time.time()
 
         self.console.print(
             Panel.fit(
-                "[bold cyan]CIRIS QA Test Runner[/bold cyan]\n"
-                f"Database: {self.database_backends[0]}\n"
-                f"Modules: {', '.join(m.value for m in modules)}",
+                "[bold cyan]CIRIS QA Test Runner[/bold cyan]\n" f"Modules: {', '.join(m.value for m in modules)}",
                 title="🧪 Starting QA Tests",
             )
         )
@@ -610,36 +572,6 @@ class QARunner:
             else:
                 success = self._run_sequential(all_tests) and success
 
-        # Run TRUE multi-occurrence integration test if requested
-        if QAModule.MULTI_OCCURRENCE in modules:
-            from .modules.multi_occurrence_tests import MultiOccurrenceTestModule
-
-            self.console.print("\n" + "=" * 80)
-            self.console.print("[bold cyan] RUNNING TRUE MULTI-OCCURRENCE INTEGRATION TEST[/bold cyan]")
-            self.console.print("=" * 80)
-
-            # This test spawns 2 separate runtimes and tests coordination
-            mo_result = MultiOccurrenceTestModule.run_true_multi_occurrence_integration_test(self)
-
-            # Store result
-            self.results["multi_occurrence::integration_test"] = _with_status(
-                {
-                    "success": mo_result["success"],
-                    "error": "; ".join(mo_result.get("errors", [])) or None,
-                    "details": mo_result.get("details", {}),
-                    "errors": mo_result.get("errors", []),
-                    "duration": 0.0,
-                }
-            )
-
-            if not mo_result["success"]:
-                success = False
-                self.console.print(
-                    f"[red][FAIL] Multi-occurrence integration test failed: {mo_result.get('errors')}[/red]"
-                )
-            else:
-                self.console.print("[green][OK] Multi-occurrence integration test passed![/green]")
-
         # Run SDK-based tests
         if sdk_test_modules:
             sdk_success = self._run_sdk_modules(sdk_test_modules)
@@ -729,7 +661,7 @@ class QARunner:
             self.console.print("\n[bold green][OK] No critical incidents - tests completed cleanly![/bold green]")
 
         # ALWAYS print log location reminders - helpful for debugging
-        log_dir = f"logs/{self.server_manager.database_backend}"
+        log_dir = LOG_DIR
         self.console.print("\n[cyan] Log Locations:[/cyan]")
         self.console.print(f"[dim]   • Console (early startup): {log_dir}/console.log[/dim]")
         self.console.print(f"[dim]   • Full logs: {log_dir}/latest.log[/dim]")
@@ -803,9 +735,7 @@ class QARunner:
 
         Returns list of task appending warnings found.
         """
-        # Check database backend to determine correct log path
-        backend = getattr(self.server_manager, "database_backend", "sqlite")
-        main_log = Path(f"logs/{backend}/latest.log")
+        main_log = LOG_DIR / "latest.log"
 
         if not main_log.exists():
             return []
@@ -934,7 +864,7 @@ class QARunner:
     def _incidents_log_path(self) -> Path:
         """Path to the incidents log the running server actually writes to.
 
-        Backend runs write to ``logs/{backend}/incidents_latest.log`` — NOT
+        The runner's server writes to ``logs/qa/incidents_latest.log`` — NOT
         the stale top-level ``logs/incidents_latest.log``. Watching the wrong
         file is why agent ERROR/CRITICAL incidents raised during testing went
         undetected and runs reported "no incidents" when they should have
@@ -943,15 +873,11 @@ class QARunner:
         # getattr on config too: the gate tests build a bare QARunner via __new__.
         explicit = getattr(getattr(self, "config", None), "incidents_log_path", None)
         if explicit:
-            # A backend we did not start (a phone's, a desktop app's) writes
+            # An agent we did not start (a phone's, a desktop app's) writes
             # wherever it lives; the caller tells us where. Existence is still
             # checked by the gate -- an absent file fails the run, as always.
             return Path(explicit)
-        server_manager = getattr(self, "server_manager", None)
-        backend = getattr(server_manager, "database_backend", None) if server_manager else None
-        if backend:
-            return Path(f"logs/{backend}/incidents_latest.log")
-        return Path("logs/incidents_latest.log")
+        return LOG_DIR / "incidents_latest.log"
 
     def _record_startup_incidents_position(self):
         """Record the incidents log position at startup for comparison."""
@@ -972,14 +898,11 @@ class QARunner:
         report clean.
 
         This used to `return False` — no log, therefore no incidents, therefore
-        PASS. That made the whole gate a coin flip, and it was observed twice: on
-        2.9.13's main run the sqlite leg found the log and failed while postgres
-        printed "NO INCIDENTS LOG FOUND" and passed; on the re-run the two legs
-        SWAPPED. Both runs had 100% test success on both backends and identical
-        expected, test-induced errors. Which leg failed depended only on which
-        one's file existed.
+        PASS. That made the whole gate a coin flip, and it was observed twice
+        (2.9.13): two runs of the same tests with the same expected errors, one
+        failed and one passed, depending only on whose file existed.
 
-        The consequence is worse than a flaky red: a leg that passes because the
+        The consequence is worse than a flaky red: a run that passes because the
         log is absent certifies a run nobody checked. Every green Staged QA in
         this repo's history is therefore only as trustworthy as the file having
         been there, and we cannot tell after the fact which ones were.
@@ -994,13 +917,12 @@ class QARunner:
             )
             self.console.print(
                 f"[red]   expected : {incidents_log.resolve()}[/red]\n"
-                f"[red]   backend  : {getattr(getattr(self, 'server_manager', None), 'database_backend', '<unknown>')}[/red]\n"
                 "[red]   WHY: this gate reads that file to decide whether the agent raised "
                 "ERROR/CRITICAL during testing. With no file there is nothing to read, so a "
                 "'pass' would mean 'not checked', not 'clean'.[/red]\n"
-                "[red]   FIX: confirm the server started and configured file logging for this "
-                "backend (logs/<backend>/incidents_latest.log is created at startup). A run that "
-                "cannot be checked is a failed run, not a clean one.[/red]"
+                "[red]   FIX: confirm the server started and configured file logging (the file "
+                "is created at startup). A run that cannot be checked is a failed run, not a clean "
+                "one.[/red]"
             )
             # Distinguish "could not check" from "checked and found incidents" —
             # they need different debugging and must not read alike.
@@ -1099,8 +1021,7 @@ class QARunner:
 
         A test that logs out, refreshes, revokes, or otherwise corrupts the
         session token leaves EVERY later test 401-ing far from the real
-        culprit (the diffuse "Invalid API key" failures seen under
-        --parallel-backends). This gate runs one cheap check — GET
+        culprit. This gate runs one cheap check — GET
         /v1/auth/me — right after each test/module: on a non-200 it fails
         LOUDLY, naming the exact step that just ran, then re-authenticates so
         the rest of the run still produces signal. The loud line makes the
@@ -1154,12 +1075,9 @@ class QARunner:
                 self.token = response.json()["access_token"]
                 self.console.print("[green][OK] Authentication successful[/green]")
                 # Diagnostic: which URL this _authenticate() hit and the
-                # token suffix it yielded — to catch a base_url cross under
-                # --parallel-backends (a child authenticating against the
-                # other backend's server).
+                # token suffix it yielded.
                 print(
-                    f"QA_AUTH_TRACE backend={self.database_backends} "
-                    f"login_url={self.config.base_url}/v1/auth/login "
+                    f"QA_AUTH_TRACE login_url={self.config.base_url}/v1/auth/login "
                     f"token_suffix=...{(self.token or '')[-12:]}",
                     flush=True,
                 )
@@ -1189,11 +1107,10 @@ class QARunner:
         self.console.print("[bold cyan] Trace admission (this node)[/bold cyan]")
         self.console.print("=" * 60)
 
-        backend = self.database_backends[0] if getattr(self, "database_backends", None) else "sqlite"
-        log_path = Path(f"logs/{backend}/latest.log")
+        log_path = LOG_DIR / "latest.log"
         if not log_path.exists():
             # In containerized runs the latest.log symlink may not be created.
-            candidates = sorted(Path(f"logs/{backend}").glob("ciris_agent_*.log"))
+            candidates = sorted(LOG_DIR.glob("ciris_agent_*.log"))
             if candidates:
                 log_path = candidates[-1]
         try:
@@ -1615,14 +1532,10 @@ class QARunner:
                 if not _module_needs_server:
                     yield None
                     return
-                # use_auth_store=False is REQUIRED for --parallel-backends.
                 # The SDK's AuthStore is a shared filesystem cache
-                # (~/.ciris/auth.json); two backend legs running concurrently
-                # do read-modify-write on that one file and corrupt/cross
-                # each other's tokens → "Invalid API key" 401s on whichever
-                # leg loses the race (adapter_autoload/config/availability/
-                # context_enrichment). QA always sets the token explicitly,
-                # so the store is pure downside — disable it entirely.
+                # (~/.ciris/auth.json), where another run on this machine can
+                # leave its token. QA always sets the token explicitly, so the
+                # store is pure downside — disable it entirely.
                 async with CIRISClient(
                     base_url=self.config.base_url,
                     timeout=sdk_timeout,
@@ -1647,8 +1560,7 @@ class QARunner:
 
                 # Instantiate and run test module
                 # Special handling for AccordMetricsTests - pass live_lens config +
-                # backend-namespaced trace dir (qa_reports/<backend>/) so parallel
-                # backends don't clobber each other's hash-keyed trace files.
+                # the trace dir the server writes to.
                 if module == QAModule.ACCORD_METRICS:
                     test_instance = test_class(
                         client,
@@ -2574,465 +2486,3 @@ class QARunner:
 
         if module_results:
             self.console.print(f"[dim] Updated QA status for {len(module_results)} module(s)[/dim]")
-
-    def _run_multiple_backends(self, modules: List[QAModule]) -> bool:
-        """Run QA tests against multiple database backends sequentially."""
-        start_time = time.time()
-
-        self.console.print(
-            Panel.fit(
-                "[bold cyan]CIRIS QA Test Runner - Multi-Backend Mode[/bold cyan]\n"
-                f"Backends: {', '.join(self.database_backends)}\n"
-                f"Modules: {', '.join(m.value for m in modules)}",
-                title="🧪 Starting Multi-Backend QA Tests",
-            )
-        )
-
-        backend_results = {}
-        all_success = True
-
-        # Run tests for each backend sequentially
-        for backend in self.database_backends:
-            self.console.print(f"\n{'=' * 80}")
-            self.console.print(f"[bold cyan] Testing {backend.upper()} Backend[/bold cyan]")
-            self.console.print(f"{'=' * 80}\n")
-
-            # Create a new runner instance for this backend with the correct server manager
-            # Use the backend's server manager config which has the correct port
-            backend_config = self.server_managers[backend].config
-            backend_runner = QARunner(backend_config, modules=modules)
-            backend_runner.database_backends = [backend]
-            backend_runner.server_manager = self.server_managers[backend]
-            backend_runner.server_managers = {backend: self.server_managers[backend]}
-
-            # Run tests for this backend
-            success = backend_runner.run(modules)
-            backend_results[backend] = {
-                "success": success,
-                "results": backend_runner.results,
-            }
-
-            if not success:
-                all_success = False
-
-        # Print combined summary
-        elapsed = time.time() - start_time
-        self.console.print(f"\n\n{'=' * 80}")
-        self.console.print("[bold cyan] MULTI-BACKEND TEST SUMMARY[/bold cyan]")
-        self.console.print(f"{'=' * 80}\n")
-
-        # Create comparison table
-        table = Table(title="Backend Comparison")
-        table.add_column("Backend", style="cyan")
-        table.add_column("Status", style="bold")
-        table.add_column("Passed", style="green")
-        table.add_column("Failed", style="red")
-        table.add_column("Total", style="white")
-
-        for backend, data in backend_results.items():
-            results = data["results"]
-            passed = sum(1 for r in results.values() if r.get("success", False))
-            failed = len(results) - passed
-            total = len(results)
-            status = "✅" if data["success"] else "❌"
-
-            table.add_row(backend.upper(), status, str(passed), str(failed), str(total))
-
-        self.console.print(table)
-
-        self.console.print(f"\n[dim]Total Duration: {elapsed:.2f}s[/dim]")
-
-        # Print log locations for each backend
-        self.console.print("\n[cyan] Log Locations:[/cyan]")
-        for backend in self.database_backends:
-            self.console.print(f"[dim]   • {backend}: logs/{backend}/latest.log[/dim]")
-            self.console.print(f"[dim]   • {backend} incidents: logs/{backend}/incidents_latest.log[/dim]")
-
-        if all_success:
-            self.console.print("\n[bold green][OK] All backends passed all tests![/bold green]")
-        else:
-            failed_backends = [b for b, d in backend_results.items() if not d["success"]]
-            self.console.print(f"\n[bold red][FAIL] Some backends failed: {', '.join(failed_backends)}[/bold red]")
-
-        return all_success
-
-    def _run_parallel_backends(self, modules: List[QAModule]) -> bool:
-        """Run QA tests against multiple database backends — each in its own
-        isolated SUBPROCESS, concurrently.
-
-        Each backend formerly ran as a thread inside this process. Two full
-        QA stacks sharing one Python interpreter cross-contaminate
-        process-global state: a sqlite leg was proven, via the
-        [AUTH SERVICE DEBUG] traces, to send the postgres leg's API key →
-        "Invalid API key" 401s on whichever leg lost the race. A separate
-        subprocess per backend has zero shared mutable state — the cross is
-        structurally impossible. Each child is a plain single-backend
-        qa_runner invocation.
-
-        CONCURRENCY (2026-07-20 all_1 RCA): subprocess isolation covers
-        in-process state, but the node-folded substrate binds HOST-wide
-        singletons — :4242 (reticulum transport), :4243 (node read-API,
-        not configurable, CIRISServer#303) — and both legs share
-        CIRIS_HOME's data/edge identity. Two legs running at the same time
-        therefore cross-contaminate at the host level: the :4242 bind loser's
-        node_fold reuses the winner's :4243 node → foreign signing key →
-        every capture fails verify_unknown_key. So concurrency is OPT-IN:
-        children run one-at-a-time unless config.parallel_backends is set
-        (--parallel-backends), which is only sound once the substrate
-        supports per-instance listen addrs.
-        """
-        import subprocess
-        import sys
-
-        start_time = time.time()
-
-        sequential = not getattr(self.config, "parallel_backends", False)
-        mode_label = "sequential, isolated subprocesses" if sequential else "parallel, isolated subprocesses"
-
-        self.console.print(
-            Panel.fit(
-                f"[bold cyan]CIRIS QA Test Runner - Multi-Backend Mode ({mode_label})[/bold cyan]\n"
-                f"Backends: {', '.join(self.database_backends)}\n"
-                f"Modules: {', '.join(m.value for m in modules)}",
-                title="🧪 Starting Multi-Backend QA Tests",
-            )
-        )
-
-        backend_port = {
-            b: (self.config.api_port if b == "sqlite" else self.config.postgres_api_port)
-            for b in self.database_backends
-        }
-
-        # Rebuild each child's argv from THIS process's argv — faithfully
-        # forwarding every flag — with the multi-backend / parallel flags
-        # rewritten to one isolated single-backend run on its own port.
-        parent_argv = sys.argv[1:]
-
-        def _child_argv(backend: str) -> List[str]:
-            out: List[str] = []
-            skip = 0
-            for idx, tok in enumerate(parent_argv):
-                if skip > 0:
-                    skip -= 1
-                    continue
-                if tok == "--parallel-backends":
-                    continue
-                if tok in ("--database-backends", "--port", "--url", "--report-dir"):
-                    nxt = idx + 1
-                    while nxt < len(parent_argv) and not parent_argv[nxt].startswith("-"):
-                        skip += 1
-                        nxt += 1
-                    continue
-                out.append(tok)
-            # --port sets api_port (the server's listen port); --url sets
-            # base_url (where the QA client SENDS requests). They are
-            # independent — passing only --port left base_url at the default
-            # :8080, so the postgres child's client targeted the sqlite
-            # child's server. Both MUST point at this backend's own port.
-            port = backend_port[backend]
-            out += [
-                "--database-backends",
-                backend,
-                "--port",
-                str(port),
-                "--url",
-                f"http://localhost:{port}",
-                "--report-dir",
-                f"qa_reports/{backend}",
-            ]
-            return out
-
-        # Signal parallel-backend mode to children via env var. Two full agent
-        # stacks sharing one CI runner halve effective throughput; tests with
-        # hardcoded response/SSE timeouts (air, context_enrichment) need to
-        # scale up under this contention. Sequential / single-backend runs
-        # don't pay the penalty because the env var is unset there.
-        child_env = os.environ.copy()
-        if not sequential:
-            child_env["CIRIS_QA_PARALLEL_BACKENDS"] = "1"
-
-        # config.timeout is a PER-TEST budget; a whole backend leg runs many
-        # modules (15-25 min). Give real headroom — the GH job's own
-        # timeout-minutes is the actual outer bound.
-        leg_timeout = max(self.config.timeout * 8, 2400)
-        backend_results = {}
-
-        def _wait_leg(backend: str, proc: "subprocess.Popen[bytes]") -> None:
-            try:
-                rc = proc.wait(timeout=leg_timeout)
-                backend_results[backend] = {"success": rc == 0, "detail": f"exit {rc}"}
-                icon = "✅" if rc == 0 else "❌"
-                self.console.print(f"{icon} {backend.upper()} backend subprocess finished (exit {rc})")
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                backend_results[backend] = {"success": False, "detail": f"timeout >{leg_timeout}s"}
-                self.console.print(
-                    f"[red][FAIL] {backend.upper()} backend subprocess timed out after {leg_timeout}s[/red]"
-                )
-
-        procs = {}
-        for backend in self.database_backends:
-            child = [sys.executable, "-m", "tools.qa_runner", *_child_argv(backend)]
-            self.console.print(f"[cyan] Starting {backend.upper()} backend tests (isolated subprocess)...[/cyan]")
-            self.console.print(f"[dim]   $ {' '.join(child)}[/dim]")
-            proc = subprocess.Popen(child, env=child_env)
-            if sequential:
-                # One leg at a time: the child must EXIT (releasing :4242/:4243
-                # and the shared data/edge identity) before the next leg boots.
-                _wait_leg(backend, proc)
-            else:
-                procs[backend] = proc
-
-        if not sequential:
-            self.console.print("\n[cyan]⏳ Waiting for all backend subprocesses to complete...[/cyan]\n")
-            for backend, proc in procs.items():
-                _wait_leg(backend, proc)
-
-        all_success = all(data["success"] for data in backend_results.values())
-
-        elapsed = time.time() - start_time
-        self.console.print(f"\n\n{'=' * 80}")
-        self.console.print("[bold cyan] MULTI-BACKEND TEST SUMMARY[/bold cyan]")
-        self.console.print(f"{'=' * 80}\n")
-
-        table = Table(title="Backend Comparison (isolated subprocesses)")
-        table.add_column("Backend", style="cyan")
-        table.add_column("Status", style="bold")
-        table.add_column("Result", style="white")
-        for backend, data in backend_results.items():
-            status = "✅ PASS" if data["success"] else "❌ FAIL"
-            table.add_row(backend.upper(), status, data["detail"])
-        self.console.print(table)
-
-        self.console.print(f"\n[dim]Total Duration: {elapsed:.2f}s ({mode_label})[/dim]")
-        self.console.print("[dim]Per-backend test counts + incidents are in each subprocess's own summary above.[/dim]")
-
-        self.console.print("\n[cyan] Log Locations:[/cyan]")
-        for backend in self.database_backends:
-            self.console.print(f"[dim]   • {backend}: logs/{backend}/latest.log[/dim]")
-            self.console.print(f"[dim]   • {backend} incidents: logs/{backend}/incidents_latest.log[/dim]")
-
-        if all_success:
-            self.console.print("\n[bold green][OK] All backends passed all tests![/bold green]")
-        else:
-            failed_backends = [b for b, d in backend_results.items() if not d["success"]]
-            self.console.print(f"\n[bold red][FAIL] Some backends failed: {', '.join(failed_backends)}[/bold red]")
-
-        return all_success
-
-    def spawn_multi_occurrence_servers(
-        self, occurrence_ids: List[str], base_port: int = 9000
-    ) -> Dict[str, "APIServerManager"]:
-        """Spawn multiple API server instances with unique occurrence IDs.
-
-        Args:
-            occurrence_ids: List of occurrence IDs to spawn (e.g., ["occ1", "occ2"])
-            base_port: Base port number (each occurrence gets base_port + index)
-
-        Returns:
-            Dictionary mapping occurrence_id -> APIServerManager
-        """
-        occurrence_managers = {}
-
-        for idx, occ_id in enumerate(occurrence_ids):
-            port = base_port + idx
-
-            # Create config for this occurrence
-            occ_config = QAConfig(
-                base_url=f"http://localhost:{port}",
-                api_port=port,
-                admin_username=self.config.admin_username,
-                admin_password=self.config.admin_password,
-                timeout=self.config.timeout,
-                server_startup_timeout=self.config.server_startup_timeout,
-                mock_llm=self.config.mock_llm,
-                postgres_url=self.config.postgres_url,  # All share same DB
-            )
-
-            # Create server manager with occurrence-specific settings
-            manager = APIServerManager(occ_config, database_backend="postgres")
-            # Store occurrence ID for later use
-            manager._occurrence_id = occ_id
-
-            occurrence_managers[occ_id] = manager
-
-        return occurrence_managers
-
-    def start_occurrence(self, occurrence_id: str, manager: "APIServerManager") -> bool:
-        """Start a single occurrence with unique ID and log directory.
-
-        Args:
-            occurrence_id: Unique occurrence identifier
-            manager: APIServerManager instance
-
-        Returns:
-            True if started successfully
-        """
-        import os
-
-        # Customize environment for this occurrence
-        # Store original values to restore later
-        orig_occ_id = os.environ.get("CIRIS_OCCURRENCE_ID")
-        orig_log_dir = os.environ.get("CIRIS_LOG_DIR")
-
-        os.environ["CIRIS_OCCURRENCE_ID"] = occurrence_id
-        os.environ["CIRIS_LOG_DIR"] = f"logs/occurrence_{occurrence_id}"
-
-        try:
-            success = manager.start()
-            return success
-        finally:
-            # Restore original environment values
-            if orig_occ_id is None:
-                os.environ.pop("CIRIS_OCCURRENCE_ID", None)
-            else:
-                os.environ["CIRIS_OCCURRENCE_ID"] = orig_occ_id
-
-            if orig_log_dir is None:
-                os.environ.pop("CIRIS_LOG_DIR", None)
-            else:
-                os.environ["CIRIS_LOG_DIR"] = orig_log_dir
-
-    def query_shared_tasks_db(self) -> List[Dict]:
-        """Query shared tasks directly from PostgreSQL database.
-
-        Returns:
-            List of shared task dictionaries
-        """
-        from urllib.parse import urlparse
-
-        import psycopg2
-
-        # Parse postgres URL
-        parsed = urlparse(self.config.postgres_url)
-
-        conn = psycopg2.connect(
-            host=parsed.hostname,
-            port=parsed.port or 5432,
-            database=parsed.path.lstrip("/"),
-            user=parsed.username,
-            password=parsed.password,
-        )
-
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            SELECT task_id, agent_occurrence_id, description, status, created_at
-            FROM tasks
-            WHERE agent_occurrence_id = '__shared__'
-            ORDER BY created_at DESC
-        """
-        )
-
-        results = []
-        for row in cursor.fetchall():
-            results.append(
-                {
-                    "task_id": row[0],
-                    "occurrence_id": row[1],
-                    "description": row[2],
-                    "status": row[3],
-                    "created_at": row[4],
-                }
-            )
-
-        cursor.close()
-        conn.close()
-        return results
-
-    def query_all_wakeup_tasks_db(self) -> List[Dict]:
-        """Query ALL wakeup tasks from PostgreSQL database (any occurrence).
-
-        Returns:
-            List of wakeup task dictionaries
-        """
-        from urllib.parse import urlparse
-
-        import psycopg2
-
-        # Parse postgres URL
-        parsed = urlparse(self.config.postgres_url)
-
-        conn = psycopg2.connect(
-            host=parsed.hostname,
-            port=parsed.port or 5432,
-            database=parsed.path.lstrip("/"),
-            user=parsed.username,
-            password=parsed.password,
-        )
-
-        cursor = conn.cursor()
-
-        # Debug: Count ALL tasks first
-        cursor.execute("SELECT COUNT(*) FROM tasks")
-        total_tasks = cursor.fetchone()[0]
-        self.console.print(f"[dim]DEBUG: Total tasks in database: {total_tasks}[/dim]")
-
-        # Debug: Show sample task_ids if any exist
-        cursor.execute("SELECT task_id, agent_occurrence_id, status FROM tasks LIMIT 10")
-        sample = cursor.fetchall()
-        if sample:
-            self.console.print(f"[dim]DEBUG: Sample tasks: {sample}[/dim]")
-
-        cursor.execute(
-            """
-            SELECT task_id, agent_occurrence_id, description, status, created_at
-            FROM tasks
-            WHERE task_id LIKE 'WAKEUP%'
-            ORDER BY created_at DESC
-        """
-        )
-
-        results = []
-        for row in cursor.fetchall():
-            results.append(
-                {
-                    "task_id": row[0],
-                    "occurrence_id": row[1],
-                    "description": row[2],
-                    "status": row[3],
-                    "created_at": row[4],
-                }
-            )
-
-        cursor.close()
-        conn.close()
-        return results
-
-    def query_thoughts_by_occurrence_db(self) -> Dict[str, int]:
-        """Query thought counts grouped by occurrence from PostgreSQL.
-
-        Returns:
-            Dictionary mapping occurrence_id -> thought count
-        """
-        from urllib.parse import urlparse
-
-        import psycopg2
-
-        # Parse postgres URL
-        parsed = urlparse(self.config.postgres_url)
-
-        conn = psycopg2.connect(
-            host=parsed.hostname,
-            port=parsed.port or 5432,
-            database=parsed.path.lstrip("/"),
-            user=parsed.username,
-            password=parsed.password,
-        )
-
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            SELECT agent_occurrence_id, COUNT(*) as count
-            FROM thoughts
-            GROUP BY agent_occurrence_id
-        """
-        )
-
-        results = {}
-        for row in cursor.fetchall():
-            results[row[0]] = row[1]
-
-        cursor.close()
-        conn.close()
-        return results

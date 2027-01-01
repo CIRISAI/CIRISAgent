@@ -1,7 +1,7 @@
 """The QA runner's expected-incident list must exist exactly once.
 
 There were THREE copies of `ignore_patterns` in runner.py — one per reader (the
-WARNING-flood detector, the per-backend log surfacer, and the incidents gate).
+WARNING-flood detector, the log surfacer, and the incidents gate).
 They had drifted to 26 / 14 / 27 entries, and the 14-entry copy was the one the
 GATE used. So the gate failed on precisely the lines the other two readers
 already knew to ignore:
@@ -13,8 +13,8 @@ already knew to ignore:
     Reddit credentials are not configured               (adapter probe, no creds)
 
 Every one of those is a QA test asserting that bad input is rejected. The suite
-was failing itself for doing its job, and which backend it landed on varied by
-timing — postgres one run, sqlite the next, on the same commit.
+was failing itself for doing its job, and which run it landed on varied by
+timing, on the same commit.
 
 A QA gate that fires on its own negative tests carries no information: it is red
 whether or not anything is wrong. That is the same "instrument reports the wrong
@@ -31,7 +31,7 @@ from tools.qa_runner.runner import EXPECTED_QA_INCIDENT_PATTERNS
 
 RUNNER = Path("tools/qa_runner/runner.py")
 
-# The exact lines from the CI run that failed (run 31406599409, sqlite leg).
+# The exact lines from the CI run that failed (run 31406599409).
 CI_INCIDENT_LINES = [
     "ERROR - adapter_configuration.service - service.py:596 - Config validation failed: Configuration is empty",
     "ERROR - system.runtime - runtime.py:124 - [STATE_TRANSITION] FAIL: Invalid target state 'INVALID_STATE'",

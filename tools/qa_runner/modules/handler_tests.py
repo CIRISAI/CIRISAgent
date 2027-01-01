@@ -53,7 +53,7 @@ class HandlerTestModule:
     1. Responses indicate the correct handler was executed
     2. Audit entries exist with accurate details in all 3 locations:
        - Audit database (data/ciris_audit.db)
-       - Log files (logs/sqlite/latest.log)
+       - Log files (logs/qa/latest.log)
        - QA status file (qa_reports/qa_status.json)
 
     Uses SSE monitoring to ensure each task completes before the next test runs.

@@ -3,9 +3,8 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import pytest
 
-from tools.qa_runner.config import QAConfig
+from tools.qa_runner.config import LOG_DIR, QAConfig
 from tools.qa_runner.runner import QARunner
 
 
@@ -13,17 +12,16 @@ def _runner(tmp_path: Path, explicit: Path | None) -> QARunner:
     runner = QARunner.__new__(QARunner)  # no __init__: we only need the path logic
     runner.config = QAConfig(incidents_log_path=explicit, report_dir=tmp_path)
     runner.console = MagicMock()
-    runner.server_manager = MagicMock(database_backend="sqlite")
     return runner
 
 
-def test_explicit_path_wins_over_backend_default(tmp_path):
+def test_explicit_path_wins_over_the_runners_own(tmp_path):
     explicit = tmp_path / "pulled" / "incidents_latest.log"
     assert _runner(tmp_path, explicit)._incidents_log_path() == explicit
 
 
-def test_without_override_the_backend_default_is_unchanged(tmp_path):
-    assert _runner(tmp_path, None)._incidents_log_path() == Path("logs/sqlite/incidents_latest.log")
+def test_without_override_it_is_the_runners_own(tmp_path):
+    assert _runner(tmp_path, None)._incidents_log_path() == LOG_DIR / "incidents_latest.log"
 
 
 def test_missing_explicit_file_still_fails_closed(tmp_path):

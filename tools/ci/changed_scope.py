@@ -139,7 +139,6 @@ RULES: Tuple[Tuple[str, str], ...] = (
 
 # Build and Deploy job groups, and the areas that can affect each.
 #   unit    = Type Check, Test (8 shards), Test Summary
-#   backend = Test (persist backend = postgres)
 #   product = Staged QA, Build Wheel, Desktop Payload (5)
 #   image   = Build Docker Images
 # The unit tests and the Type Check guards read the docs and both app shells
@@ -147,7 +146,6 @@ RULES: Tuple[Tuple[str, str], ...] = (
 # an INERT change skips them.
 GROUP_AREAS: Dict[str, FrozenSet[str]] = {
     "unit": frozenset({PYTHON, TESTS, ANDROID, IOS, DOCS}),
-    "backend": frozenset({PYTHON, TESTS}),
     "product": frozenset({PYTHON}),
     "image": frozenset({PYTHON}),
 }
@@ -183,7 +181,6 @@ TEST_PARALLEL_DEFAULT = 4
 # skip the verification jobs: job-name prefix -> how many. Mirrors build.yml and
 # desktop-payload.yml; the test file checks the counts against both.
 PROOF_JOBS: Dict[str, int] = {
-    "Test (persist backend = postgres)": 1,
     "Staged QA (": 2,
     "Build Wheel": 1,
     "Desktop Payload / Desktop Payload (": 5,
@@ -529,7 +526,7 @@ def outputs(decision: Decision) -> Dict[str, str]:
     out: Dict[str, str] = {}
     if decision.main_push:
         # unit feeds SonarCloud's main-branch analysis; image publishes :main.
-        groups = {"unit": True, "image": True, "backend": not decision.main_proven, "product": not decision.main_proven}
+        groups = {"unit": True, "image": True, "product": not decision.main_proven}
         everything = not decision.main_proven
     else:
         groups = {name: everything or bool(areas & wanted) for name, wanted in GROUP_AREAS.items()}
@@ -555,7 +552,7 @@ def outputs(decision: Decision) -> Dict[str, str]:
 
 def notice(out: Dict[str, str], tree: str) -> str:
     """One line, shown on the run page and read back by ``prove_main``."""
-    keys = ("run_all", "unit", "backend", "product", "image")
+    keys = ("run_all", "unit", "product", "image")
     return f"tree={tree or 'unknown'} " + " ".join(f"{k}={out[k]}" for k in keys) + f" reason={out['reason']}"
 
 

@@ -24,7 +24,6 @@ import re
 
 import pytest
 
-from tools.qa_runner.modules.mobile.test_cases import _capture_speak_evidence  # noqa: F401
 
 
 def _scan(line: str) -> dict:

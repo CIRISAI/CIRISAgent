@@ -8,7 +8,6 @@ before creating the new one — this test pins that retention behavior.
 from __future__ import annotations
 
 import os
-import shutil
 import time
 from pathlib import Path
 from unittest.mock import MagicMock

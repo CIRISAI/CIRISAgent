@@ -10,10 +10,8 @@ three downstream legs then failed looking like product defects (CIRISAgent#1172)
 from __future__ import annotations
 
 import importlib
-from pathlib import Path
 from typing import Optional
 
-import pytest
 
 web_ui = importlib.import_module("tools.qa_runner.modules.web_ui.__main__")
 

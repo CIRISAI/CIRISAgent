@@ -79,7 +79,6 @@ hiddenimports += [
     "sqlalchemy.dialects.sqlite",
     "sqlalchemy.dialects.postgresql",
     "aiosqlite",
-    "psycopg2",
     # FastAPI / starlette / uvicorn fragments
     "uvicorn.logging",
     "uvicorn.loops.auto",

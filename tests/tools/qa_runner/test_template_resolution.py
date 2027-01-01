@@ -116,10 +116,9 @@ class TestTemplateVerification:
 
     def _srv(self, tmp_path, want: str, log_text: Optional[str]):
         s = _server(want)
-        s.database_backend = "sqlite"
         s.console = SimpleNamespace(messages=[], print=lambda m: s.console.messages.append(str(m)))
         if log_text is not None:
-            d = tmp_path / "logs" / "sqlite"
+            d = tmp_path / "logs" / "qa"
             d.mkdir(parents=True, exist_ok=True)
             (d / "latest.log").write_text(log_text, encoding="utf-8")
         return s

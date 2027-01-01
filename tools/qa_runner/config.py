@@ -11,6 +11,11 @@ if TYPE_CHECKING:
     from .modules.interact_outcome import InteractNonReply
 
 
+#: Where the agent that the runner starts writes its logs, and the traces of its run.
+LOG_DIR = Path("logs/qa")
+TRACES_DIR = Path("qa_reports/qa")
+
+
 class QAModule(Enum):
     """Available QA test modules."""
 
@@ -29,7 +34,6 @@ class QAModule(Enum):
     DSAR_TICKET_WORKFLOW = "dsar_ticket_workflow"  # DSAR ticket-based workflow testing
     BILLING = "billing"
     BILLING_INTEGRATION = "billing_integration"  # Full OAuth user billing workflow
-    MULTI_OCCURRENCE = "multi_occurrence"
     AGENT_MODE = "agent_mode"  # AgentMode GET/PUT + 256 GiB SERVER disk gate
     MESSAGE_ID_DEBUG = "message_id_debug"  # Message ID correlation debugging
     REDDIT = "reddit"  # Reddit adapter testing
@@ -134,24 +138,15 @@ ALL_MODULE_SEQUENCE = [
     # its erasure/verification tests are meaningful. That setup is not
     # reliable inside the batched matrix (observed: "No test data found",
     # "No consent found", "Verify SQL Deletion: user data still present").
-    # Special-setup module, same exclusion class as sql_external_data /
-    # multi_occurrence — run it standalone.
+    # Special-setup module, same exclusion class as sql_external_data: run it standalone.
     QAModule.BILLING,
     # NOTE: reddit is intentionally excluded — it requires live Reddit API
     # credentials (a secrets file CI does not have); its module raises
     # "Reddit secrets not found" at construction, which _run_sdk_modules
     # turns into a leg failure. Live-credential integration module — run it
     # standalone where the secrets exist.
-    # NOTE: sql_external_data AND multi_occurrence are intentionally
-    # excluded — both are special-setup modules that don't compose with the
-    # batched --parallel-backends matrix:
-    #  - sql_external_data's pre-server _setup_test_database() writes a
-    #    SQLite fixture to a shared path that races ("disk I/O error").
-    #  - multi_occurrence spawns SEPARATE agent runtimes (its own
-    #    QARunner.run() special-case, run_true_multi_occurrence_integration_
-    #    test); "Failed to start occurrence_1" under the matrix. It needs a
-    #    dedicated server lifecycle.
-    # Same exclusion class as billing_integration. Run them standalone.
+    # NOTE: sql_external_data is intentionally excluded: it makes a database of its own
+    # before the server starts. Same exclusion class as billing_integration. Run it standalone.
     # Governance / observability
     QAModule.ACCORD_METRICS,
     QAModule.AGENT_MODE,
@@ -283,14 +278,6 @@ class QAConfig:
     # tools.qa_runner.staged_env.
     staged_env: Optional[Any] = None
 
-    # Database backend configuration (for parallel testing)
-    database_backends: List[str] = None  # None = ["sqlite"], or ["sqlite", "postgres"] for parallel
-    postgres_url: str = "postgresql://ciris_test:ciris_test_password@localhost:5432/ciris_test_db"
-    postgres_api_port: int = (
-        8001  # API-server port for the postgres-backend run (NOT the PG DB port — see postgres_url)
-    )
-    parallel_backends: bool = False  # Run backend tests in parallel instead of sequentially
-
     # Live LLM configuration (--live flag)
     live_api_key: Optional[str] = None
     live_model: Optional[str] = None
@@ -378,7 +365,6 @@ class QAConfig:
         from .modules.comprehensive_api_tests import ComprehensiveAPITestModule
         from .modules.comprehensive_single_step_tests import ComprehensiveSingleStepTestModule
         from .modules.filter_tests import FilterTestModule
-        from .modules.multi_occurrence_tests import MultiOccurrenceTestModule
         from .modules.setup_tests import SetupTestModule
         from .modules.simple_single_step_tests import SimpleSingleStepTestModule
 
@@ -424,8 +410,6 @@ class QAConfig:
         elif module == QAModule.BILLING_INTEGRATION:
             # Billing integration tests use SDK client with OAuth user
             return []  # Will be handled separately by runner
-        elif module == QAModule.MULTI_OCCURRENCE:
-            return MultiOccurrenceTestModule.get_all_multi_occurrence_tests()
         elif module == QAModule.MESSAGE_ID_DEBUG:
             # Message ID debug tests use SDK client
             return []  # Will be handled separately by runner

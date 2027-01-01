@@ -62,15 +62,6 @@ attestation authored by a distinct identity) instead of the historical
 "confirm at Node A manually" note. The manual note remains the fallback when
 this stage didn't run.
 
-WATCH-ITEM carryover (#924 §2 — documented here, deliberately NOT implemented):
-  ``root-user bootstrap: store: engine is not SQLite-backed`` — seen once in
-  the full-boot QA lane (job 86572430234, 2026-07-11), suspected POSTGRES
-  lane: the fold's root-user bootstrap requires ``engine.sqlite_backend()``.
-  Never re-ran. RE-CHECK when this stage runs against ciris-server >=0.5.118;
-  if it reproduces, the fold needs a postgres-tolerant bootstrap (or a
-  documented skip). Related: on Android the bootstrap outcome line is entirely
-  unobservable (CIRISServer#277).
-
 Cross-refs: CIRISAgent#924 (this stage) · CIRISServer#258 (harness, SUCCESS) ·
 CIRISEdge#348 (responder seams) · CIRISPersist#451 / CIRISVerify#202
 (test-anchor substrate) · #919/#920 (origin, closed) · #922 (0.5.118 tracker).

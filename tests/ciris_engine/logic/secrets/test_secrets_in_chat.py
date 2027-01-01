@@ -6,6 +6,9 @@ store. The sample keys are put together here, so that no scanner takes them for 
 
 import json
 import logging
+import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +18,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 
 from ciris_engine.logic.secrets import in_chat
-from ciris_engine.logic.secrets.service import SecretsService
+from ciris_engine.logic.secrets.service import _MASTER_KEY_ENDED_WITH_ITS_PROCESS, _NO_MASTER_KEY_YET, SecretsService
 from ciris_engine.schemas.runtime.enums import SensitivityLevel
 from ciris_engine.schemas.secrets.core import SecretsDetectionConfig
 from ciris_engine.schemas.secrets.service import FilterUpdateRequest, PatternConfig
@@ -441,48 +444,103 @@ async def test_nothing_with_a_key_goes_to_a_model() -> None:
     assert OPENAI in json.dumps(messages), "the caller's own list stays as it is"
 
 
-@pytest.mark.asyncio
-async def test_after_a_restart_without_a_key_store_keys_are_found_and_usable_again(
-    persist_engine: Any, monkeypatch: pytest.MonkeyPatch
+#: What persist 63.10.1 says at the start of a new process (`test_persists_own_words` asks it)
+NONE_YET = "crypto: no active master key. Initialize via rotate_master_key first."
+ENDED = (
+    "crypto: active master key 8335fc65-1115-4b59-9c30-7b2cbe939982 has no in-memory bytes — restart cleared the "
+    "in-process key store"
+)
+OUT_OF_REACH = (
+    "hardware key path unavailable: secure storage init failed: Storage failed: the keys of ciris-persist-secrets live "
+    "in the platform's secure element or keychain, which did not open"
+)
+
+
+class _Restarted:
+    """The store as a new process finds it: one row it can't open, and a master key it can't use."""
+
+    def __init__(self, says: Any) -> None:
+        self.steps: List[str] = []
+        self.says = says
+
+    def secrets_test_encryption(self) -> bool:
+        if isinstance(self.says, str):
+            raise RuntimeError(self.says)
+        return bool(self.says)
+
+    def secrets_list_stored(self, *_args: Any) -> str:
+        gone = "forget" in self.steps
+        return json.dumps([] if gone else [{"uuid": "0b7fa271-6eb7-4b71-8cac-151778a9fba1"}])
+
+    def secrets_forget_secret(self, uuid: str, _who: str) -> None:
+        self.steps.append("forget")
+
+    def secrets_rotate_master_key(self, _bytes: Any, _who: str) -> str:
+        self.steps.append("rotate")
+        return "new key"
+
+    def secrets_reencrypt_all(self, key: str, _who: str) -> None:
+        self.steps.append(f"activate {key}")
+        self.says = True
+
+
+@pytest.mark.parametrize("says", [ENDED, NONE_YET])
+def test_after_a_restart_without_a_key_store_keys_are_found_and_usable_again(
+    says: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The master key was in the memory of the process before. Then every detection failed, and the text came back raw."""
-
-    class Restarted:
-        """The store as a new process finds it: one row it can't open, and no master key it can use."""
-
-        def __init__(self) -> None:
-            self.steps: List[str] = []
-            self.usable = False
-
-        def __getattr__(self, name: str) -> Any:
-            return getattr(persist_engine, name)
-
-        def secrets_test_encryption(self) -> bool:
-            if not self.usable:
-                raise RuntimeError("active master key is software-backed but no in-memory bytes")
-            return True
-
-        def secrets_list_stored(self, *_args: Any) -> str:
-            gone = "forget" in self.steps
-            return json.dumps([] if gone else [{"uuid": "0b7fa271-6eb7-4b71-8cac-151778a9fba1"}])
-
-        def secrets_forget_secret(self, uuid: str, _who: str) -> None:
-            self.steps.append("forget")
-
-        def secrets_rotate_master_key(self, _bytes: Any, _who: str) -> str:
-            self.steps.append("rotate")
-            return "new key"
-
-        def secrets_reencrypt_all(self, key: str, _who: str) -> None:
-            self.steps.append(f"activate {key}")
-            self.usable = True
-
-    engine = Restarted()
+    engine = _Restarted(says)
     monkeypatch.setattr("ciris_engine.logic.secrets.service._get_engine", lambda: engine)
     SecretsService(time_service=Mock())
     assert engine.steps == ["forget", "rotate", "activate new key"]
     SecretsService(time_service=Mock())
     assert len(engine.steps) == 3, "a store that works is left alone"
+
+
+@pytest.mark.parametrize("says", [OUT_OF_REACH, "database is locked", "words nobody here knows", False])
+def test_a_store_whose_key_cannot_be_reached_now_loses_nothing(
+    says: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A chip that did not answer at one start emptied the store, and answering again did not bring it back."""
+    engine = _Restarted(says)
+    monkeypatch.setattr("ciris_engine.logic.secrets.service._get_engine", lambda: engine)
+    SecretsService(time_service=Mock())
+    assert engine.steps == []
+    assert "What it holds stays" in caplog.text
+
+
+_ASKED_IN_A_PROCESS_OF_ITS_OWN = """
+import os, sys
+from ciris_engine.logic.persistence.db.core import initialize_database
+from ciris_engine.logic.persistence.models.graph import get_persist_engine
+initialize_database(sys.argv[1])
+engine = get_persist_engine()
+try:
+    print("SAID", engine.secrets_test_encryption())
+except Exception as e:
+    print("SAID", e)
+if sys.argv[2] == "make one":
+    engine.secrets_reencrypt_all(engine.secrets_rotate_master_key(None, "system"), "system")
+sys.stdout.flush()
+os._exit(0)
+"""
+
+
+def test_persists_own_words(tmp_path: Path) -> None:
+    """The start tells "gone for good" from "out of reach" by persist's words alone, so they have to be these."""
+    said = []
+    for what in ("make one", "only ask"):
+        run = subprocess.run(
+            [sys.executable, "-c", _ASKED_IN_A_PROCESS_OF_ITS_OWN, str(tmp_path / "store.db"), what],
+            cwd=Path(__file__).parents[4],
+            env={**os.environ, "CIRIS_HOME": str(tmp_path), "CIRIS_DATA_DIR": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        said += [line[5:] for line in run.stdout.splitlines() if line.startswith("SAID ")] or [run.stderr[-800:]]
+    assert _NO_MASTER_KEY_YET in said[0]
+    assert _MASTER_KEY_ENDED_WITH_ITS_PROCESS in said[1]
 
 
 @pytest.mark.asyncio

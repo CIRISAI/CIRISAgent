@@ -127,6 +127,12 @@ def _ref_to_reference(ref: JSONDict) -> SecretReference:
     )
 
 
+#: Persist's words when a store has no master key it could ever use again. It has one kind of error for these and for a
+#: key that merely can't be reached, so the words are all there is to tell them apart; anything else keeps the store.
+_NO_MASTER_KEY_YET = "no active master key"
+_MASTER_KEY_ENDED_WITH_ITS_PROCESS = "has no in-memory bytes"
+
+
 class SecretsService(BaseService, SecretsServiceProtocol):
     """
     Central service for secrets management in CIRIS Agent.
@@ -185,6 +191,10 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         memory of one process. After a restart nothing it locked can be opened, and the store takes no new key while
         such a row is left. So what can't be opened goes, and a new master key is made active, which only re-encrypting
         does. Whoever needs an old key writes it again; since a restart it was nobody's anyway (`_writers`).
+
+        Only then. A key that is sealed by a chip or a key store which doesn't answer in this start, or a fault of the
+        database, says nothing about the next start, and a new master key now would make the loss final. Then the store
+        stays as it is and takes nothing new in this run; a key in a message is hidden all the same (`in_chat`).
         """
         try:
             engine = _get_engine()
@@ -196,8 +206,16 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         try:
             if engine.secrets_test_encryption():
                 return
-        except Exception:
-            pass  # no master key yet, or none that can be used
+            said = "a trial text did not come back as it was"
+        except Exception as e:
+            said = str(e)
+        if not any(words in said for words in (_NO_MASTER_KEY_YET, _MASTER_KEY_ENDED_WITH_ITS_PROCESS)):
+            logger.warning(
+                "The secrets store can't use its master key in this start. What it holds stays for a start that can, "
+                "and nothing new is kept until then: %s",
+                said[:300],
+            )
+            return
         try:
             for _ in range(100):
                 stored = json.loads(engine.secrets_list_stored(500, "{}"))

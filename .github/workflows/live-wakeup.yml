@@ -25,11 +25,12 @@ permissions:
 
 jobs:
   wakeup:
-    name: wakeup on two models
+    name: wakeup on real models
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       MODELS: qwen/qwen3.6-35b-a3b google/gemma-4-31b-it
+      AGENTS: fern  # the gardener of live_wakeup.py; or agents we ship: datum sage echo-core echo-speculative echo
       MINUTES: '20'
     steps:
       - uses: actions/checkout@v4
@@ -53,16 +54,16 @@ jobs:
           used() { curl -sS --max-time 20 -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/key | jq -r '.data.usage // "unknown"'; }
           before=$(used || echo unknown)
           failed=0
-          for model in $MODELS; do
-            name=$(printf '%s' "$model" | tr '/.' '--')
-            echo "::group::$model"
-            env -u OPENROUTER_API_KEY python tools/qa_runner/live_wakeup.py --model "$model" \
+          for agent in $AGENTS; do for model in $MODELS; do
+            name=$agent-$(printf '%s' "$model" | tr '/.' '--')
+            echo "::group::$agent on $model"
+            env -u OPENROUTER_API_KEY python tools/qa_runner/live_wakeup.py --agent "$agent" --model "$model" \
               --key-file "$RUNNER_TEMP/llm_key" --out "$RUNNER_TEMP/wakeup/$name" --minutes "$MINUTES" \
               2>&1 | tee "$RUNNER_TEMP/$name.txt" || failed=1
             echo "::endgroup::"
             grep -E '^(PASS|NOT PASSED)' "$RUNNER_TEMP/$name.txt" || echo "NOT PASSED: no result"
-            { echo "### $model"; echo '```'; sed -n '/^== /,$p' "$RUNNER_TEMP/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          done
+            { echo "### $agent on $model"; echo '```'; sed -n '/^== /,$p' "$RUNNER_TEMP/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done; done
           # The key is shared with other work, so this is at most what these runs cost.
           echo "the key's total before: $before, after: $(used || echo unknown) (US dollars)" | tee -a "$GITHUB_STEP_SUMMARY"
           exit $failed

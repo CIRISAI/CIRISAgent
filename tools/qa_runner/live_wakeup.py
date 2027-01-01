@@ -3,6 +3,7 @@
 
     python3 tools/qa_runner/live_wakeup.py --model qwen/qwen3.6-35b-a3b --key-file <file> --out <folder>
     python3 tools/qa_runner/live_wakeup.py --mock --out <folder>      the same with the mock model: no key, no network
+    ... --agent datum                                                 one of the agents we ship, not the gardener below
 
 One agent in a home of its own (a new folder under --out), from this checkout, with a template that has the wakeup
 on. It is set up through the wizard's own routes with the model given, then watched until it is at work, says that a
@@ -145,6 +146,9 @@ def main() -> int:
     parser.add_argument("--base-url", default="https://openrouter.ai/api/v1")
     parser.add_argument("--provider", default="openai")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument(
+        "--agent", default="fern", help="a template of ciris_engine/ciris_templates, or the gardener here"
+    )
     parser.add_argument("--minutes", type=float, default=20.0, help="how long the wakeup may take")
     args = parser.parse_args()
 
@@ -184,6 +188,8 @@ def main() -> int:
         CIRIS_TRACES_CAPTURE="true",  # read by the node once, at its first start: its owner's switch for traces
     )
     env.setdefault("CIRIS_NODE_IDENTITY_TTL_S", "86400")
+    if args.agent != "fern":
+        env["CIRIS_WAKEUP"] = "true"  # as CIRISManager turns it on; most of the agents we ship start without
     for name in (
         "CIRIS_CONFIGURED",
         "CIRIS_DATA_DIR",
@@ -220,7 +226,7 @@ def main() -> int:
                 "llm_api_key": key,
                 "llm_model": "gpt-4" if args.mock else args.model,
                 **({} if args.mock else {"llm_base_url": args.base_url}),
-                "template_id": "fern",
+                "template_id": args.agent,
                 "enabled_adapters": ["api", "ciris_accord_metrics"],
                 "adapter_config": {},
                 "admin_username": USER,

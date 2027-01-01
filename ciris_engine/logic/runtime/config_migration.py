@@ -149,6 +149,26 @@ def no_template_cognitive_behaviors() -> "CognitiveStateBehaviors":
     )
 
 
+#: Turns the wakeup on for one deployment, whatever its template says. For whoever runs an agent: CIRISManager sets it
+#: for the research agents (Eric, 2026-12-31: "The wakeup should be an option turned on by the manager for our research
+#: agents"). It only turns on. Leaving a wakeup out is the template's to say, with its reason.
+WAKEUP_OPTION = "CIRIS_WAKEUP"
+
+
+def with_the_wakeup_turned_on(behaviors: Optional["CognitiveStateBehaviors"]) -> Optional["CognitiveStateBehaviors"]:
+    """These behaviors, with the wakeup on if the one who runs this agent turned it on. Never stored: without the option
+    the next start is as the template says."""
+    from ciris_engine.logic.config.env_utils import get_env_var
+    from ciris_engine.schemas.config.cognitive_state_behaviors import WakeupBehavior
+
+    asked = (get_env_var(WAKEUP_OPTION) or "").strip().lower() in ("true", "1", "yes", "on")
+    if behaviors is None or behaviors.wakeup.enabled or not asked:
+        return behaviors
+    logger.info(f"[COGNITIVE_LOAD] The wakeup is turned on for this deployment ({WAKEUP_OPTION})")
+    turned_on = WakeupBehavior(enabled=True, rationale=f"Turned on for this deployment ({WAKEUP_OPTION})")
+    return behaviors.model_copy(update={"wakeup": turned_on})
+
+
 def is_no_template_stand_in(stored: JSONDict) -> bool:
     """True when the stored config is exactly the stand-in. A config anyone changed differs and is never replaced."""
     from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveStateBehaviors
@@ -170,7 +190,9 @@ async def check_existing_cognitive_config(config_service: Any) -> bool:
         if existing_config and existing_config.value and existing_config.value.dict_value:
             stored = existing_config.value.dict_value
             if is_no_template_stand_in(stored):
-                logger.info("[COGNITIVE_MIGRATION] Stored config is the no-template stand-in - looking for the template")
+                logger.info(
+                    "[COGNITIVE_MIGRATION] Stored config is the no-template stand-in - looking for the template"
+                )
                 return False
             existing_wakeup = stored.get("wakeup", {})
             logger.info(

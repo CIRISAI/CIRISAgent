@@ -142,8 +142,10 @@ class TestTheWakeupIsAnOptionOfWhoeverRunsTheAgent:
         monkeypatch.setenv(WAKEUP_OPTION, "true")
         asked = with_the_wakeup_turned_on(stored)
 
-        assert by_itself is not None and by_itself.wakeup.enabled is (name == "echo")
-        assert asked is not None and asked.wakeup.enabled
+        assert by_itself is not None
+        assert by_itself.wakeup.enabled is (name == "echo")
+        assert asked is not None
+        assert asked.wakeup.enabled
 
     @pytest.mark.parametrize(
         "value, on", [("1", True), (" On ", True), ("yes", True), ("false", False), ("", False), ("perhaps", False)]
@@ -161,7 +163,8 @@ class TestTheWakeupIsAnOptionOfWhoeverRunsTheAgent:
         monkeypatch.setenv(WAKEUP_OPTION, value)
         behaviors = with_the_wakeup_turned_on(stored)
 
-        assert behaviors is not None and behaviors.wakeup.enabled is on
+        assert behaviors is not None
+        assert behaviors.wakeup.enabled is on
         assert not stored.wakeup.enabled, "what is stored stays as it is"
         assert behaviors.model_copy(update={"wakeup": stored.wakeup}) == stored
 
@@ -173,5 +176,6 @@ class TestTheWakeupIsAnOptionOfWhoeverRunsTheAgent:
         echo = await _as_stored("echo")
         monkeypatch.setenv(WAKEUP_OPTION, "false")
 
-        assert with_the_wakeup_turned_on(echo) is echo and echo.wakeup.enabled
+        assert with_the_wakeup_turned_on(echo) is echo
+        assert echo.wakeup.enabled
         assert with_the_wakeup_turned_on(None) is None

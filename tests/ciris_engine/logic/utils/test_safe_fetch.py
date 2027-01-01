@@ -131,8 +131,9 @@ async def test_a_name_that_leads_inside_is_refused_when_it_is_resolved(monkeypat
         return said
 
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolved)
+    public_only = PublicOnly()
     with pytest.raises(OSError):
-        await PublicOnly().resolve("rebinding.example", 80)
+        await public_only.resolve("rebinding.example", 80)
     del said[1]
     assert [entry["host"] for entry in await PublicOnly().resolve("fine.example", 80)] == ["93.184.216.34"]
 

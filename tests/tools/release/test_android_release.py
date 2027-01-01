@@ -394,9 +394,8 @@ def test_settings_somebody_put_into_the_checkout_stay_there(home: Path) -> None:
 def test_the_settings_are_taken_away_when_the_build_fails(home: Path) -> None:
     (home / "ciris-google-services.json").write_text(_settings(ar.PACKAGE))
     push, _ = ar.push_settings(without=False)
-    with pytest.raises(SystemExit):
-        with ar.push_settings_in_place(push):
-            raise SystemExit("The build failed")
+    with pytest.raises(SystemExit), ar.push_settings_in_place(push):
+        raise SystemExit("The build failed")
     assert not ar.PUSH_SETTINGS.exists()
 
 

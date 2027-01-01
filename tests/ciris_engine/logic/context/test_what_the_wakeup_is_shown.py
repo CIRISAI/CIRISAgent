@@ -221,7 +221,8 @@ class TestTheWordsAndTheFigures:
         for name in NAMED_BY_THE_STEPS:
             assert name in asked, f"the steps no longer ask for {name}"
             assert name in shown, f"the steps ask for {name}, and the agent is not shown it"
-        assert "Continuity Awareness" in steps["ACCEPT_INCOMPLETENESS"] and "continuity_awareness" in shown
+        assert "Continuity Awareness" in steps["ACCEPT_INCOMPLETENESS"]
+        assert "continuity_awareness" in shown
 
     def test_a_healthy_start(self) -> None:
         started = datetime(2026, 12, 31, 12, 0, 1, tzinfo=timezone.utc)

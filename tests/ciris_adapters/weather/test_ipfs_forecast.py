@@ -58,8 +58,9 @@ def test_what_is_written_is_read() -> None:
     said = {"a": [0, 23, 24, 500, 70000, -1, -500], "b": {"c": "Grüße", "d": b"\x00\x01"}, "e": [None, True, False]}
     assert ipfs._cbor(cbor(said))[0] == said
     assert ipfs._cbor(cbor([link]))[0][0].cid == link.cid
+    a_float = b"\xfb" + bytes(8)  # which no part of this holds
     with pytest.raises(ValueError):
-        ipfs._cbor(b"\xfb" + bytes(8))  # a float, which no part of this holds
+        ipfs._cbor(a_float)
 
 
 def test_a_name_and_its_text() -> None:

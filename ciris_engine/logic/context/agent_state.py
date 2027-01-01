@@ -13,7 +13,7 @@ Only while the agent wakes up. At work nobody asks for them, and every service w
 thoughts. English in every language, like the steps.
 """
 
-from typing import Dict, Optional, Union
+from typing import Dict, Optional
 
 from ciris_engine.schemas.processors.states import AgentState
 from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot, TelemetrySummary
@@ -28,7 +28,7 @@ def is_waking_up(cognitive_state: Optional[str]) -> bool:
     return (cognitive_state or "").lower() == AgentState.WAKEUP.value.lower()
 
 
-def state_of_this_agent(snapshot: SystemSnapshot) -> Dict[str, Union[str, int]]:
+def state_of_this_agent(snapshot: SystemSnapshot) -> Dict[str, str | int]:
     """The figures, under the names the wakeup's steps call them by."""
     counts = snapshot.system_counts
     total, pending, completed = (counts.get(f"{which}_tasks", NOT_READ) for which in ("total", "pending", "completed"))

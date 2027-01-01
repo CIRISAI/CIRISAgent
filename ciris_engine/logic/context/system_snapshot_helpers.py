@@ -892,23 +892,32 @@ async def _ask_the_registered(
     """
     for service_type, providers in service_registry.get_provider_info().get("services", {}).items():
         kind = str(getattr(service_type, "value", service_type))
-        for provider in providers:
-            state = provider.get("circuit_breaker_state")
-            if not state:
-                continue
-            name = f"{kind}.{_without_address(str(provider.get('name')))}"
-            if circuit_breaker_status.get(name, CLOSED) == CLOSED:
-                circuit_breaker_status[name] = str(state).upper()
-            if circuit_breaker_status[name] == OPEN:
-                service_health[name] = False  # cut off: the registry no longer hands it out, so it is not asked below
+        _read_circuit_breakers(kind, providers, service_health, circuit_breaker_status)
         for service in service_registry.get_services_by_type(service_type):
-            if id(service) in asked:
-                continue
-            asked.add(id(service))
-            known, healthy = await _safe_get_health_status(service)
-            if known:
-                name = f"{kind}.{getattr(service, 'service_name', None) or type(service).__name__}"
-                service_health[name] = service_health.get(name, True) and healthy
+            if id(service) not in asked:
+                asked.add(id(service))
+                await _ask_one(kind, service, service_health)
+
+
+def _read_circuit_breakers(
+    kind: str, providers: List[JSONDict], service_health: Dict[str, bool], circuit_breaker_status: Dict[str, str]
+) -> None:
+    for provider in providers:
+        state = provider.get("circuit_breaker_state")
+        if not state:
+            continue
+        name = f"{kind}.{_without_address(str(provider.get('name')))}"
+        if circuit_breaker_status.get(name, CLOSED) == CLOSED:
+            circuit_breaker_status[name] = str(state).upper()
+        if circuit_breaker_status[name] == OPEN:
+            service_health[name] = False  # cut off: the registry no longer hands it out, so nobody asks it
+
+
+async def _ask_one(kind: str, service: Any, service_health: Dict[str, bool]) -> None:
+    known, healthy = await _safe_get_health_status(service)
+    if known:
+        name = f"{kind}.{getattr(service, 'service_name', None) or type(service).__name__}"
+        service_health[name] = service_health.get(name, True) and healthy
 
 
 def _without_address(provider_name: str) -> str:

@@ -8,13 +8,17 @@ every file it runs; without a row that answers 404 and the agent cannot check it
     register_builds.py --version 3.0.11 --tree STAGED [--send]
     register_builds.py --version 3.1.5 --server 0.7.11 --only-ask     may this version be registered at all?
 
-Without --send it stages nothing on any node: it signs, checks and prints. With --send, for EACH node (blobs do not
-travel between nodes until CIRISServer#1074):
+It signs the row and then asks EACH node, with --send or without (blobs do not travel between nodes until
+CIRISServer#1074):
 
   1. refuse a node older than 0.7.6. It serves hashes without their `sha256:` prefix, every released agent compares
      the prefixed text, and so a correct tree would read as every file changed;
   2. leave a build that already stands there with the same files alone; refuse one that stands with others;
-  3. ask it for its own draft of the row, and refuse if that names another trust root or acceptance than ours;
+  3. ask it for its own draft of the row, and refuse if that names another trust root or acceptance than ours.
+
+Without --send it ends there and has sent no row: a dry run is stopped by whatever would stop the real one. With --send
+it goes on to
+
   4. register the same signed row on all of them: one time, in whole seconds, taken from a node that already holds the
      build when there is one, so a run after a half-finished one makes the same row and not a second;
   5. read it back and compare every file's hash with the tree.
@@ -62,9 +66,14 @@ NODES = (
 )
 
 #: What the row stands on: the trust-root bundle in force, and the owner's acceptance of this pipeline's grant.
-#: Public row ids, from the Bridge's recipe of 2026-12-22. HEAD changes when a successor comes into force; every node's
-#: own draft is compared with both before anything is sent (`check_draft`).
-HEAD = "cb9ada31fbce34103a8b01acecc67bbb8cb0e96c1210bb83e40c5f34d8e6deb5"
+#: Public row ids. HEAD changes when a successor comes into force; every node's own draft is compared with both before
+#: anything is sent (`check_draft`), in a dry run too.
+#:
+#: HEAD is the trust root's version 2. The nodes' drafts name it since they hold it; ciris-server 0.7.11 and 0.7.12
+#: name it as "version 2, shipped in this release", next to version 1, their baked genesis. Version 1 was
+#: cb9ada31fbce34103a8b01acecc67bbb8cb0e96c1210bb83e40c5f34d8e6deb5 (the Bridge's recipe of 2026-12-22): 3.0.11 was
+#: registered on it and stands. Found on 2026-12-31, when the approved run for 3.1.5 stopped at the first node's draft.
+HEAD = "90da03f1032cec66636a55488ddd578258901444a808bd3d6493f5185641042b"
 STANDS_ON = "9a2f78cf280536fce00fb01a7b3b56c43306de22739676a4cb8aafe41e4b7b00"
 
 
@@ -256,11 +265,10 @@ def register(version: str, target: str, tree: Path, nodes: List[str], send: bool
         _tool([*row(now), "--dry-run"])
         check_signer(statement.read_bytes())
         print("  signed by the pipeline key, and checked")
-        if not send:
-            print("  dry run: nothing sent")
-            return
 
         # Every node is judged before any is written to: a build on one node of three is one half the agents miss.
+        # A dry run asks them all the same. It used to end above, having asked no node, so that the nodes' move to
+        # another trust root showed only in the run the owner had already approved (3.1.5, 2026-12-31).
         todo, made = [], now
         for node in nodes:
             check_node(node)
@@ -277,6 +285,9 @@ def register(version: str, target: str, tree: Path, nodes: List[str], send: bool
                 raise RegisterError(f"{node} holds {version} {target} and does not say since when; the same row cannot be made")
             made = held[1]
             print(f"  {node}: already stands")
+        if not send:
+            print(f"  dry run: every node asked, nothing sent ({len(todo)} of {len(nodes)} would get the row)")
+            return
         for node in todo:
             _tool([*row(made), "--server", node])
             back = standing(node, version, target)
@@ -294,7 +305,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--only-ask", action="store_true", help="say whether this version may be registered, and do nothing")
     ap.add_argument("--target", default=TARGET)
     ap.add_argument("--node", action="append", help="default: every registry node")
-    ap.add_argument("--send", action="store_true", help="register; without it, sign and check only")
+    ap.add_argument("--send", action="store_true", help="register; without it, sign and ask every node, and send no row")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
         ap.error("--version is X.Y.Z")

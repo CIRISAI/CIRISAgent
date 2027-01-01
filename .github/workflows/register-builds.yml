@@ -3,8 +3,9 @@
 #
 # The old registry was retired on 2026-12-22 and its rows did not move, so every installed agent that asks for its own
 # build gets 404. Only this repository's CI holds the pipeline key a row is signed with. Started by hand; it sends
-# nothing unless `send` is ticked. tools/release/register_builds.py says what it refuses and why (a node before 0.7.6,
-# a version that already stands with other files).
+# nothing unless `send` is ticked, but asks every node the same questions either way, so a dry run is stopped by what
+# would stop the real one. tools/release/register_builds.py says what it refuses and why (a node before 0.7.6, a
+# version that already stands with other files, a node on another trust root than the script names).
 name: Register builds
 # The page the owner approves on shows neither the inputs nor whether `send` was ticked. The mode comes first, so that
 # nothing typed into `versions` can pass for it.
@@ -17,7 +18,7 @@ on:
         required: true
         default: "3.0.11"
       send:
-        description: "register them (unticked: sign and check only)"
+        description: "register them (unticked: sign, ask every node, send nothing)"
         type: boolean
         default: false
 permissions: {contents: read}
@@ -37,7 +38,7 @@ jobs:
       - name: Stage each tag's tree by the tag's own rules, which made the tree its installs carry
         env:
           VERSIONS: ${{ inputs.versions }}
-          MODE: "${{ inputs.send && 'SEND: this run registers what is below' || 'DRY RUN: signs and checks, sends nothing' }}"
+          MODE: "${{ inputs.send && 'SEND: this run registers what is below' || 'DRY RUN: signs, asks every node, sends nothing' }}"
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/trees"

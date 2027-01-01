@@ -1,12 +1,10 @@
 name: Registered install
 
-# After a version was registered on the three nodes (register-builds.yml): a fresh install of it from PyPI, started as
-# people start it, has to find every file as it was registered, and with one file changed exactly that one
-# (tools/release/registered_install.py). Only reads from the nodes; the agent's own node dials no one.
-#
-# Started by hand, or by pushing a throwaway branch registered-install/<version> while this file is not on main.
+# A fresh install of a registered version from PyPI, started as people start it, has to find every file as it was
+# registered, and with one file changed exactly that one (tools/release/registered_install.py). Only reads from the
+# nodes; the agent's own node dials no one. The last job of a release tag's run (build.yml); by hand for any other.
 
-run-name: fresh install of ${{ inputs.version || github.ref_name }}
+run-name: fresh install of ${{ inputs.version }}
 
 on:
   workflow_dispatch:
@@ -15,8 +13,12 @@ on:
         description: "the registered version, as on PyPI (3.1.5)"
         required: true
         type: string
-  push:
-    branches: ['registered-install/**']
+  workflow_call:
+    inputs:
+      version:
+        description: "the same, or as its tag names it (3.1.7-stable)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -35,9 +37,9 @@ jobs:
       CIRIS_TRACE_RUN_KIND: qa
       PYTHONUTF8: '1'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
-      VERSION: ${{ inputs.version || github.ref_name }}
+      VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: checkout
           sparse-checkout: |
@@ -52,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=${VERSION##*/}
+          version=${VERSION%-stable}
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $version"; exit 1; }
           python -m venv "$RUNNER_TEMP/fresh"
           py="$RUNNER_TEMP/fresh/bin/python"; [ -e "$py" ] || py="$RUNNER_TEMP/fresh/Scripts/python.exe"

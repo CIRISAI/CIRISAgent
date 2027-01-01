@@ -4,7 +4,7 @@ Three places encode the canonical inclusion/exclusion rules:
   1. ``tools/dev/stage_runtime.py::ExemptRules`` — what gets staged at build time
   2. ``ciris_engine/.../tree_verify.py`` (inlined tuples) — what verify_tree
      walks at runtime
-  3. ``.github/workflows/register-builds.yml`` + ``tools/release/register_builds.py`` —
+  3. the job ``register-tree`` in ``.github/workflows/build.yml`` + ``tools/release/register_builds.py`` —
      what gets registered: the tree (1) staged, whole, with no filter of its own
 
 If ANY of those three drift apart, the wheel install walks a different file
@@ -13,6 +13,7 @@ set than what got registered, and L4 silently caps at 3 with `extra` /
 
 This test pins all three together. Edit one, fix the others, or this fails.
 """
+
 from __future__ import annotations
 
 import re
@@ -56,7 +57,8 @@ def test_registration_takes_the_staged_tree_whole() -> None:
     The signing step once carried its own copy of them as ``--tree-*`` flags; without the flags the tool fell back
     to defaults that left out .json, and 30+ runtime files vanished from the manifest (CIRISAgent#742).
     """
-    workflow = (REPO_ROOT / ".github" / "workflows" / "register-builds.yml").read_text()
+    workflow = (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    workflow = workflow[workflow.index("\n  register-tree:\n") :]
     assert "python3 -m tools.dev.stage_runtime" in workflow
     script = (REPO_ROOT / "tools" / "release" / "register_builds.py").read_text()
     assert '"file-manifest", "--tree", str(tree)' in script
@@ -65,7 +67,12 @@ def test_registration_takes_the_staged_tree_whole() -> None:
 
 
 def test_registration_hashes_every_file_it_is_given(tmp_path: Path) -> None:
-    names = {"ciris_engine/a.py", "ciris_engine/data/b.json", "ciris_adapters/x/manifest.json", "ciris_engine/c.unknown"}
+    names = {
+        "ciris_engine/a.py",
+        "ciris_engine/data/b.json",
+        "ciris_adapters/x/manifest.json",
+        "ciris_engine/c.unknown",
+    }
     for name in names:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(name)

@@ -1,6 +1,7 @@
-"""A release tag builds a signed Windows installer (owner, 2026-12-30), and nothing but the owner's yes lets it be signed.
+"""A release tag builds a signed Windows installer (owner, 2026-12-30), and nothing but a release tag can have one signed.
 
-3.1.5's was signed by hand after the release. The signing itself is in CIRISServer's desktop-installers.yml; here it is
+Nobody is asked any more (owner, 2027-01-01), so what is signed has to be held here: the one job that may, on a tag that
+is on main and names the version in the code. The signing itself is in CIRISServer's desktop-installers.yml; here it is
 asked for, and a tag whose pinned server can't be signed is refused before anything is out.
 """
 
@@ -22,17 +23,19 @@ def _jobs(name: str) -> Dict[str, Any]:
     return jobs
 
 
-@pytest.mark.parametrize("workflow,job", [("build.yml", "desktop-installers"), ("try-installers.yml", "installers")])
-def test_the_tag_and_the_trial_ask_for_the_same_signed_installers(workflow: str, job: str) -> None:
-    call = _jobs(workflow)[job]
-    assert call["uses"] == INSTALLERS and call["with"]["sign"] is True
+def test_the_tag_asks_for_signed_installers_once_the_gate_is_passed() -> None:
+    call = _jobs("build.yml")["desktop-installers"]
+    assert call["uses"] == INSTALLERS
+    assert call["with"]["sign"] is True
+    assert call["needs"] == "release-gate"
     assert call["permissions"] == {"contents": "read", "id-token": "write"}
 
 
-def test_the_trial_is_started_by_hand_and_runs_from_main() -> None:
-    trial = yaml.safe_load((WORKFLOWS / "try-installers.yml").read_text(encoding="utf-8"))
-    assert list(trial[True]) == ["workflow_dispatch"]  # PyYAML reads `on` as true
-    assert "github.ref == 'refs/heads/main'" in trial["jobs"]["installers"]["if"]
+def test_the_trial_builds_the_same_installers_and_signs_none() -> None:
+    """It takes any commit, so nothing of it may carry the company's name."""
+    call = _jobs("try-installers.yml")["installers"]
+    assert call["uses"] == INSTALLERS
+    assert "sign" not in call["with"]
 
 
 def test_only_these_jobs_can_sign() -> None:
@@ -43,11 +46,14 @@ def test_only_these_jobs_can_sign() -> None:
         for job, body in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items()
         if "windows-signing" in str(body.get("environment", "")) or (body.get("with") or {}).get("sign")
     }
-    assert signers == {
-        ("build.yml", "desktop-installers"),
-        ("sign-release-installer.yml", "sign"),
-        ("try-installers.yml", "installers"),
-    }
+    assert signers == {("build.yml", "desktop-installers")}
+
+
+def test_the_public_policy_says_what_is_done() -> None:
+    readme = (WORKFLOWS.parents[1] / "README.md").read_text(encoding="utf-8")
+    policy = " ".join(readme[readme.index("## Code signing policy") :].split("\n---\n")[0].split())
+    assert "approved by hand" not in policy
+    assert "signed only in the run of a release tag, and only if the tagged commit is on the main branch" in policy
 
 
 @pytest.mark.parametrize(

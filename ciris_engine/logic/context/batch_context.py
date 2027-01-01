@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
 
 from ciris_engine.logic import persistence
+from ciris_engine.logic.context.agent_state import STATE_OF_THIS_AGENT, is_waking_up, state_of_this_agent
 from ciris_engine.logic.context.identity_profile import IdentityBase, load_identity_profile
-from ciris_engine.logic.formatters.system_snapshot import is_waking_up
 from ciris_engine.logic.infrastructure.authorization.envelope_reader import resolve_envelope_for_task_id
 from ciris_engine.logic.utils.halt_latch import accord_pause_notice
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityData
@@ -781,7 +781,7 @@ async def build_system_snapshot_with_batch(
         code_hash = ""
 
     # Build snapshot with batch data
-    return SystemSnapshot(
+    snapshot = SystemSnapshot(
         # Channel context fields
         channel_context=channel_context,
         channel_id=channel_id,
@@ -836,3 +836,10 @@ async def build_system_snapshot_with_batch(
             if key in ["utc", "london", "chicago", "tokyo"]
         },
     )
+    if is_waking_up(cognitive_state):
+        # An observation of this context build, so that the judges read it too
+        snapshot.context_enrichment_results = {
+            **snapshot.context_enrichment_results,
+            STATE_OF_THIS_AGENT: state_of_this_agent(snapshot),
+        }
+    return snapshot

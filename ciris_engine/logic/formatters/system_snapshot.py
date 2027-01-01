@@ -1,10 +1,9 @@
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ciris_engine.logic.utils.location_utils import get_user_location
-from ciris_engine.schemas.processors.states import AgentState
-from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot, TelemetrySummary
+from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot
 
 from ._localized import label_localizer
 from .identity import format_agent_identity
@@ -91,63 +90,6 @@ def _where_the_person_lives(utc: str) -> str:
     return f"  {zone} (where the person lives): {here:%A} {here.isoformat(timespec='seconds')}"
 
 
-def is_waking_up(cognitive_state: Optional[str]) -> bool:
-    return (cognitive_state or "").lower() == AgentState.WAKEUP.value.lower()
-
-
-def _health_line(health: Dict[str, bool]) -> str:
-    if not health:
-        return "not read"
-    failing = sorted(name for name, healthy in health.items() if not healthy)
-    if not failing:
-        return f"all {len(health)} healthy"
-    return f"{len(health) - len(failing)} of {len(health)} healthy; not healthy: {', '.join(failing)}"
-
-
-def _breaker_line(breakers: Dict[str, str]) -> str:
-    if not breakers:
-        return "not read"
-    others = sorted(f"{name} is {state}" for name, state in breakers.items() if state != "CLOSED")
-    if not others:
-        return f"all {len(breakers)} CLOSED"
-    return f"{len(breakers) - len(others)} of {len(breakers)} CLOSED; {', '.join(others)}"
-
-
-def _telemetry_line(telemetry: Optional[TelemetrySummary]) -> str:
-    if telemetry is None:
-        return "not read"
-    return (
-        f"uptime {telemetry.uptime_seconds:.0f} s, error rate {telemetry.error_rate_percent:.1f} %; in the last hour "
-        f"{telemetry.errors_current_hour} errors and {telemetry.tokens_last_hour:.0f} tokens; "
-        f"{sum(telemetry.service_calls.values())} service calls, {sum(telemetry.service_errors.values())} of them failed"
-    )
-
-
-def _state_while_waking(snapshot: SystemSnapshot) -> List[str]:
-    """What the wakeup's second and third step ask the agent to read, by the names they call it (wakeup_processor.py).
-
-    Until 3.1.6 most of these figures were collected nowhere and shown nowhere, while the second step told the agent
-    that they were there. Two models said so when the new wording asked them what they see (2026-12-31). A figure that
-    could not be read says so. English in every language, like the steps.
-    """
-    counts = snapshot.system_counts
-    total, pending, completed = (
-        counts.get(f"{which}_tasks", "not read") for which in ("total", "pending", "completed")
-    )
-    return [
-        "=== State of this agent, read from the running system ===",
-        f"service_health: {_health_line(snapshot.service_health)}",
-        f"circuit_breaker_status: {_breaker_line(snapshot.circuit_breaker_status)}",
-        f"system_counts: tasks in all {total}, pending {pending}, completed {completed}",
-        f"telemetry_summary: {_telemetry_line(snapshot.telemetry_summary)}",
-        f"resource_alerts: {len(snapshot.resource_alerts) or 'none'}",
-        f"secrets_filter_version: {snapshot.secrets_filter_version}, total_secrets_stored: {snapshot.total_secrets_stored}",
-        f"agent_version: {snapshot.agent_version or 'not read'}, agent_codename: {snapshot.agent_codename or 'not read'}, "
-        f"agent_code_hash: {snapshot.agent_code_hash or 'none in this build'}",
-        "",
-    ]
-
-
 def format_system_snapshot(system_snapshot: SystemSnapshot, language: Optional[str] = None) -> str:
     """Summarize core system counters for LLM prompt context.
 
@@ -214,9 +156,6 @@ def format_system_snapshot(system_snapshot: SystemSnapshot, language: Optional[s
     if pause_notice:
         lines.append(pause_notice)
         lines.append("")
-
-    if is_waking_up(getattr(system_snapshot, "cognitive_state", None)):
-        lines.extend(_state_while_waking(system_snapshot))
 
     # System counts if available
     if hasattr(system_snapshot, "system_counts") and system_snapshot.system_counts:

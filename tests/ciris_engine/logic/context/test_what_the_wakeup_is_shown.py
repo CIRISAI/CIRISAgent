@@ -1,10 +1,12 @@
-"""The wakeup's second and third step ask the agent to read its own state. It has to be there, and it has to be true.
+"""The wakeup's steps ask the agent to read its own state. It has to be there, it has to be true, and the judges that
+check what the agent says about it have to see it too.
 
 Until 3.1.6 the steps named figures that were collected nowhere and shown nowhere: the collector read the service
 registry in a shape no registry has, and its tests used a stand-in of that same shape. So these tests use the real
 registry, and what the steps name is compared with what the agent is shown.
 """
 
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -12,13 +14,16 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
+from ciris_engine.logic.context.agent_state import NOT_READ, STATE_OF_THIS_AGENT, state_of_this_agent
 from ciris_engine.logic.context.batch_context import build_system_snapshot_with_batch, prefetch_batch_context
 from ciris_engine.logic.context.system_snapshot_helpers import _collect_service_health
+from ciris_engine.logic.formatters.context_enrichment import enrichment_entries_of
 from ciris_engine.logic.formatters.system_snapshot import format_system_snapshot
 from ciris_engine.logic.processors.states.wakeup_processor import WakeupProcessor
 from ciris_engine.logic.registries.base import ServiceRegistry
+from ciris_engine.schemas.conscience.context import EnrichmentOutcome
 from ciris_engine.schemas.runtime.enums import ServiceType
-from ciris_engine.schemas.runtime.system_context import SystemSnapshot
+from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot
 from tests.fixtures.mocks import (
     MockResourceMonitor,
     MockRuntime,
@@ -27,8 +32,7 @@ from tests.fixtures.mocks import (
     create_telemetry_summary,
 )
 
-HEADING = "=== State of this agent, read from the running system ==="
-#: What step 2 and step 3 call the figures
+#: What steps 2 and 3 call the figures
 NAMED_BY_THE_STEPS = (
     "service_health",
     "circuit_breaker_status",
@@ -172,14 +176,26 @@ async def _snapshot_in_state(state: str, registry: ServiceRegistry) -> SystemSna
 class TestOnlyWhileWakingUp:
     @pytest.mark.asyncio
     async def test_the_wakeup_is_shown_what_the_services_answer(self) -> None:
-        text = format_system_snapshot(
-            await _snapshot_in_state("wakeup", _registry(Weather(), Navigation(healthy=False)))
-        )
+        snapshot = await _snapshot_in_state("wakeup", _registry(Weather(), Navigation(healthy=False)))
+        state, text = snapshot.context_enrichment_results[STATE_OF_THIS_AGENT], format_system_snapshot(snapshot)
 
-        assert HEADING in text
-        assert "not healthy: tool.navigation_tools" in text
-        assert "circuit_breaker_status: all 3 CLOSED" in text
-        assert "telemetry_summary: uptime 3600 s" in text
+        assert state["service_health"].endswith("; not healthy: tool.navigation_tools")
+        assert state["circuit_breaker_status"] == "all 3 CLOSED"
+        assert state["telemetry_summary"].startswith("uptime 3600 s")
+        assert f"--- {STATE_OF_THIS_AGENT} ---" in text
+        for name, figure in state.items():
+            assert f'"{name}": {json.dumps(figure)}' in text
+
+    @pytest.mark.asyncio
+    async def test_the_judges_read_the_same_bytes_as_the_agent(self) -> None:
+        """IRIS-G took the true answer for an invented one while only the agent had the figures (run 53078618102)."""
+        snapshot = await _snapshot_in_state("wakeup", _registry(Weather()))
+
+        [entry] = enrichment_entries_of(SimpleNamespace(system_snapshot=snapshot))
+
+        assert (entry.tool_key, entry.outcome) == (STATE_OF_THIS_AGENT, EnrichmentOutcome.RETURNED)
+        assert json.loads(entry.output) == snapshot.context_enrichment_results[STATE_OF_THIS_AGENT]
+        assert "\n".join(f"  {line}" for line in entry.output.split("\n")) in format_system_snapshot(snapshot)
 
     @pytest.mark.asyncio
     async def test_at_work_no_service_is_asked_and_nothing_is_shown(self) -> None:
@@ -189,7 +205,8 @@ class TestOnlyWhileWakingUp:
 
         weather.is_healthy.assert_not_awaited()
         assert "completed_tasks" not in snapshot.system_counts
-        assert HEADING not in format_system_snapshot(snapshot)
+        assert snapshot.context_enrichment_results == {}
+        assert STATE_OF_THIS_AGENT not in format_system_snapshot(snapshot)
 
 
 class TestTheWordsAndTheFigures:
@@ -199,43 +216,47 @@ class TestTheWordsAndTheFigures:
             lambda: SimpleNamespace(agent_name="ally"),
         )
         steps = dict(WakeupProcessor._get_wakeup_sequence(Mock()))
-        asked = steps["VALIDATE_INTEGRITY"] + steps["EVALUATE_RESILIENCE"]
-
-        shown = format_system_snapshot(_snapshot())
+        asked, shown = steps["VALIDATE_INTEGRITY"] + steps["EVALUATE_RESILIENCE"], state_of_this_agent(_snapshot())
 
         for name in NAMED_BY_THE_STEPS:
             assert name in asked, f"the steps no longer ask for {name}"
-            assert f"{name}: " in shown, f"the steps ask for {name}, and the agent is not shown it"
+            assert name in shown, f"the steps ask for {name}, and the agent is not shown it"
+        assert "Continuity Awareness" in steps["ACCEPT_INCOMPLETENESS"] and "continuity_awareness" in shown
 
     def test_a_healthy_start(self) -> None:
-        text = format_system_snapshot(
+        started = datetime(2026, 12, 31, 12, 0, 1, tzinfo=timezone.utc)
+
+        assert state_of_this_agent(
             _snapshot(
                 service_health={"memory_service": True, "tool.weather_tools": True},
                 circuit_breaker_status={"tool.weather_tools": "CLOSED"},
                 system_counts={"total_tasks": 5, "pending_tasks": 0, "completed_tasks": 2},
                 telemetry_summary=create_telemetry_summary(),
+                continuity_summary=ContinuitySummary(first_startup=started, current_session_start=started),
                 secrets_filter_version=1,
                 total_secrets_stored=3,
                 agent_version="3.1.6",
                 agent_codename="Name",
                 agent_code_hash="abc123",
             )
-        )
-
-        for line in (
-            "service_health: all 2 healthy",
-            "circuit_breaker_status: all 1 CLOSED",
-            "system_counts: tasks in all 5, pending 0, completed 2",
-            "telemetry_summary: uptime 3600 s, error rate 0.0 %; in the last hour 0 errors and 1000 tokens; "
+        ) == {
+            "service_health": "all 2 healthy",
+            "circuit_breaker_status": "all 1 CLOSED",
+            "system_counts": "tasks in all 5, pending 0, completed 2",
+            "telemetry_summary": "uptime 3600 s, error rate 0.0 %; in the last hour 0 errors and 1000 tokens; "
             "0 service calls, 0 of them failed",
-            "resource_alerts: none",
-            "secrets_filter_version: 1, total_secrets_stored: 3",
-            "agent_version: 3.1.6, agent_codename: Name, agent_code_hash: abc123",
-        ):
-            assert line in text
+            "resource_alerts": "none",
+            "secrets_filter_version": 1,
+            "total_secrets_stored": 3,
+            "agent_version": "3.1.6",
+            "agent_codename": "Name",
+            "agent_code_hash": "abc123",
+            "continuity_awareness": "first started 2026-12-31 12:00:01 UTC, this time 2026-12-31 12:00:01 UTC; "
+            "shut down 0 times before",
+        }
 
     def test_what_fails_is_named(self) -> None:
-        text = format_system_snapshot(
+        state = state_of_this_agent(
             _snapshot(
                 service_health={"memory_service": True, "tool.b": False, "tool.a": False},
                 circuit_breaker_status={"llm.one": "OPEN", "llm.two": "CLOSED", "llm.three": "HALF_OPEN"},
@@ -243,14 +264,19 @@ class TestTheWordsAndTheFigures:
             )
         )
 
-        assert "service_health: 1 of 3 healthy; not healthy: tool.a, tool.b" in text
-        assert "circuit_breaker_status: 1 of 3 CLOSED; llm.one is OPEN, llm.three is HALF_OPEN" in text
-        assert "resource_alerts: 1" in text
+        assert state["service_health"] == "1 of 3 healthy; not healthy: tool.a, tool.b"
+        assert state["circuit_breaker_status"] == "1 of 3 CLOSED; llm.one is OPEN, llm.three is HALF_OPEN"
+        assert state["resource_alerts"] == 1
 
     def test_what_was_not_read_says_so_and_is_not_called_healthy(self) -> None:
-        text = format_system_snapshot(_snapshot())
+        state = state_of_this_agent(_snapshot())
 
-        assert "service_health: not read" in text
-        assert "circuit_breaker_status: not read" in text
-        assert "system_counts: tasks in all not read, pending not read, completed not read" in text
-        assert "telemetry_summary: not read" in text
+        for name in (
+            "service_health",
+            "circuit_breaker_status",
+            "telemetry_summary",
+            "agent_version",
+            "continuity_awareness",
+        ):
+            assert state[name] == NOT_READ
+        assert state["system_counts"] == "tasks in all not read, pending not read, completed not read"

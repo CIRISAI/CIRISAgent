@@ -150,6 +150,12 @@ NODES: Dict[Tuple[str, str], Known] = {
     (ENGINE + "persistence/models/agent_graph.py", "_PUT"): (NodeType.CONFIG, "agent_records/put", NOTE),
     (ENGINE + "services/governance/consent/former_owner.py", "_NOTE"): (NodeType.CONFIG, "agent_records/owner", NOTE),
     (ENGINE + "services/governance/consent/former_owner.py", "_FOR_THEM"): (NodeType.CONFIG, "agent/owned", KEPT),
+    # The timers that run in this place.
+    (ENGINE + "services/lifecycle/scheduler/service.py", "self._node_id"): (
+        NodeType.CONFIG,
+        "planned_tasks/default",
+        NOTE,
+    ),
     # How far this place has come with forgetting somebody. The agreements go the same way, and are kept (below).
     (ENGINE + "persistence/models/agreements.py", "node_id"): (NodeType.CONSENT, "consent_forgetting/42", NOTE),
     (ENGINE + "services/governance/consent/forgetting.py", "node_id"): (

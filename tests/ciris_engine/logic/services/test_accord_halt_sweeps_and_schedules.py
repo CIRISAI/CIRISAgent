@@ -86,7 +86,7 @@ class Clock:
 async def test_missed_recurring_schedules_coalesce_to_one_fire(latch):
     start = datetime(2026, 10, 14, 0, 0, tzinfo=timezone.utc)
     clock = Clock(start)
-    scheduler = TaskSchedulerService(db_path=":memory:", time_service=clock, check_interval_seconds=60)  # type: ignore[arg-type]
+    scheduler = TaskSchedulerService(time_service=clock, check_interval_seconds=60)  # type: ignore[arg-type]
     created = []
     scheduler._create_scheduled_thought = lambda task: created.append(task.task_id) or True  # type: ignore[method-assign]
     scheduler._active_tasks["hourly"] = ScheduledTask(

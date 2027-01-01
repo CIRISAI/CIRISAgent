@@ -21,9 +21,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import ValidationError
 
 from ciris_engine.logic.persistence import add_thought
+from ciris_engine.logic.persistence.models.graph import add_graph_node, get_graph_node
 from ciris_engine.logic.services.base_scheduled_service import BaseScheduledService
+from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.logic.utils.cron import is_cron, next_run
-from ciris_engine.logic.utils.env_file import write_env_file
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
 from ciris_engine.protocols.services import ServiceProtocol as TaskSchedulerServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
@@ -31,6 +32,7 @@ from ciris_engine.schemas.runtime.enums import ServiceType, TaskStatus, ThoughtS
 from ciris_engine.schemas.runtime.extended import ScheduledTask, ScheduledTaskInfo, ShutdownContext
 from ciris_engine.schemas.runtime.models import FinalAction, Thought
 from ciris_engine.schemas.services.core import ServiceCapabilities
+from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
@@ -163,20 +165,19 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
     either through one-time deferrals or recurring schedules.
     """
 
-    #: The file the open tasks are kept in for the next start; None keeps them for this one only.
-    _store_path: Optional[Path] = None
+    #: Whose open tasks are kept in the store for the next start; None keeps them for this one only.
+    _occurrence: Optional[str] = None
 
     def __init__(
         self,
-        db_path: str,
         time_service: TimeServiceProtocol,
         check_interval_seconds: int = 60,
-        store_path: Optional[Path] = None,
+        occurrence: Optional[str] = None,
+        old_file: Optional[Path] = None,
     ) -> None:
         super().__init__(run_interval_seconds=float(check_interval_seconds), time_service=time_service)
-        self._store_path = store_path
-        self.db_path = db_path
-        self.conn = None
+        self._occurrence = occurrence
+        self._old_file = old_file
         self.check_interval = check_interval_seconds
         self._active_tasks: Dict[str, ScheduledTask] = {}
         self._shutdown_event = asyncio.Event()
@@ -214,7 +215,6 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         """Called when service starts."""
         await super()._on_start()
 
-        # Load active tasks from database
         await self._load_active_tasks()
 
         logger.info(f"TaskSchedulerService started with {len(self._active_tasks)} active tasks")
@@ -229,39 +229,72 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
 
         They lived in memory only, so every restart lost all of them (#1478); on a phone that is several times a day.
         A one-time task whose hour passed meanwhile runs now. A repeating one waits for its next time: at nine in the
-        evening nobody wants what was meant for the morning. (A file of our own until the node offers a table: asked
-        for at CIRISPersist, 2026-12-24.)
+        evening nobody wants what was meant for the morning.
         """
-        if self._store_path is None:
+        if self._occurrence is None:
             return
+        self._take_in_the_old_file()
         try:
-            saved = list(json.loads(self._store_path.read_text(encoding="utf-8"))["tasks"])
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            logger.error("The scheduled tasks in %s could not be read: %s", self._store_path, type(error).__name__)
+            kept = get_graph_node(self._node_id, GraphScope.LOCAL)
+            attributes = kept.attributes if kept is not None else {}
+            found = attributes.get("tasks") if isinstance(attributes, dict) else None
+            saved = found if isinstance(found, list) else []
+        except Exception as error:
+            logger.error("The scheduled tasks could not be read: %s", type(error).__name__)
             return
         now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
-        for entry in saved:
-            try:
-                task = ScheduledTask.model_validate(entry)
-            except ValidationError as error:
-                logger.error("One saved task could not be read and is left out: %d fault(s)", error.error_count())
-                continue
+        for task in self._tasks_of(saved):
             if task.schedule_cron:
                 task.last_triggered_at = now
             self._active_tasks[task.task_id] = task
 
+    @staticmethod
+    def _tasks_of(saved: List[Any]) -> List[ScheduledTask]:
+        tasks = []
+        for entry in saved:
+            try:
+                tasks.append(ScheduledTask.model_validate(entry))
+            except ValidationError as error:
+                logger.error("One saved task could not be read and is left out: %d fault(s)", error.error_count())
+        return tasks
+
+    @property
+    def _node_id(self) -> str:
+        """Occurrences share a store, and each keeps its own timers."""
+        return f"planned_tasks/{self._occurrence}"
+
+    def _take_in_the_old_file(self) -> None:
+        """Until 3.1.6 they were in a file beside the store. It goes once the store has them."""
+        if self._old_file is None or not self._old_file.exists():
+            return
+        try:
+            tasks = self._tasks_of(list(json.loads(self._old_file.read_text(encoding="utf-8"))["tasks"]))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            logger.error("The scheduled tasks in %s could not be read: %s", self._old_file, type(error).__name__)
+            return
+        if self._put(tasks):
+            self._old_file.unlink(missing_ok=True)
+
     def _save(self) -> None:
         """Write the open tasks down, in one step. A failure is said and costs the next start, not this task."""
-        if self._store_path is None:
-            return
-        # Without what is None: a version before a field came doesn't know its name, and would leave the task out.
-        tasks = [task.model_dump(mode="json", exclude_none=True) for task in self._active_tasks.values()]
+        if self._occurrence is not None:
+            self._put(list(self._active_tasks.values()))
+
+    def _put(self, tasks: List[ScheduledTask]) -> bool:
+        node = GraphNode(
+            id=self._node_id,
+            type=NodeType.CONFIG,
+            scope=GraphScope.LOCAL,
+            # Without what is None: a version before a field came doesn't know its name, and would leave the task out.
+            attributes={"tasks": [task.model_dump(mode="json", exclude_none=True) for task in tasks]},
+            updated_by="task_scheduler",
+        )
         try:
-            write_env_file(self._store_path, json.dumps({"tasks": tasks}, ensure_ascii=False))
-        except OSError as error:
+            add_graph_node(node, self._time_service or TimeService())
+        except Exception as error:
             logger.error("The scheduled tasks could not be saved and will be gone after a restart: %s", error)
+            return False
+        return True
 
     def _create_scheduled_task(
         self,
@@ -980,7 +1013,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             capabilities.metadata = capabilities.metadata.model_copy(
                 update={
                     "features": ["cron_scheduling", "one_time_defer"]
-                    + (["task_persistence"] if self._store_path is not None else []),
+                    + (["task_persistence"] if self._occurrence is not None else []),
                     "cron_support": True,
                     "description": "Task scheduling and deferral service",
                 }

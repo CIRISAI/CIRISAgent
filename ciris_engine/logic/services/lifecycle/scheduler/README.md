@@ -271,9 +271,9 @@ When used with API adapter:
 ### Service Initialization
 ```python
 scheduler = TaskSchedulerService(
-    db_path="/path/to/database.db",
     time_service=time_service,
-    check_interval_seconds=60
+    check_interval_seconds=60,
+    occurrence="default",  # whose open tasks are kept in the store; without it they end with the process
 )
 ```
 

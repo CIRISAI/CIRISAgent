@@ -8,8 +8,6 @@ The store is the real one. Only the clock and the reading of a constitutional ha
 """
 
 import json
-import os
-import stat
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -83,7 +81,7 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 async def _start(clock: Clock, folder: Path) -> TaskSchedulerService:
     """The scheduler as a start makes it, without its loop: the tests say when it looks."""
     service = TaskSchedulerService(
-        db_path=":memory:", time_service=clock, store_path=folder / "scheduled_tasks.default.json"  # type: ignore[arg-type]
+        time_service=clock, occurrence="default", old_file=folder / "scheduled_tasks.default.json"  # type: ignore[arg-type]
     )
     await service._load_active_tasks()
     return service
@@ -138,16 +136,37 @@ async def test_at_its_hour_it_is_a_task_in_the_chat_of_whoever_planned_it(clock:
 @pytest.mark.asyncio
 async def test_a_restart_loses_nothing_and_what_fell_due_meanwhile_runs_late(clock: Clock, tmp_path: Path) -> None:
     _plan(_app(await _start(clock, tmp_path)), defer_until="2026-12-25T10:00:00Z")
-    saved = tmp_path / "scheduled_tasks.default.json"
-    if os.name == "posix":
-        assert stat.S_IMODE(saved.stat().st_mode) == 0o600, "it holds what somebody wants to be reminded of"
+    assert list(tmp_path.glob("scheduled_tasks*")) == [], "they are in the store, and in no file"
 
     clock.time = NINE + timedelta(hours=5)
     await (await _start(clock, tmp_path))._run_scheduled_task()
 
     [task] = _in_the_chat()
     assert "it is late, because the agent was not running then" in task.description
-    assert json.loads(saved.read_text())["tasks"] == [], "and it does not run again at the next start"
+    assert (await _start(clock, tmp_path))._active_tasks == {}, "and it does not run again at the next start"
+
+
+@pytest.mark.asyncio
+async def test_the_file_of_an_earlier_version_is_taken_in_once(clock: Clock, tmp_path: Path) -> None:
+    before = await _start(clock, tmp_path)
+    _plan(_app(before), defer_until="2026-12-25T10:00:00Z")
+    [(task_id, task)] = before._active_tasks.items()
+    del before._active_tasks[task_id]
+    before._save()
+    old = tmp_path / "scheduled_tasks.default.json"
+    old.write_text(json.dumps({"tasks": [task.model_dump(mode="json", exclude_none=True)]}))
+
+    for _ in range(2):
+        assert list((await _start(clock, tmp_path))._active_tasks) == [task_id]
+        assert not old.exists()
+
+
+@pytest.mark.asyncio
+async def test_each_occurrence_keeps_its_own(clock: Clock, tmp_path: Path) -> None:
+    _plan(_app(await _start(clock, tmp_path)), defer_until="2026-12-25T10:00:00Z")
+    other = TaskSchedulerService(time_service=clock, occurrence="second")  # type: ignore[arg-type]
+    await other._load_active_tasks()
+    assert other._active_tasks == {}
 
 
 @pytest.mark.asyncio

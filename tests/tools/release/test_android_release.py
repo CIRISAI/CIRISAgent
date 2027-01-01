@@ -4,6 +4,7 @@ the key is the one Google knows, and the finished file is read again before anyb
 from __future__ import annotations
 
 import io
+import json
 import os
 import subprocess
 import sys
@@ -28,7 +29,10 @@ OTHER = ":".join(["AB"] * 32)
 def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     for name in ("CIRIS_KEYSTORE_PATH", "CIRIS_KEYSTORE_PASSWORD", "CIRIS_KEY_PASSWORD", "CIRIS_KEY_ALIAS"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("CIRIS_GOOGLE_SERVICES_PATH", raising=False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    (tmp_path / "checkout").mkdir()
+    monkeypatch.setattr(ar, "PUSH_SETTINGS", tmp_path / "checkout" / "google-services.json")
     return tmp_path
 
 
@@ -98,7 +102,9 @@ def test_the_password_comes_from_where_the_build_takes_it(home: Path, monkeypatc
 # ------------------------------------------------------------------------------------------------- what has to be there
 
 
-def test_everything_that_is_missing_is_said_at_once(monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path) -> None:
+def test_everything_that_is_missing_is_said_at_once(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path
+) -> None:
     for name in ("find_java", "find_python", "find_sdk"):
         monkeypatch.setattr(ar, name, lambda: None)
     monkeypatch.setattr(ar, "left_overs", lambda _pins: [])
@@ -107,8 +113,15 @@ def test_everything_that_is_missing_is_said_at_once(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(ar, "build", lambda *_: pytest.fail("nothing may be built"))
     assert ar.main([]) == 1
     said = capsys.readouterr().err
-    for what in ("Java 17", "Python 3.10", "Android SDK", "a clean checkout: 1 tracked files"):
+    for what in (
+        "Java 17",
+        "Python 3.10",
+        "Android SDK",
+        "a clean checkout: 1 tracked files",
+        "Google's push settings",
+    ):
         assert what in said
+    assert "5 things are missing" in said
 
 
 def test_a_test_build_with_a_released_name_is_not_taken(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -190,6 +203,7 @@ def _bundle(
     without: str = "",
     machine: Optional[int] = None,
     extra: str = "ciris_engine/data/__init__.py",  # the build adds empty ones
+    resources: bytes = b"",
 ) -> Path:
     def attribute(name: str, value: str) -> bytes:
         return b"\x12" + bytes([len(name)]) + name.encode() + b"\x1a" + bytes([len(value)]) + value.encode()
@@ -212,6 +226,8 @@ def _bundle(
             attribute("package", ar.PACKAGE) + attribute("versionCode", code) + attribute("versionName", version),
         )
         z.writestr("base/assets/chaquopy/app.imy", packed({"ciris_engine/constants.py": b"", extra: b""}))
+        if resources:
+            z.writestr("base/resources.pb", resources)
         if without != "symbols":
             z.writestr("BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/libonnxruntime.so.sym", b"")
         dists = {f"{n}.dist-info/METADATA": b"" for n in ("ciris_server-0.7.10", "ciris_client-0.8.2")}
@@ -247,6 +263,129 @@ def test_what_must_not_be_uploaded(tmp_path: Path, made: Dict[str, str], says: s
 
 
 # ----------------------------------------------------------------------------------------- the client's library, without gh
+
+
+# ------------------------------------------------------------------------------------ the settings for Google's push
+
+
+APP_ID = "1:1234567890:android:0123456789abcdef"
+PUSH = ar.Push(Path("google-services.json"), APP_ID, "the-publishers-project")
+
+
+def _settings(*packages: str, app_id: str = APP_ID, key: str = "AIzaNotARealKey") -> str:
+    clients = [
+        {
+            "client_info": {"mobilesdk_app_id": app_id, "android_client_info": {"package_name": package}},
+            "api_key": [{"current_key": key}],
+        }
+        for package in packages
+    ]
+    project = {"project_number": "1234567890", "project_id": "the-publishers-project"}
+    return json.dumps({"project_info": project, "client": clients})
+
+
+def test_the_push_settings_are_taken_from_beside_the_signing_key(home: Path) -> None:
+    (home / "ciris-google-services.json").write_text(_settings("ai.ciris.mobile.debug", ar.PACKAGE))
+    push, missing = ar.push_settings(without=False)
+    assert missing is None
+    assert push == ar.Push(home / "ciris-google-services.json", APP_ID, "the-publishers-project")
+
+
+def test_the_push_settings_in_the_checkout_come_first_and_a_named_place_before_both(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (home / "ciris-google-services.json").write_text(_settings(ar.PACKAGE, app_id="1:1:android:home"))
+    ar.PUSH_SETTINGS.write_text(_settings(ar.PACKAGE, app_id="1:1:android:checkout"))
+    push, _ = ar.push_settings(without=False)
+    assert push is not None
+    assert push.app_id == "1:1:android:checkout"
+
+    (home / "named.json").write_text(_settings(ar.PACKAGE, app_id="1:1:android:named"))
+    monkeypatch.setenv("CIRIS_GOOGLE_SERVICES_PATH", str(home / "named.json"))
+    push, _ = ar.push_settings(without=False)
+    assert push is not None
+    assert push.app_id == "1:1:android:named"
+
+
+def test_a_store_app_without_push_has_to_be_asked_for(home: Path) -> None:
+    push, missing = ar.push_settings(without=False)
+    assert push is None
+    assert missing is not None
+    assert "ciris-google-services.json" in missing.what
+    assert "--without-push" in missing.then
+
+    assert ar.push_settings(without=True) == (None, None)
+
+
+def test_without_push_the_settings_must_not_lie_in_the_checkout(home: Path) -> None:
+    """Gradle takes the file wherever it finds it, whatever this tool was told."""
+    ar.PUSH_SETTINGS.write_text(_settings(ar.PACKAGE))
+    push, missing = ar.push_settings(without=True)
+    assert push is None
+    assert missing is not None
+    assert "the build would take it" in missing.what
+
+
+@pytest.mark.parametrize(
+    "content, what",
+    [
+        (_settings("ai.ciris.mobile.debug", "another.app"), "names no app ai.ciris.mobile"),
+        ("not json at all", "cannot be read"),
+        (json.dumps({"client": []}), "names no app"),
+        (json.dumps({"project_info": {}}), "cannot be read"),
+        (_settings(ar.PACKAGE, app_id=""), "cannot be read"),
+        (_settings(ar.PACKAGE, key=""), "cannot be read"),
+    ],
+)
+def test_settings_that_would_make_a_silent_app_are_refused(home: Path, content: str, what: str) -> None:
+    (home / "ciris-google-services.json").write_text(content)
+    push, missing = ar.push_settings(without=False)
+    assert push is None
+    assert missing is not None
+    assert what in missing.what
+
+
+def test_the_settings_lie_in_the_checkout_only_while_it_builds(home: Path) -> None:
+    kept = home / "ciris-google-services.json"
+    kept.write_text(_settings(ar.PACKAGE))
+    push, _ = ar.push_settings(without=False)
+    with ar.push_settings_in_place(push):
+        assert ar.PUSH_SETTINGS.read_text() == kept.read_text()
+    assert not ar.PUSH_SETTINGS.exists()
+    assert kept.exists()
+
+
+def test_settings_somebody_put_into_the_checkout_stay_there(home: Path) -> None:
+    ar.PUSH_SETTINGS.write_text(_settings(ar.PACKAGE))
+    push, _ = ar.push_settings(without=False)
+    with ar.push_settings_in_place(push):
+        pass
+    assert ar.PUSH_SETTINGS.exists()
+
+
+def test_the_settings_are_taken_away_when_the_build_fails(home: Path) -> None:
+    (home / "ciris-google-services.json").write_text(_settings(ar.PACKAGE))
+    push, _ = ar.push_settings(without=False)
+    with pytest.raises(SystemExit):
+        with ar.push_settings_in_place(push):
+            raise SystemExit("The build failed")
+    assert not ar.PUSH_SETTINGS.exists()
+
+
+def test_the_finished_file_is_looked_at_for_the_push_settings(tmp_path: Path) -> None:
+    java = _java(tmp_path / "java", f"SHA256: {FINGERPRINT}")
+    with_them = b"\x0agoogle_app_id\x12" + APP_ID.encode()
+    assert ar.faults_of(_bundle(tmp_path, resources=with_them), PINS, java, PUSH) == []
+
+    (no_settings,) = ar.faults_of(_bundle(tmp_path), PINS, java, PUSH)
+    assert "would not be woken" in no_settings
+
+    other = b"\x0agoogle_app_id\x12" + b"1:1:android:another"
+    (another_apps,) = ar.faults_of(_bundle(tmp_path, resources=other), PINS, java, PUSH)
+    assert "would not be woken" in another_apps
+
+    (unasked,) = ar.faults_of(_bundle(tmp_path, resources=with_them), PINS, java, None)
+    assert "although it was to be built without" in unasked
 
 
 def test_the_library_is_fetched_without_gh(monkeypatch: pytest.MonkeyPatch) -> None:

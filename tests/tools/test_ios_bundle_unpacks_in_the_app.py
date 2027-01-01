@@ -42,7 +42,8 @@ def test_what_the_app_does_not_know_is_named(tmp_path: Path) -> None:
             z.writestr("a", b"x" * 100)
             z.writestr("b", b"y")
     found = refused_by_the_app(streamed)
-    assert found[0].startswith("a: its size is said after it") and "1 before the end" in found[1]
+    assert found[0].startswith("a: its size is said after it")
+    assert "1 before the end" in found[1]
 
 
 @pytest.mark.parametrize("needed", [r"guard expectedSize > 0 else \{ return Data\(\) \}"])

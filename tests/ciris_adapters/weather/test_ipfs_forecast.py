@@ -65,7 +65,8 @@ def test_what_is_written_is_read() -> None:
 def test_a_name_and_its_text() -> None:
     name = cid(b"hello")
     text = ipfs._name(name)
-    assert text == "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq" and ipfs._bytes_of(text) == name
+    assert text == "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq"
+    assert ipfs._bytes_of(text) == name
     with pytest.raises(ValueError):
         ipfs._bytes_of("QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG")
 
@@ -78,8 +79,9 @@ def test_a_block_that_was_changed_on_the_way_is_not_taken() -> None:
 
 async def test_nor_is_it_from_the_gateway(open_answers: OpenAnswers) -> None:
     open_answers.give(GATEWAY, b"something else")
+    asked_for = cid(b"hello")
     with pytest.raises(NotAnswered, match="not the one asked for"):
-        await ipfs._block(cid(b"hello"))
+        await ipfs._block(asked_for)
 
 
 def test_a_file_that_was_cut_into_blocks() -> None:
@@ -195,14 +197,16 @@ async def test_a_forecast_out_of_its_blocks(open_answers: OpenAnswers) -> None:
     }
     stored.serve(open_answers, runs)
     forecast = await ipfs.from_ipfs(nairobi)
-    assert forecast.made_at == stored.began and "IPFS" in forecast.credit
+    assert forecast.made_at == stored.began
+    assert "IPFS" in forecast.credit
     now = datetime.now(timezone.utc)
     assert forecast.spans[0].at <= now < forecast.spans[0].at + timedelta(hours=6)
     steps = [round((span.at - stored.began).total_seconds() / 21600) for span in forecast.spans]
     assert [round(span.temperature or 0, 1) for span in forecast.spans] == [round(20.4 + step, 1) for step in steps]
     assert {(span.wind, span.wind_from, span.hours) for span in forecast.spans} == {(3.0, 90.0, 6)}, "from the east"
     fallen = {step: span.rain for step, span in zip(steps, forecast.spans)}
-    assert fallen.get(3, 4.0) == 4.0 and fallen.get(4, 1.0) == 1.0, "told as a sum since the run began"
+    assert fallen.get(3, 4.0) == 4.0, "told as a sum since the run began"
+    assert fallen.get(4, 1.0) == 1.0, "told as a sum since the run began"
 
 
 def test_the_hash_of_these_blocks() -> None:

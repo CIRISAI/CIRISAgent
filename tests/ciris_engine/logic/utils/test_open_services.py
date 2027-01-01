@@ -69,7 +69,8 @@ async def test_what_it_said_earlier_is_handed_out_as_old(open_answers: OpenAnswe
     clock[0] += SERVICES["met_norway"].keep + 1
     open_answers.give(MET, status=500)
     later = await ask("met_norway", "/x")
-    assert later.old and later.json_object() == {"n": 1}
+    assert later.old
+    assert later.json_object() == {"n": 1}
 
 
 async def test_the_pause_a_service_asks_for_is_kept(open_answers: OpenAnswers, clock: List[float]) -> None:
@@ -84,7 +85,8 @@ async def test_nobody_is_told_who_asks(open_answers: OpenAnswers) -> None:
     open_answers.give(MET, {})
     await ask("met_norway", "/x")
     sent = open_answers.asked[0].headers
-    assert re.fullmatch(r"CIRIS/\d+\.\d+\.\d+ \(\+https://ciris\.ai\)", sent["user-agent"]) and "@" not in user_agent()
+    assert re.fullmatch(r"CIRIS/\d+\.\d+\.\d+ \(\+https://ciris\.ai\)", sent["user-agent"])
+    assert "@" not in user_agent()
     assert not {"cookie", "referer", "authorization"} & set(sent)
 
 
@@ -108,7 +110,8 @@ async def test_an_answer_without_an_end_is_not_read(open_answers: OpenAnswers, m
 def test_an_address_can_be_changed_or_switched_off(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
     home = Path(open_services.os.environ["CIRIS_HOME"])
     (home / "open_services.json").write_text(json.dumps({"photon": "https://places.example.org/", "osrm": ""}))
-    assert address_of("photon") == "https://places.example.org" and address_of("osrm") == ""
+    assert address_of("photon") == "https://places.example.org"
+    assert address_of("osrm") == ""
     monkeypatch.setenv("CIRIS_OPEN_SERVICES", json.dumps({"photon": "http://192.168.1.9:2322"}))
     assert address_of("photon") == "http://192.168.1.9:2322"
     # Not encrypted, and not in this network either
@@ -129,5 +132,6 @@ async def test_one_that_is_off_says_so(open_answers: OpenAnswers, monkeypatch: p
 
 def test_every_service_names_its_terms_and_its_credit() -> None:
     for service in SERVICES.values():
-        assert service.credit and (not service.address or service.address.startswith("https://"))
+        assert service.credit
+        assert not service.address or service.address.startswith("https://")
         assert service.terms or not service.address, service.name

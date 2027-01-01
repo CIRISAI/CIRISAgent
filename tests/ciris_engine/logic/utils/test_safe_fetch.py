@@ -83,7 +83,8 @@ async def test_a_page_is_read_and_nobody_is_told_who_reads_it(site: TestServer) 
     found = await fetch(str(site.make_url("/page")), language="sw")
     assert (found.body, found.kind, found.charset, found.cut) == (b"<p>Hello</p>", "text/html", "utf-8", False)
     sent: Dict[str, str] = site.asked[0]  # type: ignore[attr-defined]
-    assert sent["User-Agent"].endswith("(+https://ciris.ai)") and sent["Accept-Language"].startswith("sw")
+    assert sent["User-Agent"].endswith("(+https://ciris.ai)")
+    assert sent["Accept-Language"].startswith("sw")
     assert not {"Cookie", "Authorization", "Referer"} & set(sent)
 
 
@@ -99,8 +100,9 @@ async def test_a_redirect_is_followed_and_looked_at_like_the_first_address(site:
     ):
         with pytest.raises(NotFetched):
             await fetch(f"{here}?url={inside}")
+    round_and_round = str(site.make_url("/round"))
     with pytest.raises(NotFetched, match="never arrives"):
-        await fetch(str(site.make_url("/round")))
+        await fetch(round_and_round)
 
 
 @pytest.mark.parametrize(
@@ -137,18 +139,21 @@ async def test_a_name_that_leads_inside_is_refused_when_it_is_resolved(monkeypat
 
 async def test_no_more_is_read_than_was_asked_for(site: TestServer) -> None:
     found = await fetch(str(site.make_url("/endless")), most_bytes=100_000)
-    assert len(found.body) == 100_000 and found.cut
+    assert len(found.body) == 100_000
+    assert found.cut
 
 
 async def test_a_site_that_never_answers(site: TestServer) -> None:
+    slow = str(site.make_url("/slow"))
     with pytest.raises(NotFetched, match="in time"):
-        await fetch(str(site.make_url("/slow")), timeout=0.2)
+        await fetch(slow, timeout=0.2)
 
 
 @pytest.mark.parametrize("code,said", [(404, "no such page"), (403, "to programs"), (401, "signed in"), (500, "fault")])
 async def test_what_the_site_answered_is_said(site: TestServer, code: int, said: str) -> None:
+    answers_with_the_code = str(site.make_url(f"/status/{code}"))
     with pytest.raises(NotFetched, match=said):
-        await fetch(str(site.make_url(f"/status/{code}")))
+        await fetch(answers_with_the_code)
 
 
 async def test_a_certificate_that_nobody_has_signed(site: TestServer, tmp_path: Path) -> None:
@@ -159,8 +164,9 @@ async def test_a_certificate_that_nobody_has_signed(site: TestServer, tmp_path: 
     server = TestServer(app, host="127.0.0.1", scheme="https")
     await server.start_server(ssl=context)
     try:
+        unsigned = str(server.make_url("/"))
         with pytest.raises(NotFetched, match="can't be reached"):
-            await fetch(str(server.make_url("/")))
+            await fetch(unsigned)
     finally:
         await server.close()
 

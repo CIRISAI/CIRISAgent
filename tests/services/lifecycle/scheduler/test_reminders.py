@@ -134,14 +134,16 @@ def _in_the_chat_of(user: str) -> List[str]:
 
 async def test_a_reminder_by_the_persons_own_clock(ada: Chat, clock: Clock, scheduler: TaskSchedulerService) -> None:
     told = await ada.set(text="call the dentist", at="18:00")
-    assert told["comes"] == "Tuesday 2026-12-29 18:00, in 9 h 0 min" and "repeats" not in told
+    assert told["comes"] == "Tuesday 2026-12-29 18:00, in 9 h 0 min"
+    assert "repeats" not in told
     clock.time = SIX + timedelta(hours=8, minutes=59)
     await scheduler._run_scheduled_task()
     assert _in_the_chat_of("ada") == []
     clock.time = SIX + timedelta(hours=9)
     await scheduler._run_scheduled_task()
     [asked] = _in_the_chat_of("ada")
-    assert "call the dentist" in asked and "late" not in asked
+    assert "call the dentist" in asked
+    assert "late" not in asked
     assert await ada.open() == []
 
 
@@ -201,7 +203,8 @@ async def test_one_that_comes_again(
     await scheduler._run_scheduled_task()
     assert len(_in_the_chat_of("ada")) == 1
     runs.append(scheduler._next_time(first))
-    assert runs[0] is not None and runs[1] is not None
+    assert runs[0] is not None
+    assert runs[1] is not None
     assert runs[0] == (SIX + timedelta(hours=48) if repeat.startswith("mon,") else SIX)
     after_that = 4 * 24 if repeat.startswith("mon,") else following
     assert runs[1] - runs[0] == timedelta(hours=after_that)
@@ -225,23 +228,29 @@ async def test_what_cannot_repeat(ada: Chat) -> None:
 async def test_changing_one_keeps_what_was_not_said(ada: Chat) -> None:
     await ada.set(text="call the dentist", at="18:00")
     moved = await ada.set(text="", at="19:30", instead_of="dentist")
-    assert moved["text"] == "call the dentist" and moved["comes"].startswith("Tuesday 2026-12-29 19:30")
+    assert moved["text"] == "call the dentist"
+    assert moved["comes"].startswith("Tuesday 2026-12-29 19:30")
     renamed = await ada.set(text="call the doctor", instead_of=moved["id"])
-    assert renamed["comes"].startswith("Tuesday 2026-12-29 19:30") and renamed["instead_of"] == "call the dentist"
+    assert renamed["comes"].startswith("Tuesday 2026-12-29 19:30")
+    assert renamed["instead_of"] == "call the dentist"
     assert [entry["text"] for entry in await ada.open()] == ["call the doctor"]
 
     await ada.set(text="run", at="07:00", repeat="mon,thu")
     later = await ada.set(text="run", at="08:15", instead_of="run")
-    assert later["repeats"] == "every Monday and Thursday" and "08:15" in later["comes"]
+    assert later["repeats"] == "every Monday and Thursday"
+    assert "08:15" in later["comes"]
     once = await ada.set(text="run", at="08:15", repeat="once", instead_of="run")
-    assert "repeats" not in once and len(await ada.open()) == 2
+    assert "repeats" not in once
+    assert len(await ada.open()) == 2
 
 
 async def test_cancelling(ada: Chat) -> None:
     for text in ("eggs", "egg salad", "Café"):
         await ada.set(text=text, in_minutes=5)
     unsure = (await ada.uses("cancel_reminder", which="egg")).data
-    assert "Which one?" in unsure["result"] and len(unsure["reminders"]) == 2 and len(await ada.open()) == 3
+    assert "Which one?" in unsure["result"]
+    assert len(unsure["reminders"]) == 2
+    assert len(await ada.open()) == 3
     assert (await ada.uses("cancel_reminder", which="eggs")).data == {"cancelled": ["eggs"]}
     assert (await ada.uses("cancel_reminder", which="cafe")).data == {"cancelled": ["Café"]}
     assert "Open are: 'egg salad'." in await ada.refused("cancel_reminder", which="nonsense")
@@ -290,7 +299,9 @@ async def test_a_restart_loses_none_and_keeps_whose_clock_it_goes_by(
     clock.time = SIX + timedelta(hours=2)
     await again._run_scheduled_task()
     plants, eggs = sorted(_in_the_chat_of("ada"), key=lambda asked: "eggs" in asked)
-    assert "eggs" in eggs and "it is late" in eggs and "water the plants" in plants
+    assert "eggs" in eggs
+    assert "it is late" in eggs
+    assert "water the plants" in plants
 
 
 async def test_without_a_place_the_clock_of_the_machine_counts(ada: Chat, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -323,19 +334,22 @@ async def test_a_timer_of_a_quarter_second_does_not_take_a_minute(tmp_path: Path
         await asyncio.sleep(0.6)
     finally:
         await service.stop()
-    assert len(fired) == 1 and fired[0] < 0.55
+    assert len(fired) == 1
+    assert fired[0] < 0.55
 
 
 async def test_what_is_held_does_not_keep_the_scheduler_busy(clock: Clock) -> None:
     """Under a halt a due task stays due. Waiting for "the next one" must not mean not waiting at all."""
     service = TaskSchedulerService(db_path=":memory:", time_service=clock, check_interval_seconds=60)  # type: ignore[arg-type]
     await service.schedule_task("x", "x", "x", "x", defer_until=(SIX - timedelta(hours=1)).isoformat())
+    waiting = service._wait_for_next_run()
     with pytest.raises(asyncio.TimeoutError):
-        await asyncio.wait_for(service._wait_for_next_run(), timeout=0.2)
+        await asyncio.wait_for(waiting, timeout=0.2)
 
 
 def test_an_expression_from_the_app_is_told_as_it_is() -> None:
-    assert repeats("*/15 8-18 * * *") == "*/15 8-18 * * *" and repeats("0 9 * * 0,6") == "every Saturday and Sunday"
+    assert repeats("*/15 8-18 * * *") == "*/15 8-18 * * *"
+    assert repeats("0 9 * * 0,6") == "every Saturday and Sunday"
 
 
 def test_the_assistant_sees_the_persons_own_clock(monkeypatch: pytest.MonkeyPatch) -> None:

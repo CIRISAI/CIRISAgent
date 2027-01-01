@@ -7,7 +7,8 @@ name: Live wakeup
 # Started by pushing a throwaway branch live-wakeup/<anything> from the commit to be tried; delete it afterwards.
 # (A push, not workflow_dispatch: a dispatch needs the file on main first.)
 #
-# One machine, one model after the other: about 60 model calls and 2.4 million tokens each, some $0.20 to $0.35 a model.
+# One machine, one model after the other: about 60 model calls and 2.4 million tokens each, some $0.07 a model
+# (measured 2026-12-31). Llama 4 Scout is not among them: its one endpoint at OpenRouter refuses our JSON mode.
 # The agents' nodes dial no one, so nothing of this reaches the mesh.
 #
 # Secrets: OPENROUTER_API_KEY. It is in the agents' homes while this runs; what is uploaded is the report, the logs and
@@ -24,11 +25,11 @@ permissions:
 
 jobs:
   wakeup:
-    name: wakeup on three models
+    name: wakeup on two models
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      MODELS: qwen/qwen3.6-35b-a3b meta-llama/llama-4-scout google/gemma-4-31b-it
+      MODELS: qwen/qwen3.6-35b-a3b google/gemma-4-31b-it
       MINUTES: '20'
     steps:
       - uses: actions/checkout@v4

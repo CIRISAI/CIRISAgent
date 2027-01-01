@@ -1651,12 +1651,6 @@ class ServiceInitializer:
             self.bus_manager.audit_service = self.audit_service
             logger.info(f"Updated BusManager with audit_service: {self.audit_service}")
 
-        # Inject graph audit service into incident capture handlers
-        from ciris_engine.logic.utils.incident_capture_handler import inject_graph_audit_service_to_handlers
-
-        updated_handlers = inject_graph_audit_service_to_handlers(self.audit_service)
-        logger.info(f"Injected graph audit service into {updated_handlers} incident capture handler(s)")
-
         # Refusals the constitutional halt makes outside the act gate are audited here.
         from ciris_engine.logic.utils.halt_latch import bind_refusal_audit
 
@@ -1665,7 +1659,7 @@ class ServiceInitializer:
         # Audit sink manager removed - GraphAuditService handles its own lifecycle
         logger.info("GraphAuditService handles its own retention and cleanup")
 
-        # Initialize incident management service (processes audit events as incidents)
+        # Looks for patterns in the errors of this run
         from ciris_engine.logic.services.graph.incident_service import IncidentManagementService
 
         assert self.bus_manager is not None

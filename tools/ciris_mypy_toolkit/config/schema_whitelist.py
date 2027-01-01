@@ -50,9 +50,6 @@ INTERNAL_PRIVATE_METHODS: Set[str] = {
     "_deserialize_datetime",
     "_serialize_datetime",
     "_create_symlink",
-    "_map_log_level_to_severity",
-    "_calculate_urgency",
-    "_save_incident_to_graph",
     # Async execution
     "_execute_async_handlers",
     "_request_shutdown_sync",

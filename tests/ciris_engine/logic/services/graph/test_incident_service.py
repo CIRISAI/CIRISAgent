@@ -1,12 +1,17 @@
 """Unit tests for Incident Management Service."""
 
+import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from pathlib import Path
+from typing import Any, Callable, List, Optional
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from ciris_engine.logic.services.graph.incident_service import IncidentManagementService
+from ciris_engine.logic.services.graph.incident_service import service as service_module
+from ciris_engine.logic.services.lifecycle.time import TimeService
+from ciris_engine.logic.utils import incident_capture_handler as handler_module
 from ciris_engine.schemas.services.core import ServiceCapabilities, ServiceStatus
 from ciris_engine.schemas.services.graph.incident import (
     IncidentInsightNode,
@@ -79,16 +84,20 @@ def mock_memory_bus() -> Mock:
     mock = Mock()
     mock.memorize = AsyncMock(return_value=MemoryOpResult(status=MemoryOpStatus.OK))
     mock.recall = AsyncMock(return_value=[])
-
-    # Mock the service registry for direct memory service access
-    mock_registry = Mock()
-    mock_memory_service = Mock()
-    mock_memory_service.search = AsyncMock(return_value=[])
-    # Mock get_services_by_type to return a list with our mock service
-    mock_registry.get_services_by_type = Mock(return_value=[mock_memory_service])
-    mock.service_registry = mock_registry
-
     return mock
+
+
+@pytest.fixture
+def happened(monkeypatch: pytest.MonkeyPatch) -> Callable[[List[IncidentNode]], None]:
+    """Says which incidents this run has had."""
+
+    def say(incidents: List[IncidentNode]) -> None:
+        monkeypatch.setattr(
+            service_module, "recent_incidents", lambda since: [i for i in incidents if i.detected_at >= since]
+        )
+
+    say([])
+    return say
 
 
 @pytest.fixture
@@ -121,7 +130,10 @@ async def test_incident_service_lifecycle(incident_service: IncidentManagementSe
 
 @pytest.mark.asyncio
 async def test_incident_service_process_recent_incidents(
-    incident_service: IncidentManagementService, mock_memory_bus: Mock, mock_time_service: Mock
+    happened: Callable[[List[IncidentNode]], None],
+    incident_service: IncidentManagementService,
+    mock_memory_bus: Mock,
+    mock_time_service: Mock,
 ) -> None:
     """Test processing recent incidents to generate insights."""
     # Create typed IncidentNode instances
@@ -163,13 +175,9 @@ async def test_incident_service_process_recent_incidents(
         updated_at=current_time,
     )
 
-    # Convert to GraphNodes for mock return
-    mock_incident_nodes = [incident1.to_graph_node(), incident2.to_graph_node(), incident3.to_graph_node()]
+    mock_incident_nodes = [incident1, incident2, incident3]
 
-    # Mock the memory service search to return incidents
-    # The code calls get_services_by_type("memory")
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=mock_incident_nodes)
+    happened(mock_incident_nodes)
 
     # Process incidents
     insight = await incident_service.process_recent_incidents(hours=24)
@@ -188,7 +196,10 @@ async def test_incident_service_process_recent_incidents(
 
 @pytest.mark.asyncio
 async def test_incident_service_pattern_detection(
-    incident_service: IncidentManagementService, mock_memory_bus: Mock, mock_time_service: Mock
+    happened: Callable[[List[IncidentNode]], None],
+    incident_service: IncidentManagementService,
+    mock_memory_bus: Mock,
+    mock_time_service: Mock,
 ) -> None:
     """Test pattern detection in incidents."""
     # Create incidents with patterns
@@ -207,10 +218,9 @@ async def test_incident_service_pattern_detection(
             line_number=100 + i,
             updated_at=current_time,
         )
-        similar_incident_nodes.append(incident.to_graph_node())
+        similar_incident_nodes.append(incident)
 
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=similar_incident_nodes)
+    happened(similar_incident_nodes)
 
     # Process to detect patterns
     insight = await incident_service.process_recent_incidents(hours=24)
@@ -225,12 +235,10 @@ async def test_incident_service_pattern_detection(
 
 @pytest.mark.asyncio
 async def test_incident_service_no_incidents(
-    incident_service: IncidentManagementService, mock_memory_bus: Mock
+    happened: Callable[[List[IncidentNode]], None], incident_service: IncidentManagementService, mock_memory_bus: Mock
 ) -> None:
     """Test processing when no incidents exist."""
-    # Mock empty search result
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=[])
+    happened([])
 
     # Process incidents
     insight = await incident_service.process_recent_incidents(hours=24)
@@ -242,7 +250,10 @@ async def test_incident_service_no_incidents(
 
 @pytest.mark.asyncio
 async def test_incident_service_time_clusters(
-    incident_service: IncidentManagementService, mock_memory_bus: Mock, mock_time_service: Mock
+    happened: Callable[[List[IncidentNode]], None],
+    incident_service: IncidentManagementService,
+    mock_memory_bus: Mock,
+    mock_time_service: Mock,
 ) -> None:
     """Test detection of time-based incident clusters."""
     # Create a cluster of incidents
@@ -262,10 +273,9 @@ async def test_incident_service_time_clusters(
             line_number=200 + i,
             updated_at=current_time,
         )
-        cluster_incident_nodes.append(incident.to_graph_node())
+        cluster_incident_nodes.append(incident)
 
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=cluster_incident_nodes)
+    happened(cluster_incident_nodes)
 
     # Process incidents
     insight = await incident_service.process_recent_incidents(hours=24)
@@ -300,30 +310,11 @@ def test_incident_service_status(incident_service: IncidentManagementService) ->
 
 
 @pytest.mark.asyncio
-async def test_incident_service_error_handling(
-    incident_service: IncidentManagementService, mock_memory_bus: Mock, monkeypatch
-) -> None:
-    """Test error handling when memory service fails."""
-    # Make search raise an error
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search.side_effect = Exception("Database error")
-
-    # Mock Path.exists to return False so it doesn't try to read the log file
-    from pathlib import Path
-
-    monkeypatch.setattr(Path, "exists", lambda self: False)
-
-    # Should handle error gracefully
-    insight = await incident_service.process_recent_incidents(hours=24)
-
-    # Should return no incidents insight
-    assert insight is not None
-    assert insight.details["incident_count"] == 0
-
-
-@pytest.mark.asyncio
 async def test_incident_service_problem_creation(
-    incident_service: IncidentManagementService, mock_memory_bus: Mock, mock_time_service: Mock
+    happened: Callable[[List[IncidentNode]], None],
+    incident_service: IncidentManagementService,
+    mock_memory_bus: Mock,
+    mock_time_service: Mock,
 ) -> None:
     """Test problem node creation from incident patterns."""
     # Create many similar incidents
@@ -343,10 +334,9 @@ async def test_incident_service_problem_creation(
             line_number=100,
             updated_at=current_time,
         )
-        incident_nodes.append(incident.to_graph_node())
+        incident_nodes.append(incident)
 
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=incident_nodes)
+    happened(incident_nodes)
 
     # Process incidents
     insight = await incident_service.process_recent_incidents(hours=24)
@@ -364,7 +354,10 @@ async def test_incident_service_problem_creation(
 
 @pytest.mark.asyncio
 async def test_incident_service_recommendations(
-    incident_service: IncidentManagementService, mock_memory_bus: Mock, mock_time_service: Mock
+    happened: Callable[[List[IncidentNode]], None],
+    incident_service: IncidentManagementService,
+    mock_memory_bus: Mock,
+    mock_time_service: Mock,
 ) -> None:
     """Test generation of specific recommendations based on incident types."""
     current_time = mock_time_service.now()
@@ -394,7 +387,7 @@ async def test_incident_service_recommendations(
         updated_at=current_time,
     )
 
-    incident_nodes = [mem_incident.to_graph_node(), timeout_incident.to_graph_node()]
+    incident_nodes = [mem_incident, timeout_incident]
 
     # Add more of each type to trigger pattern detection
     for i in range(3):
@@ -422,10 +415,9 @@ async def test_incident_service_recommendations(
             updated_at=current_time,
         )
 
-        incident_nodes.extend([mem_inc.to_graph_node(), timeout_inc.to_graph_node()])
+        incident_nodes.extend([mem_inc, timeout_inc])
 
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=incident_nodes)
+    happened(incident_nodes)
 
     # Process incidents
     insight = await incident_service.process_recent_incidents(hours=24)
@@ -441,61 +433,44 @@ async def test_incident_service_recommendations(
 
 
 @pytest.mark.asyncio
-async def test_get_metrics(mock_memory_bus: Mock, mock_time_service: Mock) -> None:
-    """Test getting telemetry data from incident management service."""
-    # Create service and start it
-    service = IncidentManagementService(memory_bus=mock_memory_bus, time_service=mock_time_service)
-    await service.start()
+async def test_an_error_of_this_run_is_counted_found_and_looked_at_once(
+    mock_memory_bus: Mock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From the real log handler to the page. Until 3.1.6 the count was zero whatever happened (#1511)."""
+    clock = TimeService()
+    log = logging.getLogger("tests.incidents")
+    monkeypatch.setattr(handler_module, "_current", None)
+    handler = handler_module.add_incident_capture_handler(log, log_dir=str(tmp_path), time_service=clock)
+    service = IncidentManagementService(memory_bus=mock_memory_bus, time_service=clock)
+    try:
+        log.warning("a page that isn't there")
+        log.error("the line is gone", extra={"task_id": "t1"})
+        log.critical("the disk is full")
+        assert await service.get_incident_count(hours=1) == 2
+        newest, older = await service.query_incidents()
+        assert (newest.severity, newest.description) == (IncidentSeverity.CRITICAL, "the disk is full")
+        assert (older.severity, older.description, older.task_id) == (IncidentSeverity.HIGH, "the line is gone", "t1")
+        assert await service.query_incidents(severity="critical") == [newest]
 
-    # Create some test incidents
-    current_time = mock_time_service.now()
-    test_incidents = [
-        create_test_incident(
-            incident_id="inc1",
-            incident_type="ERROR",
-            severity=IncidentSeverity.HIGH,
-            description="Test error",
-            source_component="test",
-            detected_at=current_time - timedelta(minutes=30),
-            filename="test.py",
-            line_number=10,
-        ).to_graph_node()
-    ]
-
-    # Mock the memory service to return incidents
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=test_incidents)
-
-    # Since IncidentManagementService doesn't have get_metrics() and it's a graph service,
-    # we'll skip this test for now as graph services don't inherit from BaseService
-    pytest.skip("IncidentManagementService doesn't have get_metrics() method")
-
-
-@pytest.mark.asyncio
-async def test_get_metrics_no_incidents(mock_memory_bus: Mock, mock_time_service: Mock) -> None:
-    """Test telemetry when no incidents exist."""
-    service = IncidentManagementService(memory_bus=mock_memory_bus, time_service=mock_time_service)
-    await service.start()
-
-    # Mock empty incident list
-    mock_memory_service = mock_memory_bus.service_registry.get_services_by_type("memory")[0]
-    mock_memory_service.search = AsyncMock(return_value=[])
-
-    # Since IncidentManagementService doesn't have get_metrics() method
-    pytest.skip("IncidentManagementService doesn't have get_metrics() method")
+        before = await service.get_metrics()
+        assert (before["incidents_created"], before["incidents_active"], before["incidents_resolved"]) == (2, 2, 0)
+        assert (await service.process_recent_incidents()).details["incident_count"] == 2
+        await service.process_recent_incidents()
+        after = await service.get_metrics()
+        assert (after["incidents_created"], after["incidents_active"], after["incidents_resolved"]) == (2, 0, 2)
+        stored = [call.kwargs["node"].type for call in mock_memory_bus.memorize.call_args_list]
+        assert NodeType.AUDIT_ENTRY not in stored, "the incidents themselves go to no store"
+    finally:
+        log.removeHandler(handler)
 
 
 @pytest.mark.asyncio
-async def test_get_metrics_error_handling(mock_memory_bus: Mock, mock_time_service: Mock) -> None:
-    """Test telemetry handles errors gracefully."""
-    service = IncidentManagementService(memory_bus=mock_memory_bus, time_service=mock_time_service)
-    await service.start()
-
-    # Mock get_incident_count to raise an exception
-    service.get_incident_count = AsyncMock(side_effect=Exception("Database error"))
-
-    # Since IncidentManagementService doesn't have get_metrics() method
-    pytest.skip("IncidentManagementService doesn't have get_metrics() method")
+async def test_without_a_handler_there_is_nothing_to_look_at(
+    incident_service: IncidentManagementService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(handler_module, "_current", None)
+    assert await incident_service.get_incident_count(hours=24) == 0
+    assert (await incident_service.get_metrics())["incidents_created"] == 0
 
 
 @pytest.mark.asyncio

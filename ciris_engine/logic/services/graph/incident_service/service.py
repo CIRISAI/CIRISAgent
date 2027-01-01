@@ -6,16 +6,13 @@ and generates insights for agent self-improvement. It's integrated with the drea
 for continuous learning from operational issues.
 """
 
-import asyncio
-import json
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
-
-import aiofiles
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 from ciris_engine.logic.services.base_graph_service import BaseGraphService
+from ciris_engine.logic.utils.incident_capture_handler import incidents_so_far, recent_incidents
 from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.core import ServiceCapabilities, ServiceStatus
 from ciris_engine.schemas.services.graph.incident import (
@@ -54,11 +51,6 @@ class IncidentManagementService(BaseGraphService):
         self.service_name = "IncidentManagementService"
         self._started = False
         self._start_time: Optional[datetime] = None
-        self._metrics_tracking: Dict[str, float] = {
-            "created": 0.0,
-            "resolved": 0.0,
-            "active": 0.0,
-        }
 
     def _get_time_service(self) -> "TimeServiceProtocol":
         """Get time service for consistent timestamps."""
@@ -88,7 +80,7 @@ class IncidentManagementService(BaseGraphService):
             current_time = time_service.now()
             cutoff_time = current_time - timedelta(hours=hours)
 
-            incidents = await self._get_recent_incidents(cutoff_time)
+            incidents = recent_incidents(cutoff_time)
 
             if not incidents:
                 logger.info("No incidents found in the last %d hours", hours)
@@ -133,247 +125,15 @@ class IncidentManagementService(BaseGraphService):
             else:
                 logger.warning("Memory bus not available, cannot store incident insight")
 
-            # Mark analyzed incidents
-            await self._mark_incidents_analyzed(incidents)
+            for incident in incidents:
+                if incident.status is IncidentStatus.OPEN:
+                    incident.status = IncidentStatus.INVESTIGATING
 
             return insight
 
         except Exception as e:
             logger.error("Failed to process incidents: %s", e, exc_info=True)
             raise
-
-    def _query_persist_incidents(self, cutoff_time: datetime) -> List[IncidentNode]:
-        """Sync persist incident query — runs in a worker thread.
-
-        Paginates through cirislens_incident_records DESC by recorded_at
-        until cutoff_time, materializes each row as an IncidentNode so the
-        downstream pattern-detection code (_detect_patterns, _identify_problems)
-        keeps working unchanged.
-        """
-        from ciris_engine.logic.audit import resolve_tenant_id
-        from ciris_engine.logic.persistence.models.graph import get_persist_engine
-
-        engine = get_persist_engine()
-        if engine is None:
-            # Signal "persist unavailable" distinctly from "persist returned
-            # empty" so the caller falls through to the memory-bus / file
-            # fallback path. Production agents always have engine wired
-            # post-bootstrap, so this branch is test/early-startup only.
-            raise RuntimeError("persist engine not wired")
-
-        filter_json = json.dumps({"tenant_id": resolve_tenant_id()})
-        # Start cursor at "now" — get the newest items first; stop when we
-        # cross cutoff_time. last_id stays empty to anchor at the head.
-        last_ts = "9999-12-31T23:59:59Z"
-        last_id = ""
-        incidents: List[IncidentNode] = []
-        page_limit = 200
-        max_pages = 50  # safety cap; 50 * 200 = 10000 incidents
-
-        for _ in range(max_pages):
-            cursor_json = json.dumps(
-                {"version": "v1", "last_ts": last_ts, "last_id": last_id}
-            )
-            raw = engine.incident_list(filter_json, cursor_json, page_limit)
-            try:
-                parsed = json.loads(raw) if isinstance(raw, str) else raw
-            except json.JSONDecodeError:
-                parsed = None
-            items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-            if not items:
-                break
-
-            crossed_cutoff = False
-            for row in items:
-                if not isinstance(row, dict):
-                    continue
-                last_seen_str = str(row.get("last_seen_at", ""))
-                try:
-                    last_seen_dt = datetime.fromisoformat(last_seen_str.replace("Z", "+00:00"))
-                except ValueError:
-                    continue
-                if last_seen_dt < cutoff_time:
-                    crossed_cutoff = True
-                    break
-                incidents.append(self._persist_row_to_incident_node(row, last_seen_dt))
-                last_ts = last_seen_str
-                last_id = str(row.get("incident_id", ""))
-
-            if crossed_cutoff or len(items) < page_limit:
-                break
-
-        logger.info(f"persist incident query returned {len(incidents)} incidents since {cutoff_time}")
-        return incidents
-
-    @staticmethod
-    def _persist_row_to_incident_node(row: Dict[str, Any], detected_at: datetime) -> IncidentNode:
-        """Convert a persist cirislens_incident_records row to an IncidentNode.
-
-        The pattern-detection code downstream operates on IncidentNode
-        objects (severity, source_component, description, etc.). The
-        forensic fields persist returns map cleanly to IncidentNode's
-        existing schema.
-        """
-        sev_str = str(row.get("severity", "warning")).lower()
-        severity_map = {
-            "critical": IncidentSeverity.CRITICAL,
-            "error": IncidentSeverity.HIGH,
-            "warning": IncidentSeverity.MEDIUM,
-            "info": IncidentSeverity.LOW,
-        }
-        severity = severity_map.get(sev_str, IncidentSeverity.MEDIUM)
-        return IncidentNode(
-            id=str(row.get("incident_id", "")),
-            type=NodeType.AUDIT_ENTRY,
-            scope=GraphScope.LOCAL,
-            attributes={},
-            incident_type=str(row.get("category", "log_warning")).upper(),
-            severity=severity,
-            status=IncidentStatus.OPEN,
-            description=str(row.get("description", row.get("title", ""))),
-            source_component=str(row.get("source_component", "unknown")),
-            detected_at=detected_at,
-            correlation_id=None,  # encoded in correlation_keys; not separately surfaced
-            task_id=None,
-            thought_id=None,
-            handler_name=row.get("handler_name") or None,
-            filename=str(row.get("filename", "")) or None,
-            line_number=int(row.get("line_number", 0)) if row.get("line_number") is not None else None,
-            function_name=row.get("function_name") or None,
-            exception_type=row.get("exception_type") or None,
-            stack_trace=row.get("stack_trace") or None,
-            impact="TBD",
-            urgency="MEDIUM" if severity == IncidentSeverity.MEDIUM else "HIGH",
-            updated_by="incident_service",
-            updated_at=detected_at,
-        )
-
-    async def _get_recent_incidents(self, cutoff_time: datetime) -> List[IncidentNode]:
-        """Get recent incidents from persist's cirislens_incident_records.
-
-        D1-full cutover (CIRISAgent#763): incidents no longer live as graph
-        nodes — they're in persist's incident substrate (CIRISPersist#56,
-        v1.5.5). Memory-bus search is kept as a back-compat path for tests
-        that mock the memory_service; production agents go through persist.
-        File-based fallback below still works as a last-resort forensic
-        path when persist hasn't seen any incidents (e.g. fresh boot).
-
-        Resolution priority:
-          1. persist returns >0 incidents → use those (production happy path)
-          2. persist raises (engine not wired) → fall through to memory bus
-          3. persist returns 0 incidents → also check memory bus, because
-             tests routinely mock memory_service.search to return incidents
-             while leaving persist empty (the engine may be wired by an
-             earlier test's initialize_database side effect)
-        """
-        try:
-            persist_incidents = await asyncio.to_thread(self._query_persist_incidents, cutoff_time)
-            if persist_incidents:
-                return persist_incidents
-            # Persist returned empty — fall through to memory-bus + file
-            # paths below in case a test mock has results.
-        except Exception as e:
-            logger.warning(f"persist incident query failed, falling back to legacy path: {e}")
-
-        if not self._memory_bus:
-            logger.error("Memory bus not available")
-            return []
-
-        try:
-            # Back-compat: tests still mock memory_service.search to return
-            # IncidentNode-shaped GraphNode objects. Keep this branch so
-            # mocked test fixtures don't have to set up a persist engine.
-            memory_services = (
-                self._memory_bus.service_registry.get_services_by_type("memory")
-                if hasattr(self._memory_bus, "service_registry")
-                else []
-            )
-            memory_service = memory_services[0] if memory_services else None
-
-            if memory_service and hasattr(memory_service, "search"):
-                nodes = await memory_service.search(NodeType.AUDIT_ENTRY, cutoff_time)
-                incidents = []
-                for node in nodes:
-                    try:
-                        incident = IncidentNode.from_graph_node(node)
-                        incidents.append(incident)
-                    except Exception as e:
-                        logger.warning(f"Failed to parse incident node: {e}")
-                        continue
-                return incidents
-
-            # Fall through to file-based fallback (preserved as the
-            # absolute-last-resort forensic surface).
-            raise RuntimeError("memory_service.search unavailable")
-
-        except Exception as e:
-            logger.warning(f"Failed to get incidents from memory service: {e}")
-
-            # Fallback to reading from file if memory service fails
-            from pathlib import Path
-
-            log_dir = Path("/app/logs")
-            incidents_file = log_dir / "incidents_latest.log"
-
-            if not incidents_file.exists():
-                logger.warning("No incidents log file found")
-                return []
-
-            incidents = []
-            try:
-                # Parse the incidents log file
-                async with aiofiles.open(incidents_file, "r") as f:
-                    async for line in f:
-                        line = line.strip()
-                        if not line or line.startswith("==="):
-                            continue
-
-                        # Parse log line: "2025-07-09 15:24:43.200 - WARNING  - component - file.py:line - message"
-                        parts = line.split(" - ", 4)
-                        if len(parts) >= 5:
-                            timestamp_str = parts[0]
-                            level = parts[1].strip()
-                            component = parts[2].strip()
-                            location = parts[3].strip()
-                            message = parts[4].strip()
-
-                            # Parse timestamp
-                            from datetime import datetime
-
-                            timestamp = datetime.strptime(timestamp_str, "%Y-%m-%d %H:%M:%S.%f")
-
-                            # Skip if before cutoff
-                            if timestamp.replace(tzinfo=cutoff_time.tzinfo) < cutoff_time:
-                                continue
-
-                            # Create incident node
-                            incident = IncidentNode(
-                                id=f"incident_{timestamp.strftime('%Y%m%d_%H%M%S')}_{hash(message) % 10000}",
-                                type=NodeType.AUDIT_ENTRY,
-                                scope=GraphScope.LOCAL,
-                                attributes={},
-                                incident_type=level,
-                                severity=IncidentSeverity.HIGH if level == "ERROR" else IncidentSeverity.MEDIUM,
-                                status=IncidentStatus.OPEN,
-                                description=message,
-                                source_component=component,
-                                detected_at=timestamp,
-                                filename=location,  # Use location as filename
-                                line_number=0,  # Line number not available from log parsing
-                                impact="TBD",
-                                urgency="MEDIUM",
-                                updated_by="incident_service",
-                                updated_at=timestamp,
-                            )
-                            # Track incident creation
-                            self._increment_metric("created")
-                        incidents.append(incident)
-
-            except Exception as e:
-                logger.error(f"Failed to parse incidents log: {e}")
-
-            logger.info(f"Found {len(incidents)} incidents since {cutoff_time}")
-            return incidents
 
     def _detect_patterns(self, incidents: List[IncidentNode]) -> Dict[str, List[IncidentNode]]:
         """Detect patterns in incidents."""
@@ -451,7 +211,6 @@ class IncidentManagementService(BaseGraphService):
                     for incident in pattern_incidents:
                         incident.problem_id = problem.id
                         incident.status = IncidentStatus.RECURRING
-                        await self._update_incident(incident)
             else:
                 logger.warning("Memory bus not available, cannot store problem node")
                 problems.append(problem)  # Still add to problems list for return value
@@ -658,7 +417,7 @@ class IncidentManagementService(BaseGraphService):
             time_service = self._get_time_service()
             current_time = time_service.now()
             cutoff_time = current_time - timedelta(hours=hours)
-            incidents = await self._get_recent_incidents(cutoff_time)
+            incidents = recent_incidents(cutoff_time)
             return len(incidents)
         except Exception as e:
             logger.warning(f"Failed to get incident count: {e}")
@@ -690,7 +449,7 @@ class IncidentManagementService(BaseGraphService):
                 start_time = time_service.now() - timedelta(hours=24)
 
             # Get all incidents since start_time
-            incidents = await self._get_recent_incidents(start_time)
+            incidents = recent_incidents(start_time)
 
             # Apply filters
             filtered_incidents = []
@@ -789,25 +548,6 @@ class IncidentManagementService(BaseGraphService):
             logger.warning(f"Failed to get insights: {e}")
             return []
 
-    async def _mark_incidents_analyzed(self, incidents: List[IncidentNode]) -> None:
-        """Mark incidents as analyzed."""
-        for incident in incidents:
-            incident.status = IncidentStatus.INVESTIGATING
-            await self._update_incident(incident)
-            # Track incident resolution when analyzed
-            if incident.status == IncidentStatus.INVESTIGATING:
-                self._increment_metric("resolved")
-
-    async def _update_incident(self, incident: IncidentNode) -> None:
-        """Update an incident in the graph."""
-        if self._memory_bus:
-            result = await self._memory_bus.memorize(node=incident.to_graph_node(), handler_name=self.service_name)
-
-            if result.status != MemoryOpStatus.OK:
-                logger.error("Failed to update incident %s: %s", incident.id, result.error)
-        else:
-            logger.warning("Memory bus not available, cannot update incident %s", incident.id)
-
     # Service protocol methods
 
     def get_node_type(self) -> str:
@@ -855,60 +595,15 @@ class IncidentManagementService(BaseGraphService):
         return ServiceType.AUDIT
 
     async def get_metrics(self) -> Dict[str, float]:
-        """Get incident management service metrics - v1.4.3 set."""
-        # Initialize tracking if not present
-        if not hasattr(self, "_metrics_tracking"):
-            self._metrics_tracking = {
-                "created": 0.0,
-                "resolved": 0.0,
-                "active": 0.0,
-            }
-
-        # Calculate uptime
-        uptime_seconds = 0.0
-        if self._start_time:
-            current_time = self._time_service.now() if self._time_service else datetime.now()
-            uptime_seconds = (current_time - self._start_time).total_seconds()
-
-        # Get active incident count safely
-        active_count = 0.0
-        try:
-            # Get recent unresolved incidents as active count
-            incidents_24h = await self.get_incident_count(hours=24)
-            # For simplicity, treat last 24h incidents as active if not resolved
-            active_count = float(incidents_24h) - self._track_metric("resolved", 0.0)
-            if active_count < 0:
-                active_count = 0.0
-        except Exception as e:
-            logger.warning(f"Failed to get active incident count: {e}")
-            active_count = 0.0
-
-        # Return exactly the 4 required v1.4.3 metrics
+        """The errors of this run, those of the last day that were looked at, and those that were not."""
+        now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
+        of_the_last_day = recent_incidents(now - timedelta(hours=24))
+        untouched = sum(1 for incident in of_the_last_day if incident.status is IncidentStatus.OPEN)
         return {
-            "incidents_created": self._track_metric("created", 0),
-            "incidents_resolved": self._track_metric("resolved", 0),
-            "incidents_active": float(active_count),
-            "incident_uptime_seconds": uptime_seconds,
+            "incidents_created": float(incidents_so_far()),
+            "incidents_resolved": float(len(of_the_last_day) - untouched),
+            "incidents_active": float(untouched),
+            "incident_uptime_seconds": (now - self._start_time).total_seconds() if self._start_time else 0.0,
         }
-
-    def _track_metric(self, metric_name: str, default: float = 0.0) -> float:
-        """Track a metric with real values from service state."""
-        if not hasattr(self, "_metrics_tracking"):
-            self._metrics_tracking = {
-                "created": 0.0,
-                "resolved": 0.0,
-                "active": 0.0,
-            }
-        return float(self._metrics_tracking.get(metric_name, default))
-
-    def _increment_metric(self, metric_name: str, amount: float = 1.0) -> None:
-        """Increment a tracked metric."""
-        if not hasattr(self, "_metrics_tracking"):
-            self._metrics_tracking = {
-                "created": 0.0,
-                "resolved": 0.0,
-                "active": 0.0,
-            }
-        self._metrics_tracking[metric_name] = self._metrics_tracking.get(metric_name, 0.0) + amount
 
     # get_telemetry() removed - use get_metrics() from BaseService instead

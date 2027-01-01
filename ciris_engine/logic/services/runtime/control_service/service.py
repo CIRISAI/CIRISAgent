@@ -43,14 +43,10 @@ from ciris_engine.schemas.services.core.runtime import (
 )
 from ciris_engine.schemas.services.runtime_control import (
     CircuitBreakerResetResponse,
-    CircuitBreakerState,
-    CircuitBreakerStatus,
     ConfigBackupData,
     ConfigValueMap,
     ServicePriorityUpdateResponse,
-    ServiceProviderInfo,
     ServiceProviderUpdate,
-    ServiceRegistryInfoResponse,
 )
 from ciris_engine.schemas.types import ConfigMapping, ConfigValue
 
@@ -87,26 +83,6 @@ class _ProviderLookupResult:
     provider: Any
     providers_list: List[Any]
     service_type: str
-
-
-def _map_circuit_breaker_state(state_str: str) -> CircuitBreakerState:
-    """Map circuit breaker state string to enum.
-
-    This is a module-level helper used by multiple methods to avoid
-    duplicating the state mapping logic.
-
-    Args:
-        state_str: The state string from provider info ("closed", "open", "half_open")
-
-    Returns:
-        The corresponding CircuitBreakerState enum value
-    """
-    if state_str == "closed":
-        return CircuitBreakerState.CLOSED
-    elif state_str == "open":
-        return CircuitBreakerState.OPEN
-    else:
-        return CircuitBreakerState.HALF_OPEN
 
 
 # Type alias for clarity
@@ -1431,69 +1407,6 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
             logger.error(f"Failed to get runtime snapshot: {e}")
             raise
 
-    async def _get_service_registry_info(
-        self, handler: Optional[str] = None, service_type: Optional[str] = None
-    ) -> ServiceRegistryInfoResponse:
-        """Get information about registered services in the service registry."""
-        try:
-            if (
-                not self.runtime
-                or not hasattr(self.runtime, "service_registry")
-                or self.runtime.service_registry is None
-            ):
-                # Return a valid ServiceRegistryInfoResponse with empty data
-                return ServiceRegistryInfoResponse(
-                    total_services=0, services_by_type={}, handlers={}, healthy_services=0, circuit_breaker_states={}
-                )
-
-            info = self.runtime.service_registry.get_provider_info(handler, service_type)
-
-            # Convert the dict to ServiceRegistryInfoResponse
-            if isinstance(info, dict):
-                # Extract handler services with full details
-                handlers_dict: Dict[str, Dict[str, List[ServiceProviderInfo]]] = {}
-                for handler_name, services in info.get("handlers", {}).items():
-                    service_dict: Dict[str, List[ServiceProviderInfo]] = {}
-                    for service_type_name, providers in services.items():
-                        # Convert provider dicts to ServiceProviderInfo objects
-                        provider_infos = [ServiceProviderInfo(**p) for p in providers]
-                        service_dict[service_type_name] = provider_infos
-                    handlers_dict[handler_name] = service_dict
-
-                # Extract global services if present
-                global_services: Optional[Dict[str, List[ServiceProviderInfo]]] = None
-                if "global_services" in info:
-                    global_services_dict: Dict[str, List[ServiceProviderInfo]] = {}
-                    for service_type_name, providers in info["global_services"].items():
-                        provider_infos = [ServiceProviderInfo(**p) for p in providers]
-                        global_services_dict[service_type_name] = provider_infos
-                    global_services = global_services_dict
-
-                return ServiceRegistryInfoResponse(
-                    total_services=info.get("total_services", 0),
-                    services_by_type=info.get("services_by_type", {}),
-                    handlers=handlers_dict,
-                    global_services=global_services,
-                    healthy_services=info.get("healthy_services", 0),
-                    circuit_breaker_states=info.get("circuit_breaker_states", {}),
-                )
-            else:
-                # Fallback if info is not a dict
-                return ServiceRegistryInfoResponse(
-                    total_services=0, services_by_type={}, handlers={}, healthy_services=0, circuit_breaker_states={}
-                )
-        except Exception as e:
-            logger.error(f"Failed to get service registry info: {e}")
-            # Return empty ServiceRegistryInfoResponse on error
-            return ServiceRegistryInfoResponse(
-                total_services=0,
-                services_by_type={},
-                handlers={},
-                healthy_services=0,
-                circuit_breaker_states={},
-                error=str(e),
-            )
-
     async def update_service_priority(
         self,
         provider_name: str,
@@ -1769,62 +1682,6 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
             service_type=None,
             reset_count=len(providers_reset),
         )
-
-    async def get_circuit_breaker_status(self, service_type: Optional[str] = None) -> Dict[str, CircuitBreakerStatus]:
-        """Get circuit breaker status for services."""
-        try:
-            if (
-                not self.runtime
-                or not hasattr(self.runtime, "service_registry")
-                or self.runtime.service_registry is None
-            ):
-                return {}
-
-            registry_info = self.runtime.service_registry.get_provider_info(service_type=service_type)
-            circuit_breakers: Dict[str, CircuitBreakerStatus] = {}
-
-            # Process handler services
-            for handler, services in registry_info.get("handlers", {}).items():
-                for svc_type, providers in services.items():
-                    if service_type and svc_type != service_type:
-                        continue
-
-                    for provider in providers:
-                        service_name = f"{handler}.{svc_type}.{provider['name']}"
-                        cb_state_str = provider.get("circuit_breaker_state", "closed")
-                        cb_state = _map_circuit_breaker_state(cb_state_str)
-
-                        circuit_breakers[service_name] = CircuitBreakerStatus(
-                            state=cb_state,
-                            failure_count=0,  # Would need to get from actual circuit breaker
-                            service_name=service_name,
-                            trip_threshold=5,
-                            reset_timeout_seconds=60.0,
-                        )
-
-            # Process global services
-            for svc_type, providers in registry_info.get("global_services", {}).items():
-                if service_type and svc_type != service_type:
-                    continue
-
-                for provider in providers:
-                    service_name = f"global.{svc_type}.{provider['name']}"
-                    cb_state_str = provider.get("circuit_breaker_state", "closed")
-                    cb_state = _map_circuit_breaker_state(cb_state_str)
-
-                    circuit_breakers[service_name] = CircuitBreakerStatus(
-                        state=cb_state,
-                        failure_count=0,
-                        service_name=service_name,
-                        trip_threshold=5,
-                        reset_timeout_seconds=60.0,
-                    )
-
-            return circuit_breakers
-
-        except Exception as e:
-            logger.error(f"Failed to get circuit breaker status: {e}")
-            return {}
 
     async def get_service_selection_explanation(self) -> ServiceSelectionExplanation:
         """Get explanation of service selection logic."""

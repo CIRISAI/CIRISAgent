@@ -223,7 +223,6 @@ def mock_health_service():
     health_status = Mock()
     health_status.is_healthy = True
     service.get_health_status = AsyncMock(return_value=health_status)
-    service.get_circuit_breaker_status = Mock(return_value="CLOSED")
     return service
 
 

@@ -4,6 +4,7 @@ Unit tests for RuntimeControlService extended methods.
 
 import logging
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -221,43 +222,20 @@ class TestServiceHealthStatus:
     """Test get_service_health_status method."""
 
     @pytest.mark.asyncio
-    async def test_get_health_status_success(self, runtime_control_service, mock_runtime):
-        """Test successful health status retrieval."""
-        # Setup
-        mock_runtime.service_registry.get_provider_info.return_value = {
-            "handlers": {
-                "test_handler": {
-                    "llm": [
-                        {
-                            "name": "TestLLM",
-                            "circuit_breaker_state": "closed",
-                            "priority": "HIGH",
-                            "priority_group": 0,
-                            "strategy": "FALLBACK",
-                        }
-                    ]
-                }
-            },
-            "global_services": {
-                "memory": [
-                    {
-                        "name": "TestMemory",
-                        "circuit_breaker_state": "open",
-                        "priority": "NORMAL",
-                        "priority_group": 0,
-                        "strategy": "FALLBACK",
-                    }
-                ]
-            },
-        }
+    async def test_what_is_registered_is_counted(self, runtime_control_service, mock_runtime):
+        """Against a real registry: one model that answers, and a store whose circuit breaker has opened."""
+        registry = ServiceRegistry()
+        registry.register_service(ServiceType.LLM, SimpleNamespace(service_name="a_model"), priority=Priority.HIGH)
+        name = registry.register_service(ServiceType.MEMORY, SimpleNamespace(service_name="a_store"))
+        registry._circuit_breakers[name].force_open(reason="for this test")
+        mock_runtime.service_registry = registry
 
-        # Execute
         result = await runtime_control_service.get_service_health_status()
 
-        # Verify
-        assert isinstance(result, ServiceHealthStatus)
-        # Note: The actual implementation seems to have issues with the health calculation
-        # but we can verify the method runs without error
+        registered = {k: v for k, v in result.service_details.items() if k.startswith("registry.")}
+        states = {k.rsplit(".", 1)[-1]: (v["healthy"], v["circuit_breaker_state"]) for k, v in registered.items()}
+        assert states == {"a_model": (True, "closed"), "a_store": (False, "open")}
+        assert result.overall_health != "healthy"
 
     @pytest.mark.asyncio
     async def test_get_health_status_no_registry(self, runtime_control_service):

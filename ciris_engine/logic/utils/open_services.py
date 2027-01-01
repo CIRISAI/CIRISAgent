@@ -410,8 +410,12 @@ def _client(timeout: float) -> httpx.AsyncClient:
     return httpx.AsyncClient(verify=shared_ssl_context(), timeout=timeout, follow_redirects=True)
 
 
-async def _fetch(  # NOSONAR - the time limit of the request itself, handed to the HTTP client
-    about: OpenService, url: str, before: Optional[Answer], accept: str, timeout: float
+async def _fetch(
+    about: OpenService,
+    url: str,
+    before: Optional[Answer],
+    accept: str,
+    timeout: float,  # NOSONAR - the time limit of the request itself, handed to the HTTP client
 ) -> Answer:
     headers = {"User-Agent": user_agent(), "Accept": accept}
     if before is not None and before.last_modified:

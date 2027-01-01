@@ -820,6 +820,15 @@ def walk_tasks(created_before: Optional[datetime] = None, created_after: Optiona
             logger.warning("Failed to materialize persist task row %s: %s", row.get("task_id"), e)
 
 
+def asked_by(person: str) -> Dict[str, int]:
+    """How often somebody asked the agent something, by channel: every message that reaches it makes a task."""
+    asked: Dict[str, int] = {}
+    for task in walk_tasks():
+        if task.context is not None and task.context.user_id == person:
+            asked[task.channel_id] = asked.get(task.channel_id, 0) + 1
+    return asked
+
+
 def delete_task(task_id: str) -> bool:
     """Delete one task with its thoughts. False when another row still refers to it, a child above all.
 

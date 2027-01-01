@@ -730,26 +730,11 @@ class ServiceInitializer:
         if self.secrets_tool_service is not None:
             self.secrets_tool_service.reminders.scheduler = self.task_scheduler_service
 
-        # Initialize TSDB consolidation service BEFORE maintenance
-        # This ensures we consolidate any missed windows before maintenance runs
+        # The one that lets old measurements go
         from ciris_engine.logic.services.graph.tsdb_consolidation import TSDBConsolidationService
 
-        assert self.bus_manager is not None
         assert self.time_service is not None
-
-        # Get configuration from essential config
-        config = self.essential_config
-        graph_config = config.graph if hasattr(config, "graph") else None
-
-        # Get the correct db path from our essential config
-        db_path = get_sqlite_db_full_path(self.essential_config)
-        self.tsdb_consolidation_service = TSDBConsolidationService(
-            memory_bus=self.bus_manager.memory,  # Use memory bus, not direct service
-            time_service=self.time_service,  # Pass time service
-            consolidation_interval_hours=6,  # Fixed for calendar alignment
-            raw_retention_hours=graph_config.tsdb_raw_retention_hours if graph_config else 24,
-            db_path=db_path,
-        )
+        self.tsdb_consolidation_service = TSDBConsolidationService(time_service=self.time_service)
         await self.tsdb_consolidation_service.start()
         self._services_started_count += 1
         _log_service_started(11, "TSDBConsolidation")
@@ -759,12 +744,11 @@ class ServiceInitializer:
             service_type=ServiceType.TSDB_CONSOLIDATION,
             provider=self.tsdb_consolidation_service,
             priority=Priority.NORMAL,
-            capabilities=["consolidate_data", "get_summaries"],
-            metadata={"consolidation_interval": "6h", "type": "tsdb"},
+            capabilities=["delete_old_measurements"],
+            metadata={"type": "tsdb"},
         )
         logger.info("TSDBConsolidationService registered in ServiceRegistry")
 
-        # Initialize maintenance service AFTER consolidation
         assert self.time_service is not None
         assert self.config_service is not None
         assert self.bus_manager is not None

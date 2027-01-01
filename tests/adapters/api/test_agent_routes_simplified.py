@@ -440,33 +440,16 @@ class TestEdgeCases:
             app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_history_from_memory_fallback(self, app, auth_context_admin):
-        """Test history fallback to memory service."""
+    async def test_history_without_a_communication_service_says_so(self, app, auth_context_admin):
+        """It used to look for the chat in summaries that nobody wrote, and answered with an empty one."""
         app.state.communication_service = None
-        mock_node = MagicMock(
-            id="node1",
-            created_at=datetime.now(timezone.utc).isoformat(),
-            attributes={
-                "message_id": "msg1",
-                "author": "admin_user",
-                "content": "Memory message",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "is_agent": False,
-            },
-        )
-        app.state.memory_service.recall = AsyncMock(return_value=[mock_node])
         app.dependency_overrides[require_observer] = lambda: auth_context_admin
-
         try:
-            transport = ASGITransport(app=app)
-            async with AsyncClient(transport=transport, base_url="http://test") as client:
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
                 response = await client.get("/agent/history", headers={"Authorization": "Bearer test_token"})
-
-            assert response.status_code == 200
-            data = response.json()
-            assert data["data"]["messages"][0]["content"] == "Memory message"
         finally:
             app.dependency_overrides.clear()
+        assert response.status_code == 503
 
     @pytest.mark.asyncio
     async def test_interact_oauth_permission_request(self, app, auth_context_observer):

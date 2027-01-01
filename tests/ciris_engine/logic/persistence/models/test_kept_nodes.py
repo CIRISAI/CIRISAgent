@@ -348,7 +348,7 @@ def test_a_memory_that_sounds_like_a_note_is_kept() -> None:
 def test_measurements_and_the_audit_trail_are_never_kept() -> None:
     for node_type in frozenset(NodeType) - KEPT_TYPES:
         assert not is_kept(node_type, "anything at all")
-    assert {NodeType.AUDIT_ENTRY, NodeType.TSDB_DATA, NodeType.TSDB_SUMMARY} <= frozenset(NodeType) - KEPT_TYPES
+    assert {NodeType.AUDIT_ENTRY, NodeType.TSDB_DATA} <= frozenset(NodeType) - KEPT_TYPES
 
 
 def test_an_end_that_is_no_node_is_told_by_its_id() -> None:

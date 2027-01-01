@@ -6,10 +6,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
-
-from ciris_engine.schemas.services.nodes import ConfigNode  # Using ConfigNode for testing
-
 
 class TestDataRetention:
     """Test data retention policies."""
@@ -31,31 +27,6 @@ class TestDataRetention:
             content = privacy_policy_path.read_text()
             assert "90 days" in content
             assert "audit" in content.lower() or "compliance" in content.lower()
-
-    def test_tsdb_consolidation_6_hours(self):
-        """Test that TSDB consolidates every 6 hours."""
-        from ciris_engine.schemas.services.graph.tsdb_consolidation import TSDBConsolidationConfig
-
-        config = TSDBConsolidationConfig()
-        assert config.consolidation_interval_hours == 6
-
-    def test_consolidation_node_expiry_flag(self):
-        """Test that consolidation nodes can track data expiry."""
-        # Using TSDBPeriodSummary to track consolidation data
-        from ciris_engine.schemas.services.graph.consolidation import TSDBPeriodSummary
-
-        # Create a period summary (which tracks consolidation data)
-        summary = TSDBPeriodSummary(
-            period_label="2025080712",
-            period_start=(datetime.now(timezone.utc) - timedelta(hours=6)).isoformat(),
-            period_end=datetime.now(timezone.utc).isoformat(),
-            source_node_count=100,
-            action_counts={"metrics_expired": 5, "metrics_created": 10},
-        )
-
-        # Should track expired metrics via action counts
-        assert "metrics_expired" in summary.action_counts
-        assert summary.action_counts["metrics_expired"] == 5
 
 
 class TestPDMARedaction:

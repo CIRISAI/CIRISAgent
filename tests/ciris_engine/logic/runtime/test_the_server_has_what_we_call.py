@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[4]
 #: Asked for although the server doesn't have it yet, and what happens until then.
 NOT_YET = {"admission_unit_rows": "nothing beyond the attested build is loaded (unit_admission.py)"}
 
+#: The same of the store.
+NOT_YET_IN_THE_STORE = {"graph_delete_nodes_before": "persist 64.0.0 has it; this version is released with that one"}
+
 
 def _files() -> Iterator[Tuple[str, str]]:
     for part in ("ciris_engine", "ciris_adapters"):
@@ -70,4 +73,7 @@ def test_the_store_has_what_we_call() -> None:
             for name, line in _named_on(text, {"engine", "_engine", "persist_engine"}):
                 found.setdefault(name, []).append(f"{path}:{line}")
     assert len(found) >= 50, f"only {len(found)} calls found: the sweep is not reading the code"
-    assert _missing(found, set(dir(Engine))) == {}
+    have = set(dir(Engine))
+    assert set(_missing(found, have)) <= set(NOT_YET_IN_THE_STORE), _missing(found, have)
+    here_now = set(NOT_YET_IN_THE_STORE) & have
+    assert not here_now, f"the store has {sorted(here_now)} now: take it out of NOT_YET_IN_THE_STORE"

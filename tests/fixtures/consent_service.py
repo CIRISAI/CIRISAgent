@@ -419,80 +419,9 @@ def decay_protocol_manager(mock_time_service):
 
 
 @pytest.fixture
-def dsar_automation_service(mock_time_service, mock_memory_bus, consent_service_with_mocks):
+def dsar_automation_service(mock_time_service, consent_service_with_mocks):
     """Create a DSAR automation service for testing."""
-    return DSARAutomationService(
-        time_service=mock_time_service, consent_service=consent_service_with_mocks, memory_bus=mock_memory_bus
-    )
-
-
-@pytest.fixture
-def sample_conversation_summary_node(mock_time_service):
-    """Create a sample conversation summary node for DSAR testing."""
-    return GraphNode(
-        id="conv_summary_001",
-        type=NodeType.CONCEPT,
-        scope=GraphScope.COMMUNITY,  # Fixed: SOCIAL doesn't exist, use COMMUNITY
-        attributes={
-            "channel_id": "channel_123",
-            "participants": {
-                "temp_user_123": {"message_count": 25, "last_active": mock_time_service.now().isoformat()},
-                "other_user_456": {"message_count": 15, "last_active": mock_time_service.now().isoformat()},
-            },
-            "timestamp": mock_time_service.now().isoformat(),
-        },
-        updated_by="conversation_tracker",
-        updated_at=mock_time_service.now(),
-    )
-
-
-@pytest.fixture
-def sample_conversation_summary_nodes_multiple(mock_time_service):
-    """Create multiple conversation summary nodes for testing aggregation."""
-    base_time = mock_time_service.now()
-    return [
-        GraphNode(
-            id="conv_summary_001",
-            type=NodeType.CONCEPT,
-            scope=GraphScope.COMMUNITY,  # Fixed: SOCIAL doesn't exist, use COMMUNITY
-            attributes={
-                "channel_id": "channel_123",
-                "participants": {
-                    "temp_user_123": {"message_count": 25},
-                    "other_user_456": {"message_count": 15},
-                },
-            },
-            updated_by="conversation_tracker",
-            updated_at=base_time,
-        ),
-        GraphNode(
-            id="conv_summary_002",
-            type=NodeType.CONCEPT,
-            scope=GraphScope.COMMUNITY,  # Fixed: SOCIAL doesn't exist, use COMMUNITY
-            attributes={
-                "channel_id": "channel_456",
-                "participants": {
-                    "temp_user_123": {"message_count": 10},
-                    "other_user_789": {"message_count": 8},
-                },
-            },
-            updated_by="conversation_tracker",
-            updated_at=base_time - timedelta(days=1),
-        ),
-        GraphNode(
-            id="conv_summary_003",
-            type=NodeType.CONCEPT,
-            scope=GraphScope.COMMUNITY,  # Fixed: SOCIAL doesn't exist, use COMMUNITY
-            attributes={
-                "channel_id": "channel_123",
-                "participants": {
-                    "temp_user_123": {"message_count": 5},
-                },
-            },
-            updated_by="conversation_tracker",
-            updated_at=base_time - timedelta(days=2),
-        ),
-    ]
+    return DSARAutomationService(time_service=mock_time_service, consent_service=consent_service_with_mocks)
 
 
 # ============================================================================

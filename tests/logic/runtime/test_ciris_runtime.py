@@ -43,15 +43,12 @@ except Exception as e:
 from ciris_engine.schemas.config.essential import (
     DatabaseConfig,
     EssentialConfig,
-    GraphConfig,
     OperationalLimitsConfig,
     SecurityConfig,
     ServiceEndpointsConfig,
     TelemetryConfig,
     WorkflowConfig,
 )
-from ciris_engine.schemas.processors.states import AgentState
-from ciris_engine.schemas.runtime.enums import ServiceType
 
 # Import fixtures from the runtime fixtures file
 from tests.fixtures.runtime import (
@@ -60,7 +57,6 @@ from tests.fixtures.runtime import (
     mock_agent_task,
     real_runtime_with_mock,
     runtime_initialization_patcher,
-    runtime_with_adapter_mocks,
     runtime_with_full_initialization_mocks,
     runtime_with_integration_test_setup,
     runtime_with_mocked_agent_processor,
@@ -134,8 +130,6 @@ def essential_config(temp_dir):
     return EssentialConfig(
         database=DatabaseConfig(
             main_db=temp_dir / "test.db",
-            secrets_db=temp_dir / "secrets.db",
-            audit_db=temp_dir / "audit.db",
         ),
         services=ServiceEndpointsConfig(
             llm_endpoint="https://test.api.com",
@@ -144,10 +138,6 @@ def essential_config(temp_dir):
             llm_max_retries=3,
         ),
         security=SecurityConfig(
-            audit_retention_days=7,
-            secrets_encryption_key_env="TEST_KEY",
-            secrets_key_path=temp_dir / "secrets_keys",
-            enable_signed_audit=False,
             max_thought_depth=5,
         ),
         limits=OperationalLimitsConfig(
@@ -168,11 +158,6 @@ def essential_config(temp_dir):
             max_rounds=5,
             round_timeout_seconds=30.0,
             enable_auto_defer=True,
-        ),
-        graph=GraphConfig(
-            tsdb_profound_target_mb_per_day=10.0,
-            tsdb_raw_retention_hours=1,
-            consolidation_timezone="UTC",
         ),
         log_level="DEBUG",
         debug_mode=True,

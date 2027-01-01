@@ -26,6 +26,7 @@ from ciris_engine.logic.buses.wise_bus import WiseBus
 from ciris_engine.logic.persistence import add_graph_node, get_graph_node
 from ciris_engine.logic.persistence.models.agreements import agreed, agreement_of, note_on_agreement, renewed
 from ciris_engine.logic.persistence.models.graph import get_persist_engine
+from ciris_engine.logic.persistence.models.tasks import asked_by
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_float, get_list, get_str, get_str_optional
 from ciris_engine.protocols.consent import ConsentManagerProtocol
@@ -826,81 +827,23 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         return False
 
     async def get_impact_report(self, user_id: str) -> ConsentImpactReport:
+        """How often somebody asked the agent something.
+
+        The report also has places for patterns they contributed, people they helped and examples. Nothing in the agent
+        counts those, so they are empty. Until 3.1 the number of interactions was 0 for everybody, and the examples were
+        three sentences that were the same for everybody.
         """
-        Generate impact report - REAL DATA ONLY.
-        """
-        # Get consent status first
         status = await self.get_consent(user_id, extend_expiry=False)
-
-        # Query REAL data from TSDB summaries - NO FALLBACKS
-        if not self._memory_bus:
-            raise ValueError("Memory bus required for impact reporting - no fake data allowed")
-
-        # Get real interaction data from TSDB conversation summaries
-        conversation_summaries = await self._memory_bus.search(
-            query="",  # Empty query to get all matching nodes
-            filters=MemorySearchFilter(node_type=NodeType.CONVERSATION_SUMMARY.value, scope=GraphScope.COMMUNITY.value),
-        )
-
-        # Count interactions where this user participated
-        total_interactions = 0
-        for summary in conversation_summaries:
-            if summary.attributes:
-                attrs = summary.attributes if isinstance(summary.attributes, dict) else summary.attributes.model_dump()
-                if "participants" in attrs:
-                    participants = attrs["participants"]
-                    # Check if user_id is in any participant data
-                    if isinstance(participants, dict):
-                        for participant_data in participants.values():
-                            if isinstance(participant_data, dict) and participant_data.get("user_id") == user_id:
-                                total_interactions += participant_data.get("message_count", 0)
-
-        # Get real contribution data from task summaries
-        task_summaries = await self._memory_bus.search(
-            query="", filters=MemorySearchFilter(node_type=NodeType.TASK_SUMMARY.value, scope=GraphScope.IDENTITY.value)
-        )
-
-        patterns_contributed = 0
-        for task_summary in task_summaries:
-            if task_summary.attributes:
-                attrs = (
-                    task_summary.attributes
-                    if isinstance(task_summary.attributes, dict)
-                    else task_summary.attributes.model_dump()
-                )
-                if attrs.get("author_id") == user_id:
-                    patterns_contributed += 1
-
-        # Calculate users helped from actual conversation engagement
-        users_helped_set = set()
-        for summary in conversation_summaries:
-            if summary.attributes:
-                attrs = summary.attributes if isinstance(summary.attributes, dict) else summary.attributes.model_dump()
-                if "participants" in attrs and isinstance(attrs["participants"], dict):
-                    for participant_id, participant_data in attrs["participants"].items():
-                        if participant_id != user_id and isinstance(participant_data, dict):
-                            users_helped_set.add(participant_id)
-        users_helped = len(users_helped_set)
-
-        logger.info(
-            "Real impact metrics for %s: %d interactions, %d contributions, %d users helped",
-            _sanitize_for_log(user_id),
-            total_interactions,
-            patterns_contributed,
-            users_helped,
-        )
-
-        report = ConsentImpactReport(
+        asked = await asyncio.to_thread(asked_by, user_id)
+        return ConsentImpactReport(
             user_id=user_id,
-            total_interactions=total_interactions,
-            patterns_contributed=patterns_contributed,
-            users_helped=users_helped,
+            total_interactions=sum(asked.values()),
+            patterns_contributed=0,
+            users_helped=0,
             categories_active=status.categories,
             impact_score=status.impact_score,
-            example_contributions=await self._get_example_contributions(user_id),
+            example_contributions=[],
         )
-
-        return report
 
     async def get_audit_trail(self, user_id: str, limit: int = 100) -> List[ConsentAuditEntry]:
         """
@@ -945,52 +888,6 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
                 logger.warning(f"Failed to query audit trail for {user_id}: {e}")
 
         return audit_entries
-
-    async def _get_example_contributions(self, user_id: str) -> List[str]:
-        """Get example contributions from the graph."""
-        examples: List[str] = []
-
-        if self._memory_bus:
-            try:
-                # Query recent contribution nodes from this user
-                contribution_nodes = await self._memory_bus.search(
-                    query="",
-                    filters=MemorySearchFilter(
-                        node_type=NodeType.CONCEPT.value,
-                        scope=GraphScope.COMMUNITY.value,
-                        attribute_values={"contributor_id": user_id},
-                    ),
-                )
-
-                # Extract meaningful examples (limit to 3-5)
-                for node in contribution_nodes[:5]:
-                    if node.attributes:
-                        attrs = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
-                        # Use get_str to extract string values safely
-                        description = get_str_optional(attrs, "description")
-                        if description:
-                            examples.append(description)
-                        else:
-                            content = get_str_optional(attrs, "content")
-                            if content:
-                                examples.append(content)
-                            else:
-                                # Fallback to node ID if no meaningful description
-                                examples.append(f"Contribution: {node.id}")
-
-                logger.debug(f"Found {len(examples)} example contributions for {user_id}")
-            except Exception as e:
-                logger.warning("Failed to query example contributions for %s: %s", _sanitize_for_log(user_id), e)
-
-        # Fallback examples if no graph data
-        if not examples:
-            examples = [
-                "Provided feedback on system behavior",
-                "Contributed to pattern recognition",
-                "Participated in conversation threads",
-            ]
-
-        return examples
 
     async def cleanup_expired(self) -> int:
         """

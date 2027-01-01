@@ -4,15 +4,12 @@ Graph visualization utilities for memory API.
 Extracted from memory.py to improve modularity and separation of concerns.
 """
 
-import json
 import logging
 import math
-from datetime import datetime
 from html import escape
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Tuple
 
 from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, NodeType
-from ciris_engine.schemas.types import JSONDict
 
 from .memory_visualization_helpers import TimelineLayoutCalculator
 
@@ -75,11 +72,6 @@ def get_node_color(node_type: NodeType) -> str:
         NodeType.CONCEPT: "#ec4899",  # Pink
         NodeType.CONFIG: "#4b5563",  # Dark gray
         NodeType.TSDB_DATA: "#8b5cf6",  # Purple
-        NodeType.TSDB_SUMMARY: "#7c3aed",  # Violet
-        NodeType.CONVERSATION_SUMMARY: "#0891b2",  # Cyan
-        NodeType.TRACE_SUMMARY: "#ef4444",  # Red
-        NodeType.AUDIT_SUMMARY: "#dc2626",  # Dark red
-        NodeType.TASK_SUMMARY: "#059669",  # Dark green
         NodeType.AUDIT_ENTRY: "#6b7280",  # Gray
         NodeType.IDENTITY_SNAPSHOT: "#06b6d4",  # Cyan
         NodeType.BEHAVIORAL: "#84cc16",  # Lime
@@ -151,8 +143,6 @@ def hierarchy_pos(
         NodeType.AGENT: 2,
         NodeType.USER: 3,
         NodeType.CHANNEL: 4,
-        NodeType.TASK_SUMMARY: 5,
-        NodeType.AUDIT_SUMMARY: 6,
         NodeType.BEHAVIORAL: 7,
         NodeType.SOCIAL: 7,
         NodeType.AUDIT_ENTRY: 8,

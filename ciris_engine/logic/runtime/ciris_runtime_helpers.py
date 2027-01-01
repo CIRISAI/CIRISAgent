@@ -18,9 +18,7 @@ import asyncio
 import logging
 import sys
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from enum import Enum
-from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncGenerator, List, Optional, Set, Tuple
 
 # Set up logger for helpers
 logger = logging.getLogger(__name__)
@@ -127,17 +125,6 @@ async def execute_final_maintenance_tasks(runtime: Any) -> None:
             logger.info("Final database maintenance completed")
         except Exception as e:
             logger.error(f"Failed to run final database maintenance: {e}")
-
-    # 2. Run final TSDB consolidation
-    if hasattr(runtime, "service_initializer") and runtime.service_initializer:
-        tsdb_service = getattr(runtime.service_initializer, "tsdb_consolidation_service", None)
-        if tsdb_service:
-            try:
-                logger.info("Running final TSDB consolidation before shutdown...")
-                await tsdb_service._run_consolidation()
-                logger.info("Final TSDB consolidation completed")
-            except Exception as e:
-                logger.error(f"Failed to run final TSDB consolidation: {e}")
 
     logger.info("Final maintenance tasks completed")
     logger.info("=" * 60)

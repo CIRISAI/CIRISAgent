@@ -130,10 +130,7 @@ def _initialize_orchestrator(req: Request) -> DSAROrchestrator:
     if hasattr(req.app.state, "dsar_automation") and req.app.state.dsar_automation:
         dsar_automation = req.app.state.dsar_automation
     else:
-        memory_bus = getattr(req.app.state, "memory_bus", None)
-        dsar_automation = DSARAutomationService(
-            time_service=time_service, consent_service=consent_service, memory_bus=memory_bus
-        )
+        dsar_automation = DSARAutomationService(time_service=time_service, consent_service=consent_service)
 
     # Get tool bus and memory bus
     tool_bus = getattr(req.app.state, "tool_bus", None)

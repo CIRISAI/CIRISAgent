@@ -305,7 +305,6 @@ def mock_essential_config(tmp_path):
     from ciris_engine.schemas.config.essential import (
         DatabaseConfig,
         EssentialConfig,
-        GraphConfig,
         OperationalLimitsConfig,
         SecurityConfig,
         ServiceEndpointsConfig,
@@ -317,8 +316,6 @@ def mock_essential_config(tmp_path):
     return EssentialConfig(
         database=DatabaseConfig(
             main_db=tmp_path / "test.db",
-            secrets_db=tmp_path / "secrets.db",
-            audit_db=tmp_path / "audit.db",
         ),
         services=ServiceEndpointsConfig(
             llm_endpoint="https://test.api.com",
@@ -327,10 +324,6 @@ def mock_essential_config(tmp_path):
             llm_max_retries=3,
         ),
         security=SecurityConfig(
-            audit_retention_days=7,
-            secrets_encryption_key_env="TEST_KEY",
-            secrets_key_path=tmp_path / "secrets_keys",
-            enable_signed_audit=False,
             max_thought_depth=5,
         ),
         limits=OperationalLimitsConfig(
@@ -351,11 +344,6 @@ def mock_essential_config(tmp_path):
             max_rounds=2,  # Reduce for speed
             round_timeout_seconds=5.0,  # Fast timeout
             enable_auto_defer=True,
-        ),
-        graph=GraphConfig(
-            tsdb_profound_target_mb_per_day=1.0,  # Small for testing
-            tsdb_raw_retention_hours=1,
-            consolidation_timezone="UTC",
         ),
         log_level="DEBUG",
         debug_mode=True,
@@ -487,7 +475,6 @@ def centralized_essential_config():
     from ciris_engine.schemas.config.essential import (
         DatabaseConfig,
         EssentialConfig,
-        GraphConfig,
         OperationalLimitsConfig,
         SecurityConfig,
         ServiceEndpointsConfig,
@@ -499,8 +486,6 @@ def centralized_essential_config():
     return EssentialConfig(
         database=DatabaseConfig(
             main_db=":memory:",
-            secrets_db=":memory:",
-            audit_db=":memory:",
         ),
         services=ServiceEndpointsConfig(
             llm_endpoint="mock://localhost",
@@ -509,10 +494,6 @@ def centralized_essential_config():
             llm_max_retries=1,  # Minimal retries
         ),
         security=SecurityConfig(
-            audit_retention_days=1,
-            secrets_encryption_key_env="TEST_KEY",
-            secrets_key_path="/tmp/test_secrets",
-            enable_signed_audit=False,
             max_thought_depth=2,  # Minimal depth
         ),
         limits=OperationalLimitsConfig(
@@ -533,11 +514,6 @@ def centralized_essential_config():
             max_rounds=1,  # Minimal rounds
             round_timeout_seconds=1.0,  # Fast timeout
             enable_auto_defer=False,  # Disable for speed
-        ),
-        graph=GraphConfig(
-            tsdb_profound_target_mb_per_day=0.1,  # Minimal
-            tsdb_raw_retention_hours=1,
-            consolidation_timezone="UTC",
         ),
         log_level="CRITICAL",  # Minimal logging
         debug_mode=False,  # Disable for speed

@@ -427,7 +427,7 @@ class APIServerManager:
             for f in trace_files:
                 f.unlink()
             if trace_files:
-                self.console.print(f"[cyan]🧹 Cleared {len(trace_files)} old trace files in {TRACES_DIR}/[/cyan]")
+                self.console.print(f"[cyan]Cleared {len(trace_files)} old trace files in {TRACES_DIR}/[/cyan]")
 
         # Legacy root-level traces from older runs.
         legacy_root = self._repo_root / "qa_reports"

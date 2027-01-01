@@ -6,7 +6,7 @@ Everything in the graph is a memory - these are the different types of memories.
 """
 
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -384,112 +384,6 @@ class IdentitySnapshot(TypedGraphNode):
             identity_root=attrs.get("identity_root"),
             created_at=cls._deserialize_datetime(attrs.get("created_at")) or datetime.now(timezone.utc),
             created_by=attrs.get("created_by", "identity_variance_monitor"),
-        )
-
-
-@register_node_type("TSDB_SUMMARY")
-class TSDBSummary(TypedGraphNode):
-    """Consolidated time-series telemetry summary stored as a graph memory."""
-
-    # Period information
-    period_start: datetime = Field(..., description="Start of the consolidation period")
-    period_end: datetime = Field(..., description="End of the consolidation period")
-    period_label: str = Field(..., description="Human-readable period label")
-
-    # Aggregated metrics by category
-    metrics: Dict[str, Dict[str, float]] = Field(default_factory=dict, description="Aggregated metrics by category")
-
-    # Resource totals
-    total_tokens: int = Field(0, description="Total tokens used in period")
-    total_cost_cents: float = Field(0.0, description="Total cost in cents")
-    total_carbon_grams: float = Field(0.0, description="Total carbon emissions in grams")
-    total_energy_kwh: float = Field(0.0, description="Total energy used in kWh")
-
-    # Action summary
-    action_counts: Dict[str, int] = Field(default_factory=dict, description="Count of each action type")
-    error_count: int = Field(0, description="Total errors in period")
-    success_rate: float = Field(1.0, description="Success rate (0-1)")
-
-    # Metadata
-    source_node_count: int = Field(..., description="Number of source nodes consolidated")
-    consolidation_timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    raw_data_expired: bool = Field(False, description="Whether raw data has been deleted")
-
-    # Required TypedGraphNode fields
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    created_by: str = Field(default="TSDBConsolidationService")
-    updated_by: str = Field(default="TSDBConsolidationService")
-
-    # Graph node type
-    type: NodeType = Field(default=NodeType.TSDB_SUMMARY)
-
-    def to_graph_node(self) -> GraphNode:
-        """Convert to GraphNode for storage."""
-        extra_fields = {
-            # Required GraphNodeAttributes fields
-            "created_at": self.created_at.isoformat(),
-            "updated_at": self.updated_at.isoformat(),
-            "created_by": self.created_by,
-            "tags": [f"period:{self.period_label}", "tsdb_summary"],
-            # TSDBSummary specific fields
-            "period_start": self.period_start.isoformat(),
-            "period_end": self.period_end.isoformat(),
-            "period_label": self.period_label,
-            "metrics": self.metrics,
-            "total_tokens": self.total_tokens,
-            "total_cost_cents": self.total_cost_cents,
-            "total_carbon_grams": self.total_carbon_grams,
-            "total_energy_kwh": self.total_energy_kwh,
-            "action_counts": self.action_counts,
-            "error_count": self.error_count,
-            "success_rate": self.success_rate,
-            "source_node_count": self.source_node_count,
-            "consolidation_timestamp": self.consolidation_timestamp.isoformat(),
-            "raw_data_expired": self.raw_data_expired,
-            "node_class": "TSDBSummary",
-        }
-
-        return GraphNode(
-            id=self.id,
-            type=self.type,
-            scope=self.scope,
-            attributes=extra_fields,
-            version=self.version,
-            updated_by=self.updated_by or "TSDBConsolidationService",
-            updated_at=self.updated_at or self.consolidation_timestamp,
-        )
-
-    @classmethod
-    def from_graph_node(cls, node: GraphNode) -> "TSDBSummary":
-        """Reconstruct from GraphNode."""
-        attrs = node.attributes if isinstance(node.attributes, dict) else {}
-
-        return cls(
-            # Base fields from GraphNode
-            id=node.id,
-            type=node.type,
-            scope=node.scope,
-            attributes=node.attributes,  # Must pass this for GraphNode base class
-            version=node.version,
-            updated_by=node.updated_by or "tsdb_consolidation",
-            updated_at=node.updated_at or datetime.now(timezone.utc),
-            # Extra fields from attributes
-            period_start=cls._deserialize_datetime(attrs["period_start"]) or datetime.now(timezone.utc),
-            period_end=cls._deserialize_datetime(attrs["period_end"]) or datetime.now(timezone.utc),
-            period_label=attrs["period_label"],
-            metrics=attrs.get("metrics", {}),
-            total_tokens=attrs.get("total_tokens", 0),
-            total_cost_cents=attrs.get("total_cost_cents", 0.0),
-            total_carbon_grams=attrs.get("total_carbon_grams", 0.0),
-            total_energy_kwh=attrs.get("total_energy_kwh", 0.0),
-            action_counts=attrs.get("action_counts", {}),
-            error_count=attrs.get("error_count", 0),
-            success_rate=attrs.get("success_rate", 1.0),
-            source_node_count=attrs["source_node_count"],
-            consolidation_timestamp=cls._deserialize_datetime(attrs.get("consolidation_timestamp"))
-            or datetime.now(timezone.utc),
-            raw_data_expired=attrs.get("raw_data_expired", False),
         )
 
 

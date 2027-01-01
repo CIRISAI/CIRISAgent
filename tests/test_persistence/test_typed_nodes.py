@@ -15,15 +15,12 @@ from typing import Optional
 import pytest
 from pydantic import Field
 
-from ciris_engine.schemas.services.audit_summary_node import AuditSummaryNode
-from ciris_engine.schemas.services.conversation_summary_node import ConversationSummaryNode
 from ciris_engine.schemas.services.graph.incident import IncidentNode, IncidentSeverity
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 from ciris_engine.schemas.services.graph_typed_nodes import NodeTypeRegistry, TypedGraphNode, register_node_type
 
 # Import all node types to ensure they're registered
 from ciris_engine.schemas.services.nodes import AuditEntry, AuditEntryContext, ConfigNode, ConfigValue, IdentitySnapshot
-from ciris_engine.schemas.services.trace_summary_node import TraceSummaryNode
 
 # Discord nodes import removed - they don't exist in the expected form
 
@@ -476,97 +473,6 @@ class TestIncidentNode:
         assert restored.resolved_at is not None
 
 
-class TestAuditSummaryNode:
-    """Test AuditSummaryNode implementation."""
-
-    def test_audit_summary_node(self):
-        """Test AuditSummaryNode with action counts."""
-        node = AuditSummaryNode(
-            # Required base fields
-            id="audit_summary_20250101_0000",
-            scope=GraphScope.LOCAL,
-            attributes={},
-            # AuditSummaryNode specific fields
-            period_start=datetime(2025, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
-            period_end=datetime(2025, 1, 1, 1, 0, 0, tzinfo=timezone.utc),
-            period_label="2025-01-01 00:00-01:00",
-            audit_hash="abc123def456",
-            total_audit_events=150,
-            events_by_type={"LOGIN": 50, "API_CALL": 75, "CONFIG_CHANGE": 25},
-            events_by_actor={"user1": 30, "user2": 45, "system": 75},
-        )
-
-        assert node.total_audit_events == 150
-        assert node.events_by_type["API_CALL"] == 75
-        assert node.type == NodeType.TSDB_SUMMARY  # AuditSummaryNode uses TSDB_SUMMARY type
-
-
-class TestConversationSummaryNode:
-    """Test ConversationSummaryNode implementation."""
-
-    def test_conversation_summary_node(self):
-        """Test ConversationSummaryNode with full data."""
-        node = ConversationSummaryNode(
-            # Required base fields
-            id="conv_summary_20250101_1000",
-            scope=GraphScope.LOCAL,
-            attributes={},
-            # ConversationSummaryNode specific fields
-            period_start=datetime(2025, 1, 1, 10, 0, 0, tzinfo=timezone.utc),
-            period_end=datetime(2025, 1, 1, 10, 30, 0, tzinfo=timezone.utc),
-            period_label="2025-01-01 10:00-10:30",
-            total_messages=25,
-            messages_by_channel={"discord_general": 25},
-            unique_users=2,
-            user_list=["user123", "user456"],
-            conversations_by_channel={
-                "discord_general": [
-                    {
-                        "timestamp": "2025-01-01T10:00:00Z",
-                        "author_id": "user123",
-                        "author_name": "Bob",
-                        "content": "What's the weather?",
-                        "action_type": "observe",
-                        "correlation_id": "msg_123",
-                    }
-                ]
-            },
-        )
-
-        assert node.total_messages == 25
-        assert node.unique_users == 2
-        assert "discord_general" in node.messages_by_channel
-        assert node.type == NodeType.CONVERSATION_SUMMARY
-
-
-class TestTraceSummaryNode:
-    """Test TraceSummaryNode implementation."""
-
-    def test_trace_summary_node(self):
-        """Test TraceSummaryNode with performance data."""
-        node = TraceSummaryNode(
-            # Required base fields
-            id="trace_summary_20250101_1200",
-            scope=GraphScope.LOCAL,
-            attributes={},
-            # TraceSummaryNode specific fields
-            period_start=datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
-            period_end=datetime(2025, 1, 1, 12, 30, 0, tzinfo=timezone.utc),
-            period_label="2025-01-01 12:00-12:30",
-            total_tasks_processed=50,
-            total_thoughts_processed=200,
-            avg_task_processing_time_ms=1500,
-            total_errors=1,
-            error_rate=0.02,
-            component_calls={"api": 50, "database": 150, "cache": 200},
-        )
-
-        assert node.avg_task_processing_time_ms == 1500
-        assert node.total_errors == 1
-        assert "database" in node.component_calls
-        assert node.type == NodeType.TSDB_SUMMARY  # TraceSummaryNode uses TSDB_SUMMARY type
-
-
 # Discord node tests removed - nodes don't exist in expected form
 
 
@@ -583,12 +489,6 @@ class TestNodeRegistryIntegration:
             ("identity_snapshot", IdentitySnapshot),
             ("INCIDENT", IncidentNode),
             ("incident", IncidentNode),
-            ("AUDIT_SUMMARY", AuditSummaryNode),
-            ("audit_summary", AuditSummaryNode),
-            ("CONVERSATION_SUMMARY", ConversationSummaryNode),
-            ("conversation_summary", ConversationSummaryNode),
-            ("TRACE_SUMMARY", TraceSummaryNode),
-            ("trace_summary", TraceSummaryNode),
         ]
 
         for node_type, expected_class in expected_registrations:

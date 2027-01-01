@@ -1,6 +1,6 @@
-# The desktop installers as a release tag builds them, signed ones for Windows, without a release: a look at them before
-# a tag depends on it. Started by hand and from main only, because the `windows-signing` environment lets nothing else in
-# but release tags; which commit is built is an input. It publishes nothing: the installers stay with the run.
+# The desktop installers as a release tag builds them, without a release and unsigned: a look at them before a tag depends
+# on it. Started by hand; which commit is built is an input. It signs nothing, because any commit can be named here, and
+# publishes nothing: the installers stay with the run.
 name: Try the installers
 run-name: "Installers of ${{ inputs.agent_ref }}, with the files of ciris-server ${{ inputs.server_ref }}"
 on:
@@ -19,12 +19,11 @@ concurrency: {group: try-installers, cancel-in-progress: false}
 jobs:
   installers:
     name: Desktop Installers
-    if: github.repository == 'CIRISAI/CIRISAgent' && github.ref == 'refs/heads/main'
+    if: github.repository == 'CIRISAI/CIRISAgent'
     uses: CIRISAI/CIRISServer/.github/workflows/desktop-installers.yml@main
     with:
       agent_ref: ${{ inputs.agent_ref }}
       server_ref: ${{ inputs.server_ref }}
-      sign: true
     permissions:
       contents: read
-      id-token: write   # azure/login by OIDC, as in build.yml
+      id-token: write   # the called workflow asks for it, signed or not; Azure trusts the `windows-signing` environment only

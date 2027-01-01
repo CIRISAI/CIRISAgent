@@ -1062,6 +1062,7 @@ jobs:
   # CIRISServer run 46286456648 passed the 2.23.2 -> 2.24.0 running upgrade).
   desktop-installers:
     name: Desktop Installers
+    needs: release-gate  # nothing is signed for a tag that isn't on main or names another version
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
     uses: CIRISAI/CIRISServer/.github/workflows/desktop-installers.yml@main
     with:
@@ -1069,8 +1070,8 @@ jobs:
       # The installer files of the server this release pins, not those on its main: those were older, and the installers
       # of 3.1.1 to 3.1.3 lack what the Mac says when it asks for the local network. check_version_alignment.py compares it.
       server_ref: v0.7.13
-      # The Windows installer and its uninstaller, as CIRIS L3C. The `windows-signing` environment asks the owner first:
-      # the Windows job waits for that, and with it the installers' way onto the release.
+      # The Windows installer and its uninstaller, as CIRIS L3C. Nobody is asked (Eric, 2027-01-01): the `windows-signing`
+      # environment admits release tags and nothing else.
       sign: true
     permissions:
       contents: read

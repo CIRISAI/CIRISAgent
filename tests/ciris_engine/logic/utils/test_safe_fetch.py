@@ -1,18 +1,20 @@
 """A page is read from the open internet, and from nowhere else, wherever a link or a redirect leads."""
 
 import asyncio
+import json
 import socket
 import ssl
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List
+from typing import Any, List
 
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from ciris_engine.logic.utils import safe_fetch
-from ciris_engine.logic.utils.safe_fetch import NotFetched, PublicOnly, fetch, is_public
+from ciris_engine.logic.utils.safe_fetch import NotFetched, PublicOnly, ask, fetch, fetch_file, is_public
 from tests.fixtures.certificates import self_signed
+from tests.fixtures.site import INSIDE, Site, site  # noqa: F401
 
 
 @pytest.mark.parametrize(
@@ -39,76 +41,29 @@ def test_which_addresses_are_the_open_internet(address: str, public: bool) -> No
     assert is_public(address) is public
 
 
-@pytest.fixture
-async def site(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[TestServer]:
-    """A site on this device that counts as one on the internet, and beside it "localhost", which doesn't."""
-    asked: List[Dict[str, str]] = []
-
-    async def page(request: web.Request) -> web.Response:
-        asked.append(dict(request.headers))
-        return web.Response(text="<p>Hello</p>", content_type="text/html")
-
-    async def to(request: web.Request) -> web.Response:
-        raise web.HTTPFound(request.query["url"])
-
-    async def round_and_round(request: web.Request) -> web.Response:
-        raise web.HTTPFound("/round")
-
-    async def endless(request: web.Request) -> web.StreamResponse:
-        response = web.StreamResponse(headers={"Content-Type": "text/plain"})
-        await response.prepare(request)
-        while True:
-            await response.write(b"x" * 65536)
-
-    async def slow(request: web.Request) -> web.Response:
-        await asyncio.sleep(30)
-        return web.Response()
-
-    async def status(request: web.Request) -> web.Response:
-        return web.Response(status=int(request.match_info["code"]))
-
-    app = web.Application()
-    app.add_routes([web.get("/page", page), web.get("/to", to), web.get("/round", round_and_round)])
-    app.add_routes([web.get("/endless", endless), web.get("/slow", slow), web.get("/status/{code}", status)])
-    server = TestServer(app, host="127.0.0.1")
-    await server.start_server()
-    server.asked = asked  # type: ignore[attr-defined]
-    really = safe_fetch.is_public
-    monkeypatch.setattr(safe_fetch, "is_public", lambda address: address == "127.0.0.1" or really(address))
-    yield server
-    await server.close()
-
-
-async def test_a_page_is_read_and_nobody_is_told_who_reads_it(site: TestServer) -> None:
+async def test_a_page_is_read_and_nobody_is_told_who_reads_it(site: Site) -> None:
     found = await fetch(str(site.make_url("/page")), language="sw")
     assert (found.body, found.kind, found.charset, found.cut) == (b"<p>Hello</p>", "text/html", "utf-8", False)
-    sent: Dict[str, str] = site.asked[0]  # type: ignore[attr-defined]
+    sent = site.asked[0]
     assert sent["User-Agent"].endswith("(+https://ciris.ai)")
     assert sent["Accept-Language"].startswith("sw")
     assert not {"Cookie", "Authorization", "Referer"} & set(sent)
 
 
-async def test_a_redirect_is_followed_and_looked_at_like_the_first_address(site: TestServer) -> None:
-    here = str(site.make_url("/to"))
-    found = await fetch(f"{here}?url=/page")
-    assert found.url == str(site.make_url("/page"))
-    for inside in (
-        "http://192.168.1.1/",
-        "http://[::1]:4243/v1/",
-        "http://169.254.169.254/latest/",
-        "file:///etc/passwd",
-    ):
-        with pytest.raises(NotFetched):
-            await fetch(f"{here}?url={inside}")
-    round_and_round = str(site.make_url("/round"))
+async def test_a_redirect_is_followed_and_looked_at_like_the_first_address(site: Site) -> None:
+    found = await fetch(site.leading_to("/page"))
+    assert found.url == site.at("/page")
+    for inside in (site.neighbour, *INSIDE):
+        leads_inside = site.leading_to(inside)
+        with pytest.raises(NotFetched, match="in its own network|isn't an address"):
+            await fetch(leads_inside)
+    assert site.visits == []
+    round_and_round = site.at("/round")
     with pytest.raises(NotFetched, match="never arrives"):
         await fetch(round_and_round)
 
 
-@pytest.mark.parametrize(
-    "url",
-    ["http://127.0.0.1:4243/", "http://localhost:4243/", "http://[::1]/", "http://0x7f.1/", "http://10.0.0.1/x"],
-)
+@pytest.mark.parametrize("url", [*(i for i in INSIDE if i.startswith("http")), "http://0x7f.1:1/"])
 async def test_nothing_on_this_device_or_beside_it_is_read(url: str) -> None:
     with pytest.raises(NotFetched, match="on this device or in its own network"):
         await fetch(url)
@@ -138,27 +93,59 @@ async def test_a_name_that_leads_inside_is_refused_when_it_is_resolved(monkeypat
     assert [entry["host"] for entry in await PublicOnly().resolve("fine.example", 80)] == ["93.184.216.34"]
 
 
-async def test_no_more_is_read_than_was_asked_for(site: TestServer) -> None:
+async def test_no_more_is_read_than_was_asked_for(site: Site) -> None:
     found = await fetch(str(site.make_url("/endless")), most_bytes=100_000)
     assert len(found.body) == 100_000
     assert found.cut
 
 
-async def test_a_site_that_never_answers(site: TestServer) -> None:
+async def test_a_site_that_never_answers(site: Site) -> None:
     slow = str(site.make_url("/slow"))
     with pytest.raises(NotFetched, match="in time"):
         await fetch(slow, timeout=0.2)
 
 
 @pytest.mark.parametrize("code,said", [(404, "no such page"), (403, "to programs"), (401, "signed in"), (500, "fault")])
-async def test_what_the_site_answered_is_said(site: TestServer, code: int, said: str) -> None:
-    answers_with_the_code = str(site.make_url(f"/status/{code}"))
+async def test_what_the_site_answered_is_said(site: Site, code: int, said: str) -> None:
+    answers_with_the_code = site.at(f"/status/{code}")
     with pytest.raises(NotFetched, match=said):
         await fetch(answers_with_the_code)
+    answer = await ask("GET", answers_with_the_code)
+    assert (answer.status, answer.text) == (code, "in the site's own words"), "who asks for it gets it as it is"
 
 
-async def test_a_certificate_that_nobody_has_signed(site: TestServer, tmp_path: Path) -> None:
+async def test_a_whole_file_or_none(site: Site) -> None:
+    assert await fetch_file(site.at("/file/1000"), most_bytes=1000) == b"x" * 1000
+    too_large = site.at("/file/1001")
+    with pytest.raises(NotFetched, match="larger than 1000 bytes"):
+        await fetch_file(too_large, most_bytes=1000)
+
+
+@pytest.mark.parametrize(
+    "method,status,then",
+    [
+        ("POST", 302, ("GET", "")),
+        ("POST", 303, ("GET", "")),
+        ("PUT", 303, ("GET", "")),
+        ("PUT", 302, ("PUT", '{"a": 1}')),
+        ("POST", 307, ("POST", '{"a": 1}')),
+        ("POST", 308, ("POST", '{"a": 1}')),
+    ],
+)
+async def test_what_is_sent_on_after_a_redirect(site: Site, method: str, status: int, then: Any) -> None:
+    answer = await ask(method, site.leading_to("/echo", status), json={"a": 1})
+    said = json.loads(answer.text)
+    assert (said["method"], said["sent"]) == then
+
+
+async def test_one_name_for_the_program_that_asks(site: Site) -> None:
+    assert json.loads((await ask("GET", site.at("/echo"))).text)["agent"][0].startswith("CIRIS/")
+    assert json.loads((await ask("GET", site.at("/echo"), headers={"user-agent": "mine"})).text)["agent"] == ["mine"]
+
+
+async def test_a_certificate_that_nobody_has_signed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """aiohttp's error for it names itself a connection error and has none of its parts."""
+    monkeypatch.setattr(safe_fetch, "_checked", lambda url: url)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(*self_signed(tmp_path))
     app = web.Application()

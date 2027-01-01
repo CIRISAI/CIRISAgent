@@ -1,8 +1,10 @@
-"""Reading a page of the internet whose address somebody else chose.
+"""Reading something from the internet whose address somebody else chose: a page, a picture, a document.
 
 A link in a chat, in a search result or on another page may point anywhere, also at this device or at the router beside
 it. So every address is looked at after its name is resolved and before anybody connects, each redirect again, and the
 connection goes to the very address that was looked at: a name that says something else a moment later changes nothing.
+
+What comes with a message is read before anybody has thought about the message, so nothing later can stop it (#941).
 
 No cookie, no sign-in and nothing about the person goes along.
 """
@@ -11,15 +13,17 @@ import asyncio
 import ipaddress
 import logging
 import socket
-from typing import List
+from typing import Dict, List, Mapping, Optional
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 from aiohttp.abc import AbstractResolver, ResolveResult
+from multidict import CIMultiDict
 from pydantic import BaseModel, Field
 
 from ciris_engine.logic.utils.open_services import user_agent
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
+from ciris_engine.schemas.types import JSONValue
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +33,7 @@ _IPV4_IN_IPV6 = ipaddress.ip_network("64:ff9b::/96")  # how a phone network with
 
 
 class NotFetched(Exception):
-    """Why a page could not be had, in words for a person."""
+    """Why it could not be had, in words for a person."""
 
 
 class _NotPublic(OSError):
@@ -38,10 +42,19 @@ class _NotPublic(OSError):
 
 class Fetched(BaseModel):
     url: str = Field(..., description="Where it was found in the end")
+    status: int = Field(200, description="What the site answered, as a number of HTTP")
+    headers: Dict[str, str] = Field(default_factory=dict)
     kind: str = Field("", description="Content type without its parameters")
     charset: str = Field("")
     body: bytes = Field(..., repr=False)
     cut: bool = Field(False, description="There was more than is read here")
+
+    @property
+    def text(self) -> str:
+        try:
+            return self.body.decode(self.charset or "utf-8", "replace")
+        except LookupError:  # a character set nobody knows
+            return self.body.decode("utf-8", "replace")
 
 
 def is_public(address: str) -> bool:
@@ -113,21 +126,53 @@ async def fetch(
     most_bytes: int = 3_000_000,
     timeout: float = 20.0,  # NOSONAR - the time limit of the request itself, handed to the HTTP client
 ) -> Fetched:
-    """Read one page. Raises ``NotFetched`` with the reason."""
-    headers = {"User-Agent": user_agent(), "Accept": accept, "Accept-Language": f"{language}, en;q=0.6"}
+    """Read one page. Raises ``NotFetched`` with the reason, also when the site answered something else."""
+    wanted = {"Accept": accept, "Accept-Language": f"{language}, en;q=0.6"}
+    found = await ask("GET", url, headers=wanted, most_bytes=most_bytes, timeout=timeout)
+    if found.status != 200:
+        raise NotFetched(_why(found.status))
+    return found
+
+
+async def fetch_file(
+    url: str,
+    *,
+    most_bytes: int,
+    timeout: float = 20.0,  # NOSONAR - as above
+) -> bytes:
+    """A whole file, or ``NotFetched``: half a picture or half a document is of no use to anybody."""
+    found = await fetch(url, most_bytes=most_bytes + 1, timeout=timeout)
+    if found.cut:
+        raise NotFetched(f"It is larger than {most_bytes} bytes, which is as much as is read here.")
+    return found.body
+
+
+async def ask(
+    method: str,
+    url: str,
+    *,
+    headers: Optional[Mapping[str, str]] = None,
+    json: JSONValue = None,
+    text: Optional[str] = None,
+    most_bytes: int = 3_000_000,
+    timeout: float = 20.0,  # NOSONAR - as above
+) -> Fetched:
+    """Send one request and give back what the site answered, whatever it was. ``NotFetched`` when nobody answered."""
+    sent = CIMultiDict({"User-Agent": user_agent()})
+    sent.update(headers or {})
     connector = aiohttp.TCPConnector(resolver=PublicOnly(), ssl=shared_ssl_context(), use_dns_cache=False)
     limit = aiohttp.ClientTimeout(total=timeout)
     try:
-        async with aiohttp.ClientSession(connector=connector, headers=headers, timeout=limit) as session:
+        async with aiohttp.ClientSession(connector=connector, headers=sent, timeout=limit) as session:
             for _ in range(_MOST_REDIRECTS):
                 url = _checked(url)
-                async with session.get(url, allow_redirects=False) as response:
-                    if response.status in _REDIRECTS and response.headers.get("Location"):
-                        url = urljoin(url, response.headers["Location"])
-                        continue
-                    if response.status != 200:
-                        raise NotFetched(_why(response.status))
-                    return await _read(url, response, most_bytes)
+                async with session.request(method, url, json=json, data=text, allow_redirects=False) as response:
+                    onward = response.headers.get("Location") if response.status in _REDIRECTS else None
+                    if not onward:
+                        return await _read(url, response, most_bytes)
+                url = urljoin(url, onward)
+                if _reads_on(method, response.status):
+                    method, json, text = "GET", None, None
             raise NotFetched("The page only leads on to others, and never arrives.")
     except asyncio.TimeoutError:
         raise NotFetched("The site didn't answer in time.") from None
@@ -145,6 +190,11 @@ async def fetch(
         raise NotFetched(f"The site can't be reached ({type(error).__name__}).") from None
 
 
+def _reads_on(method: str, status: int) -> bool:
+    """What was sent has arrived, and the address says where its answer is: so browsers understand it too."""
+    return (status == 303 and method != "HEAD") or (status in (301, 302) and method == "POST")
+
+
 async def _read(url: str, response: aiohttp.ClientResponse, most: int) -> Fetched:
     body = bytearray()
     async for part in response.content.iter_chunked(65536):
@@ -153,6 +203,8 @@ async def _read(url: str, response: aiohttp.ClientResponse, most: int) -> Fetche
             break
     return Fetched(
         url=url,
+        status=response.status,
+        headers=dict(response.headers),
         kind=response.content_type.lower(),
         charset=response.charset or "",
         body=bytes(body[:most]),
@@ -160,4 +212,4 @@ async def _read(url: str, response: aiohttp.ClientResponse, most: int) -> Fetche
     )
 
 
-__all__ = ["Fetched", "NotFetched", "PublicOnly", "fetch", "is_public"]
+__all__ = ["Fetched", "NotFetched", "PublicOnly", "ask", "fetch", "fetch_file", "is_public"]

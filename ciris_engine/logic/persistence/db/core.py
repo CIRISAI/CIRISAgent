@@ -453,10 +453,9 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
     except DatabaseInitializationTimeout:
         raise  # a second try would take as long again
     except Exception as e:
-        if store_before_persist.REFUSAL in str(e) and dsn.startswith("sqlite:///"):
+        if store_before_persist.AN_AGENT_MADE_IT in str(e) and dsn.startswith("sqlite:///"):
             # A home last used by an agent up to 2.8 (#1447).
-            if store_before_persist.set_aside(Path(dsn[len("sqlite:///") :])) is None:
-                raise
+            store_before_persist.set_aside(Path(dsn[len("sqlite:///") :]))
         elif _is_ios and ("operation not permitted" in str(e).lower() or "lock" in str(e).lower()):
             # On an iPhone there is one process, so a lock that can't be taken is nobody else's. One more try.
             logger.warning("iOS: the store could not be locked (%s), trying once more", e)

@@ -28,7 +28,6 @@ from ciris_engine.logic.config.llm_addresses import (
 )
 from ciris_engine.logic.config.llm_budget import classify_provider, primary_provider_declaration, resolve_budget
 from ciris_engine.logic.persistence import get_sqlite_db_full_path
-from ciris_engine.logic.persistence.stores.carried_accounts import switch_off_carried_accounts
 from ciris_engine.logic.registries.base import Priority, ServiceRegistry
 
 # Removed AuditSinkManager - audit is consolidated, no sink needed
@@ -455,10 +454,6 @@ class ServiceInitializer:
         await self.auth_service.start()
         self._services_started_count += 1
         _log_service_started(15, "AuthenticationService")
-
-        # Before the node starts: it takes a ROOT account for an owner, and agents 3.0.0 to 3.1.1 brought one along from
-        # a 2.x home. After the auth service, which has the store open.
-        switch_off_carried_accounts(self.essential_config)
 
         # Initialize WA authentication system with TimeService and AuthService
         # Use the main database path - WiseAuthority needs access to tasks table

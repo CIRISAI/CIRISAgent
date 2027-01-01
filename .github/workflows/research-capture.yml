@@ -1,6 +1,6 @@
 name: Research Trace Capture
 
-# Signed CEG trace capture for the research team, run from the Actions tab.
+# Trace capture for the research team, run from the Actions tab.
 #
 # Patterned on safety-battery.yml: same secret-check-then-skip shape, same
 # umask-077 key write, same Sigstore attestation on the bundle, same artifact
@@ -12,10 +12,8 @@ name: Research Trace Capture
 # attestation does that; "the capture I ran on Tuesday" does not. It also means
 # no image build, no digest to track, and no contention for a shared dev box.
 #
-# Outputs: one ceg-seal-<trace_id>.json per sealed trace at three detail levels
-# (generic / detailed / full_traces). Each is the CEG carrier AS IT WOULD SHIP —
-# the full federation_attestations row including scrub_signature_classical,
-# scrub_signature_pqc and original_content_hash.
+# Outputs: one trace-<n>.json for each trace that was sealed, at three detail
+# levels (generic / detailed / full_traces), as the node writes it.
 
 on:
   workflow_dispatch:
@@ -368,14 +366,14 @@ jobs:
 
           # THE TRACES ARE THE PRODUCT. qa_runner exits non-zero when ANY
           # incident is logged, even with every test passing — a real run did
-          # exactly that: 3/3 passed, 14 signed traces captured, exit 1 from two
+          # exactly that: 3/3 passed, 14 traces captured, exit 1 from two
           # unrelated incidents. Failing the step there skipped attestation and
           # very nearly binned a valid cohort.
           #
           # So: a non-zero rc WITH traces is reported loudly and the artifact is
           # still attested and uploaded. A non-zero rc with NO traces is a real
           # failure — capture_traces.sh already exits 4 for the empty-cohort case.
-          N=$(find "$OUT_DIR" -name 'ceg-seal-*.json' 2>/dev/null | wc -l)
+          N=$(find "$OUT_DIR" -name 'trace-*.json' 2>/dev/null | wc -l)
           if [ "$RC" -ne 0 ] && [ "$N" -gt 0 ]; then
             echo "::warning::qa_runner exited $RC but $N traces were captured — cohort preserved. Check the incidents log before scoring."
             exit 0
@@ -430,10 +428,10 @@ jobs:
         # Sigstore provenance over the traces themselves. Without this the
         # artifact is just a zip someone uploaded; with it, a campaign can prove
         # which run and which commit produced the cohort it scored.
-        if: always() && steps.secrets_check.outputs.have_secret == 'true' && hashFiles('research-traces/**/ceg-seal-*.json') != ''
+        if: always() && steps.secrets_check.outputs.have_secret == 'true' && hashFiles('research-traces/**/trace-*.json') != ''
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: 'research-traces/**/ceg-seal-*.json'
+          subject-path: 'research-traces/**/trace-*.json'
 
       - uses: actions/upload-artifact@v6
         if: always() && steps.secrets_check.outputs.have_secret == 'true'

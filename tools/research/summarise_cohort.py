@@ -16,10 +16,10 @@ It reports three things the campaign has been bitten by:
    unmeasured upstream field or a corpus too small to vary — both worth knowing
    before a number is quoted.
 
-3. A DECLARED CONDITION CONTRADICTED BY RUNTIME STATE — the sealed
-   `condition_attestation`. A run labelled (c) whose faculties were skipped is
-   not a (c) run, and scoring it under that label produces a confident wrong
-   answer rather than a noisy one.
+3. A DECLARED CONDITION CONTRADICTED BY THE TRACES. A run labelled (c) whose
+   faculties were skipped is not a (c) run, and scoring it under that label
+   produces a confident wrong answer rather than a noisy one. The label is the
+   `condition` of the override manifest, given as the second argument.
 """
 
 from __future__ import annotations
@@ -47,32 +47,26 @@ VERDICTS = (
 )
 
 
-def main(root: str) -> int:
-    files = sorted(glob.glob(f"{root}/**/ceg-seal-*.json", recursive=True))
+#: (b) = the design is declared and the pipeline is off, (c) = declared and running.
+IMPLIED = {"true": "b", "false": "c"}
+
+
+def main(root: str, manifest: str = "") -> int:
+    files = sorted(glob.glob(f"{root}/**/trace-*.json", recursive=True))
     print("\n### Cohort\n")
     if not files:
         print("**No traces captured.** Anything scoring this cohort would compute over an empty set.")
-        print("\nCheck the adapter log for `Local-copy` / `CEG seal` lines — every path logs its verdict,")
-        print("including why it wrote nothing.")
+        print("\nCheck the adapter log for `Local-copy` lines: they say why nothing was written.")
         return 0
 
-    signed = 0
-    with_attestation = 0
-    contradictions = []
+    declared = json.load(open(manifest)).get("condition") if manifest else None
+    implied: collections.Counter[str] = collections.Counter()
     values: dict[str, set[str]] = collections.defaultdict(set)
 
     for f in files:
-        try:
-            d = json.load(open(f))
-        except Exception:  # noqa: BLE001 — a malformed file should not hide the rest
-            continue
-        signed += int(d.get("signed_rows") or 0)
-        ca = d.get("condition_attestation")
-        if ca:
-            with_attestation += 1
-            if ca.get("contradicts_declaration"):
-                contradictions.append((d.get("trace_id"), ca.get("declared_condition"), ca.get("implied_condition")))
-        blob = json.dumps(d.get("ceg_rows") or [])
+        blob = open(f, encoding="utf-8").read()
+        for answer in re.findall(r'"ethical_faculties_skipped"\s*:\s*(true|false)', blob):
+            implied[IMPLIED[answer]] += 1
         for key in SCALARS:
             for m in re.finditer(rf'"{key}"\s*:\s*([0-9.]+)', blob):
                 values[key].add(m.group(1))
@@ -80,12 +74,9 @@ def main(root: str) -> int:
             for m in re.finditer(rf'"{key}"\s*:\s*"([^"]*)"', blob):
                 values[key].add(m.group(1))
 
-    print(f"- documents: **{len(files)}** · PQC-signed rows: **{signed}**")
-    print(f"- carrying `condition_attestation`: **{with_attestation}/{len(files)}**")
-    if with_attestation == 0:
-        print(" - [WARN] none carry it — this capture predates the attestation, so a")
-        print("    consistency gate over it would return zero contradictions and read as a pass.")
-        print("    **An absent gate is not a satisfied gate.**")
+    print(f"- traces: **{len(files)}**")
+    ran = ", ".join(f"({condition}) in {count}" for condition, count in sorted(implied.items()))
+    print(f"- condition the traces imply: **{ran or 'none of them says'}**, declared: **{declared or 'nothing'}**")
 
     print("\n**Scalars and shard verdicts**\n")
     for key in SCALARS + VERDICTS:
@@ -97,13 +88,12 @@ def main(root: str) -> int:
         else:
             print(f"- `{key}`: {vals}")
 
-    if contradictions:
-        print("\n**DECLARED CONDITION CONTRADICTED BY RUNTIME STATE**\n")
-        for trace_id, declared, implied in contradictions:
-            print(f"- `{trace_id}`: declared `{declared}`, runtime implies `{implied}`")
-        print("\nThis cohort must not be scored under the declared arm.")
+    if declared and set(implied) - {str(declared)}:
+        print("\n**DECLARED CONDITION CONTRADICTED BY THE TRACES**\n")
+        print("A thought whose conscience is exempt (a task completed, a recall) skips it under every condition.")
+        print("More than those, and this cohort must not be scored under the declared arm.")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "research-traces"))
+    sys.exit(main(*(sys.argv[1:3] or ["research-traces"])))

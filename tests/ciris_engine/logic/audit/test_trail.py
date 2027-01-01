@@ -263,3 +263,12 @@ async def test_the_numbers_it_gives(service: GraphAuditService) -> None:
     assert metrics["audit_uptime_seconds"] > 0
     assert service.get_capabilities().service_name == "GraphAuditService" and service.get_node_type() == "AUDIT"
     assert await service.is_healthy()
+
+
+@pytest.mark.asyncio
+async def test_only_the_newest_entries_are_checked_when_that_is_asked(service: GraphAuditService) -> None:
+    for _ in range(6):
+        await _speak(service)
+    assert trail.walk_through() == trail.Walked(6, None)
+    assert trail.walk_through(4) == trail.Walked(4, None)
+    assert trail.walk_through(100) == trail.Walked(6, None)

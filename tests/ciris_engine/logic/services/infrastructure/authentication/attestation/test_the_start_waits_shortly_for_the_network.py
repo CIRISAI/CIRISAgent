@@ -46,7 +46,7 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> List[Dict[str, Any]]:
         "run_tree_verify": None,
         "get_agent_root": "/app",
         "get_ed25519_fingerprint": "fp",
-        "find_audit_db_path": None,
+        "_check_audit_trail": None,
     }.items():
         monkeypatch.setattr(verifier_runner, name, lambda *_a, value=value, **_k: value)
     monkeypatch.setattr(AuthenticationService, "get_verifier", lambda _self: library)

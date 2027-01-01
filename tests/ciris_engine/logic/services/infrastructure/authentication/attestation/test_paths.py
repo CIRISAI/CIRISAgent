@@ -8,10 +8,7 @@ import pytest
 
 import ciris_engine
 from ciris_engine.logic.services.infrastructure.authentication.attestation.paths import (
-    AUDIT_DB_FILENAME,
-    find_audit_db_path,
     get_agent_root,
-    get_audit_db_search_paths,
     get_ed25519_fingerprint,
 )
 from ciris_engine.logic.services.infrastructure.authentication.attestation.tree_verify import resolve_install_root
@@ -54,61 +51,6 @@ class TestGetAgentRoot:
                 root = get_agent_root()
                 # Should not be empty
                 assert root
-
-
-class TestGetAuditDbSearchPaths:
-    """Tests for get_audit_db_search_paths function."""
-
-    def test_returns_expected_paths(self):
-        """Test that expected paths are returned."""
-        paths = get_audit_db_search_paths("/ciris/home")
-
-        assert len(paths) == 6
-        assert Path("/ciris/home/data") / AUDIT_DB_FILENAME in paths
-        assert Path("/ciris/home") / AUDIT_DB_FILENAME in paths
-
-    def test_includes_android_paths(self):
-        """Test that Android-specific paths are included."""
-        paths = get_audit_db_search_paths("/ciris/home")
-
-        android_path = Path("/data/user/0/ai.ciris.mobile/files/ciris/data") / AUDIT_DB_FILENAME
-        assert android_path in paths
-
-
-class TestFindAuditDbPath:
-    """Tests for find_audit_db_path function."""
-
-    def test_finds_existing_db(self, tmp_path):
-        """Test finding an existing audit database."""
-        db_path = tmp_path / "data" / AUDIT_DB_FILENAME
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        db_path.touch()
-
-        with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.attestation.paths.get_audit_db_search_paths",
-            return_value=[db_path],
-        ):
-            result = find_audit_db_path(str(tmp_path))
-
-        assert result == str(db_path)
-
-    def test_returns_none_when_not_found(self, tmp_path):
-        """Test returning None when no database found."""
-        # Use a non-existent directory as CIRIS_HOME to avoid finding real audit.db
-        nonexistent_dir = tmp_path / "nonexistent_subdir"
-        with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.attestation.paths.get_audit_db_search_paths",
-            return_value=[nonexistent_dir / "audit.db"],
-        ):
-            result = find_audit_db_path(str(nonexistent_dir))
-        assert result is None
-
-    def test_uses_ciris_home_env(self, tmp_path):
-        """Test using CIRIS_HOME environment variable."""
-        with patch.dict(os.environ, {"CIRIS_HOME": str(tmp_path)}):
-            result = find_audit_db_path()
-            # Should not error, just return None if not found
-            assert result is None or isinstance(result, str)
 
 
 class TestGetEd25519Fingerprint:

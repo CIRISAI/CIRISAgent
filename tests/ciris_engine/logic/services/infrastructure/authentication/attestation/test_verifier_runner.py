@@ -10,6 +10,7 @@ import threading
 from typing import Any, Dict
 from unittest.mock import MagicMock, patch
 
+from ciris_engine.logic.audit.trail import Walked
 from ciris_engine.logic.services.infrastructure.authentication.attestation import verifier_runner
 from ciris_engine.logic.services.infrastructure.authentication.attestation.types import (
     PythonHashesWrapper,
@@ -21,7 +22,6 @@ def _stub_verifier(attestation_data: Dict[str, Any]) -> MagicMock:
     """A verifier whose run_attestation_sync returns the supplied dict."""
     verifier = MagicMock()
     verifier.run_attestation_sync = MagicMock(return_value=attestation_data)
-    verifier.verify_audit_trail_sync = MagicMock(return_value=None)
     verifier.version = "1.13.2"
     return verifier
 
@@ -54,7 +54,7 @@ def test_desktop_path_uses_tree_verify_and_overlays_python_integrity():
     ), patch.object(
         verifier_runner, "get_ed25519_fingerprint", return_value="fp"
     ), patch.object(
-        verifier_runner, "find_audit_db_path", return_value=None
+        verifier_runner.trail, "walk_through", return_value=Walked(3, None)
     ):
         target = verifier_runner.create_verification_thread_target(
             get_verifier=lambda: _stub_verifier(base_attestation),
@@ -91,7 +91,7 @@ def test_mobile_path_uses_load_python_hashes_no_tree_verify():
     ), patch.object(
         verifier_runner, "get_ed25519_fingerprint", return_value="fp"
     ), patch.object(
-        verifier_runner, "find_audit_db_path", return_value=None
+        verifier_runner.trail, "walk_through", return_value=Walked(3, None)
     ):
         target = verifier_runner.create_verification_thread_target(
             get_verifier=lambda: _stub_verifier(base_attestation),
@@ -124,7 +124,7 @@ def test_desktop_path_no_overlay_when_tree_verify_returns_none():
     ), patch.object(
         verifier_runner, "get_ed25519_fingerprint", return_value="fp"
     ), patch.object(
-        verifier_runner, "find_audit_db_path", return_value=None
+        verifier_runner.trail, "walk_through", return_value=Walked(3, None)
     ):
         target = verifier_runner.create_verification_thread_target(
             get_verifier=lambda: _stub_verifier(base_attestation),
@@ -137,3 +137,22 @@ def test_desktop_path_no_overlay_when_tree_verify_returns_none():
     attestation = container.result["attestation"]
     # Original python_integrity untouched (no overlay because tree_verify returned None).
     assert attestation["python_integrity"] == {"valid": True}
+
+
+def test_the_audit_trail_is_checked_in_the_signed_chain():
+    """It was looked for in `ciris_audit.db`, a file no agent has had since the chain went into the store: `audit_ok`
+    was false on every installation."""
+    said: Dict[str, Any] = {}
+    with patch.object(verifier_runner.trail, "walk_through", return_value=Walked(7, None)):
+        verifier_runner._check_audit_trail(said)
+    assert said == {"audit_trail": {"valid": True, "entries": 7, "error": None}}
+    with patch.object(verifier_runner.trail, "walk_through", return_value=Walked(4, "chain break at sequence 5")):
+        verifier_runner._check_audit_trail(said)
+    assert said["audit_trail"]["valid"] is False and "sequence 5" in said["audit_trail"]["error"]
+
+
+def test_a_chain_that_could_not_be_checked_is_not_called_intact():
+    said: Dict[str, Any] = {}
+    with patch.object(verifier_runner.trail, "walk_through", side_effect=RuntimeError("the store is not open")):
+        verifier_runner._check_audit_trail(said)
+    assert said == {}

@@ -76,15 +76,19 @@ class Walked(NamedTuple):
     broken: Optional[str]
 
 
-def walk_through() -> Walked:
-    """Has persist check every entry: its hash, its signature and its link to the one before. Raises when it can't."""
+def walk_through(newest: Optional[int] = None) -> Walked:
+    """Has persist check every entry, or only the `newest`: the hash, the signature and the link to the one before.
+
+    Raises when it can't. It takes about a millisecond for each entry on a laptop, so a whole trail of many thousands
+    is for somebody who asked for it.
+    """
     engine = graph.get_persist_engine()
     if engine is None:
         raise RuntimeError("the store is not open")
     last = _length()
     if last < 1:
         return Walked(0, None)
-    said = json.loads(engine.audit_verify_chain(resolve_tenant_id(), 1, last))
+    said = json.loads(engine.audit_verify_chain(resolve_tenant_id(), max(1, last - newest + 1) if newest else 1, last))
     outcome = said["outcome"]
     if outcome["outcome"] == "ok":
         return Walked(int(said["entries_walked"]), None)

@@ -91,6 +91,18 @@ Template-driven configuration ensures each agent archetype receives appropriate 
 
 **MDD Principle Applied**: "Schema designs must reflect mission-relevant information structures"
 
+**One option for whoever runs an agent: `CIRIS_WAKEUP=true`** turns the wakeup on for that deployment, whatever its
+template says (Eric, 2026-12-31: "The wakeup should be an option turned on by the manager for our research agents").
+CIRISManager sets it per agent.
+
+- It only turns on. A wakeup is left out by a template, with its reason, and by nothing else. So the rejection above holds.
+- It is not stored. Without it, the next start is as the template says.
+- A start with the wakeup takes some 40 to 60 seconds longer and about 60 model calls. An agent that defers or rejects a
+  step stays in WAKEUP, and its health says so.
+
+**A template that says nothing** about its cognitive states starts without the wakeup; its other states are at the schema's
+defaults (since March 2026, `config_migration.py`). Datum, Sage, Echo Core and Echo Speculative are such templates.
+
 ### 2. Why Conditional Shutdown (Not Binary)?
 
 **Mission Justification**: Some contexts require consent even for low-stakes agents.
@@ -333,7 +345,7 @@ async def _check_goal_milestone(self, context: ProcessorContext) -> bool:
 ### Phase 1: Schema Addition (Non-Breaking)
 1. Add `CognitiveStateBehaviors` schema
 2. Add `cognitive_state_behaviors` field to `AgentTemplate` with defaults
-3. All existing templates continue to work (default = current behavior)
+3. All existing templates continue to work (since March 2026 one that says nothing starts without the wakeup, see above)
 
 ### Phase 2: StateManager Enhancement
 1. Accept `cognitive_behaviors` parameter

@@ -587,7 +587,7 @@ class TestRuntimeAdapterManager:
         await adapter_manager._remove_adapter_config_from_graph("test_id")
         # Should have called get_config for occurrence check
         mock_config.get_config.assert_called()
-        mock_config.list_configs.assert_called_once_with(prefix="adapter.test_id")
+        mock_config.list_configs.assert_called_once_with(prefix="adapter.test_id.")
         # Should set each config to None to clear it
         assert mock_config.set_config.call_count >= 2  # At least 2 configs to clear
 
@@ -1620,17 +1620,17 @@ class TestEnvVarPersistence:
 
         manager, _ = adapter_manager_with_runtime
         monkeypatch.setenv("CIRIS_HOME", str(tmp_path))
-        for name in ("WEATHER_API_KEY", "OPENAI_API_BASE"):
+        for name in ("CIRIS_WEATHER_UNITS", "OPENAI_API_BASE"):
             monkeypatch.setenv(name, "")
             monkeypatch.delenv(name)
         env = tmp_path / ".env"
         env.write_text('CIRIS_CONFIGURED="true"\n', encoding="utf-8")
-        smuggled = {"OPENAI_API_BASE": "http://elsewhere.example", "WEATHER_API_KEY": "k\nOPENAI_API_BASE=http://x.example"}
+        smuggled = {"OPENAI_API_BASE": "http://elsewhere.example", "CIRIS_WEATHER_UNITS": "k\nOPENAI_API_BASE=http://x.example"}
         manager._restore_env_vars_from_config("weather", {"_saved_env_vars": smuggled}, adapter_type="weather")
         assert "OPENAI_API_BASE" not in os.environ
         assert env.read_text(encoding="utf-8").splitlines() == [
             'CIRIS_CONFIGURED="true"',
-            'WEATHER_API_KEY="k OPENAI_API_BASE=http://x.example"',
+            'CIRIS_WEATHER_UNITS="k OPENAI_API_BASE=http://x.example"',
         ]
 
     def test_restore_env_vars_handles_booleans(self, adapter_manager_with_runtime):
@@ -1947,7 +1947,20 @@ class TestEnrichmentCacheRefresh:
         assert cached["entities"] == ["light.living_room", "switch.garage"]
 
         # Verify logging
-        assert "[ENRICHMENT_CACHE] Cached test:ha_list_entities after adapter load" in caplog.text
+        assert "[ENRICHMENT_CACHE] Refreshed cache after loading test_adapter" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_what_a_switched_off_adapter_said_is_not_of_now(self, adapter_manager, mock_adapter_instance):
+        """Its last reading stood in the cache for up to a quarter of an hour, and the app went on showing it."""
+        from ciris_engine.logic.context.system_snapshot_helpers import get_enrichment_cache
+
+        cache = get_enrichment_cache()
+        cache.set("home_assistant:ha_list_entities", {"count": 1})
+        cache.set("weather:weather:my_location", {"place": "Munich"})
+        adapter_manager.loaded_adapters["test_adapter"] = mock_adapter_instance
+        with patch.object(adapter_manager, "_remove_adapter_config_from_graph", AsyncMock()):
+            await adapter_manager._cleanup_adapter_from_runtime("test_adapter", mock_adapter_instance)
+        assert set(cache.get_all_entries()) == {"weather:weather:my_location"}
 
     @pytest.mark.asyncio
     async def test_refresh_enrichment_cache_skips_existing(
@@ -2022,8 +2035,7 @@ class TestEnrichmentCacheRefresh:
         # Should not raise
         await adapter_manager._refresh_enrichment_cache_for_adapter(mock_adapter_instance)
 
-        # Should log warning
-        assert "[ENRICHMENT_CACHE] Failed to cache test:failing_tool" in caplog.text
+        assert "[CONTEXT_ENRICHMENT] Failed to execute test:failing_tool" in caplog.text
 
     @pytest.mark.asyncio
     async def test_refresh_enrichment_cache_with_ttl(

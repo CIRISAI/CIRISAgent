@@ -331,7 +331,8 @@ class InitializationService(BaseInfrastructureService, InitializationServiceProt
                 raise self._error
 
         except Exception as e:
-            logger.error(f" [FAIL] {step.name} failed: {e}")
+            # With where it happened: the message alone ("dictionary changed size during iteration") names no line.
+            logger.error(f" [FAIL] {step.name} failed: {e}", exc_info=True)
 
             if step.critical:
                 self._error = e

@@ -25,6 +25,7 @@
     "Edge already exists",
     "duplicate edge",
     "TSDB consolidation",
+    "Tool 'web:read' FAILED: That address lies on this device",
     "\\[VALIDATE_LLM\\]",
     "MANIFEST_CACHE MISS",
     "check_full: manifest integrity verification FAILED",

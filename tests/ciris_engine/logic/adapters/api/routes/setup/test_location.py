@@ -83,6 +83,7 @@ class TestLocationSearch:
         assert result.count == 0
         assert len(result.results) == 0
         assert result.query == "Xyzzynonexistent"
+        assert result.available, "the list is there; it has no such town"
 
     def test_search_locations_unicode(self) -> None:
         """Test searching with Unicode characters."""
@@ -98,16 +99,43 @@ class TestLocationSearch:
         assert tokyo_found
 
     def test_search_locations_results_sorted_by_population(self) -> None:
-        """Test that results are sorted by population descending."""
+        """Of the towns that begin as typed the biggest come first; one that is called so comes before them."""
         if not GEO_DB_PATH.exists():
             pytest.skip("Cities database not built - run: python -m tools.build_geo_db")
 
-        result = _search_locations_impl(q="San", limit=10)
+        found = _search_locations_impl(q="Sant", limit=10).results
+        populations = [r.population for r in found if r.city.startswith("Sant")]
+        assert len(found) == 10
+        assert len(populations) > 5
+        assert populations == sorted(populations, reverse=True)
 
-        if len(result.results) >= 2:
-            populations = [r.population for r in result.results]
-            # Should be sorted descending
-            assert populations == sorted(populations, reverse=True)
+        york = _search_locations_impl(q="York", limit=10).results
+        assert [r.city for r in york[:2]] == ["York", "New York City"]
+        assert york[0].population < york[1].population
+
+    def test_search_locations_in_the_persons_own_language(self) -> None:
+        """A town is found under the name people have for it, and shown under that name with its own behind it."""
+        if not GEO_DB_PATH.exists():
+            pytest.skip("Cities database not built - run: python -m tools.build_geo_db")
+
+        for typed, shown in (
+            ("Roma", "Roma (Rome), Lazio, Italy"),
+            ("Wien", "Wien (Vienna), Vienna, Austria"),
+            ("Münch", "München (Munich), Bavaria, Germany"),
+            ("Москва", "Москва (Moscow), Moscow, Russia"),
+            ("القاهرة", "القاهرة (Cairo), Cairo, Egypt"),
+            ("北京", "北京 (Beijing), Beijing, China"),
+            ("Munich", "Munich, Bavaria, Germany"),
+        ):
+            first = _search_locations_impl(q=typed).results[0]
+            assert first.display_name == shown
+        # What the assistant keeps is the town's own name and where it is.
+        assert (first.city, first.region, first.country, first.timezone) == (
+            "Munich",
+            "Bavaria",
+            "Germany",
+            "Europe/Berlin",
+        )
 
     def test_search_locations_display_name_format(self) -> None:
         """Test that display_name is properly formatted."""
@@ -132,6 +160,7 @@ class TestLocationSearch:
 
             assert result.count == 0
             assert len(result.results) == 0
+            assert not result.available, "no list is not the same as no town of that name (the Android app up to 3.1.5)"
 
 
 class TestCountriesList:
@@ -208,6 +237,7 @@ class TestCountriesList:
 
             assert result.count == 0
             assert len(result.countries) == 0
+            assert not result.available
 
 
 class TestDatabaseConnection:
@@ -237,11 +267,11 @@ class TestDatabaseConnection:
         conn = _get_db_connection()
         cursor = conn.cursor()
 
-        # Check FTS table exists
-        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='cities_fts'")
+        # Check the index of how words begin exists
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='begins'")
         result = cursor.fetchone()
         assert result is not None
-        assert result[0] == "cities_fts"
+        assert result[0] == "begins"
 
         conn.close()
 
@@ -260,7 +290,8 @@ class TestDatabaseConnection:
         assert "cities" in tables
         assert "countries" in tables
         assert "admin1" in tables
-        assert "cities_fts" in tables
+        assert "names" in tables
+        assert "begins" in tables
 
         conn.close()
 

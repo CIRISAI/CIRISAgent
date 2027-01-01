@@ -24,6 +24,7 @@ from datetime import datetime
 
 from ciris_engine.logic.adapters import load_adapter
 from ciris_engine.logic.config import ConfigBootstrap
+from ciris_engine.logic.infrastructure.authorization.enabled_tools import prime_enabled_tools
 from ciris_engine.logic.registries.base import Priority, SelectionStrategy
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.registration import AdapterServiceRegistration
@@ -129,12 +130,30 @@ class AdapterInstance:
     loaded_at: datetime
     is_running: bool = False
     services_registered: List[str] = field(default_factory=list)
+    providers: List[Any] = field(default_factory=list)  # the services themselves, to take them off again
     lifecycle_task: Optional[asyncio.Task[Any]] = field(default=None, init=False)
     lifecycle_runner: Optional[asyncio.Task[Any]] = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         # services_registered is now properly initialized with default_factory
         pass
+
+
+def type_of(adapter: Any) -> str:
+    """The name of an adapter that came with the start: what it says itself, else what its class is called."""
+    said = getattr(type(adapter), "adapter_type", None)
+    return (
+        said if isinstance(said, str) else type(adapter).__name__.lower().replace("platform", "").replace("adapter", "")
+    )
+
+
+def name_of(adapter: Any) -> str:
+    """The name an adapter is enabled by (CIRIS_ADAPTER): that of its folder."""
+    parts = type(adapter).__module__.split(".")
+    for folder in ("ciris_adapters", "adapters"):
+        if folder in parts[:-1]:
+            return parts[parts.index(folder) + 1]
+    return type_of(adapter)
 
 
 class AdapterManagerInterface:
@@ -291,6 +310,9 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             instance.is_running = auto_start
 
             self._register_adapter_services(instance)
+            # Whoever switches a tool on and asks for it at once was told "it is not one of the tools I may use here":
+            # the list of granted tools was read again only when a request found it more than a minute old.
+            await prime_enabled_tools(force=True)
 
             # Refresh context enrichment cache in background (non-blocking)
             # This ensures newly loaded adapter tools are cached immediately
@@ -438,6 +460,33 @@ class RuntimeAdapterManager(AdapterManagerInterface):
 
         return None  # Eligible for unload
 
+    def _take_over(self, adapter_id: str) -> None:
+        """Make a tool that came with the start one that can be taken off.
+
+        Such an adapter is not among the loaded ones, so switching it off said "already gone": it went on, and came back
+        with every start. Only those with nothing but tools: a chat platform has a connection of its own to end.
+        """
+        if adapter_id in self.loaded_adapters or not adapter_id.endswith("_bootstrap"):
+            return
+        for adapter in getattr(self.runtime, "adapters", None) or []:
+            if f"{type_of(adapter)}_bootstrap" != adapter_id or not hasattr(adapter, "get_services_to_register"):
+                continue
+            services = adapter.get_services_to_register()
+            if services and all(self._get_service_type_value(service) == ServiceType.TOOL for service in services):
+                name = name_of(adapter)
+                instance = AdapterInstance(
+                    adapter_id=adapter_id,
+                    adapter_type=name,
+                    adapter=adapter,
+                    config_params=AdapterConfig(adapter_type=name, enabled=True),
+                    loaded_at=self.time_service.now(),
+                    is_running=True,
+                )
+                instance.providers = [getattr(service, "provider", adapter) for service in services]
+                instance.services_registered = [self._build_service_key(service, instance) for service in services]
+                self.loaded_adapters[adapter_id] = instance
+            return
+
     async def _cancel_adapter_lifecycle_tasks(self, adapter_id: str, instance: AdapterInstance) -> None:
         """Cancel all lifecycle tasks for an adapter instance - no fallbacks, strict cancellation."""
         if hasattr(instance, "lifecycle_runner") and instance.lifecycle_runner is not None:
@@ -460,6 +509,8 @@ class RuntimeAdapterManager(AdapterManagerInterface):
 
     async def _cleanup_adapter_from_runtime(self, adapter_id: str, instance: AdapterInstance) -> None:
         """Remove adapter from runtime.adapters list and clean up references - fail fast on issues."""
+        from ciris_engine.logic.context.system_snapshot_helpers import get_enrichment_cache
+
         # Stop adapter if running
         if instance.is_running:
             await instance.adapter.stop()
@@ -467,6 +518,8 @@ class RuntimeAdapterManager(AdapterManagerInterface):
 
         # Unregister services
         self._unregister_adapter_services(instance)
+        await prime_enabled_tools(force=True)
+        get_enrichment_cache().forget(instance.adapter_type)  # what a switched-off tool said is not of now
 
         # Remove from runtime adapters list (if present)
         if hasattr(self.runtime, "adapters"):
@@ -475,11 +528,10 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                     self.runtime.adapters.pop(i)
                     break
 
-        # Remove adapter config from graph
-        await self._remove_adapter_config_from_graph(adapter_id)
-
-        # Remove from loaded adapters
+        # Off the list first: its configuration going is a change of the configuration too, and an adapter on the list is
+        # loaded anew for that. So each one that was switched off came back in the same moment.
         del self.loaded_adapters[adapter_id]
+        await self._remove_adapter_config_from_graph(adapter_id)
 
     async def unload_adapter(self, adapter_id: str) -> AdapterOperationResult:
         """Stop and unload an adapter instance using helper functions for reduced complexity.
@@ -496,6 +548,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             f"adapter_manager_id={id(self)}"
         )
         try:
+            self._take_over(adapter_id)
             # Validate adapter eligibility - fail fast if not eligible
             eligibility_error = self._validate_adapter_unload_eligibility(adapter_id)
             if eligibility_error is not None:
@@ -1072,6 +1125,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             priority_group=getattr(reg, "priority_group", 0),
             strategy=getattr(reg, "strategy", SelectionStrategy.FALLBACK),
         )
+        instance.providers.append(provider)
         instance.services_registered.append(f"global:{service_key}")
         logger.info(f"Registered {service_key} from adapter {instance.adapter_id}")
 
@@ -1109,8 +1163,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             from ciris_engine.logic.context.system_snapshot_helpers import (
                 _collect_available_tools,
                 _collect_enrichment_tools,
-                _execute_enrichment_tool,
-                _get_tool_providers,
+                _run_context_enrichment_tools,
                 enrichment_cache_subject,
                 get_enrichment_cache,
             )
@@ -1130,36 +1183,13 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 logger.debug(f"No context_enrichment tools in adapter {instance.adapter_id}")
                 return
 
-            # Execute enrichment tools and cache results
-            cache = get_enrichment_cache()
-            # Use _get_tool_providers to get (instance, adapter_name) tuples
-            tool_providers = _get_tool_providers(self.runtime.service_registry)
             # Through the dispatch gate, as the system: no task owns this warm (#1366 item 19).
-            bus_manager = getattr(self.runtime, "bus_manager", None)
-            tool_bus = getattr(bus_manager, "tool", None) if bus_manager is not None else None
             subject = enrichment_cache_subject(available_tools, f"adapter-load:{instance.adapter_id}")
-
-            for adapter_type, tool in enrichment_tools:
-                tool_key = f"{adapter_type}:{tool.name}"
-                try:
-                    # Skip if already cached
-                    if cache.get(tool_key) is not None:
-                        continue
-
-                    _, result = await _execute_enrichment_tool(
-                        tool_providers, adapter_type, tool, tool_bus=tool_bus, subject=subject
-                    )
-                    if result is not None:
-                        params = tool.context_enrichment_params or {}
-                        ttl_raw = params.get("_cache_ttl")
-                        ttl = float(ttl_raw) if isinstance(ttl_raw, (int, float)) else None
-                        cache.set(tool_key, result, ttl)
-                        logger.info(f"[ENRICHMENT_CACHE] Cached {tool_key} after adapter load")
-                except Exception as e:
-                    logger.warning(f"[ENRICHMENT_CACHE] Failed to cache {tool_key}: {e}")
+            await _run_context_enrichment_tools(self.runtime, available_tools, subject=subject)
 
             logger.info(
-                f"[ENRICHMENT_CACHE] Refreshed cache after loading {instance.adapter_id}, " f"stats: {cache.stats}"
+                f"[ENRICHMENT_CACHE] Refreshed cache after loading {instance.adapter_id}, "
+                f"stats: {get_enrichment_cache().stats}"
             )
 
         except Exception as e:
@@ -1173,9 +1203,12 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 logger.warning("ServiceRegistry not available. Cannot unregister adapter services.")
                 return
 
-            for service_key in instance.services_registered:
-                logger.info(f"Would unregister service: {service_key} from adapter {instance.adapter_id}")
-
+            # They used to stay, "would unregister" said the log: a tool that was switched off went on until the next
+            # start, and one that was loaded again was there twice.
+            for provider in instance.providers:
+                self.runtime.service_registry.unregister_instance(provider)
+            logger.info(f"Took off {instance.services_registered} of adapter {instance.adapter_id}")
+            instance.providers.clear()
             instance.services_registered.clear()
 
         except Exception as e:
@@ -1330,7 +1363,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             "consent_given": "CIRIS_ACCORD_METRICS_CONSENT",
         },
         "weather": {
-            "api_key": "WEATHER_API_KEY",
+            "units": "CIRIS_WEATHER_UNITS",
         },
         "reddit": {
             "client_id": "REDDIT_CLIENT_ID",
@@ -1588,7 +1621,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 return
 
             # List all configs with adapter prefix
-            adapter_prefix = f"adapter.{adapter_id}"
+            adapter_prefix = f"adapter.{adapter_id}."  # with the dot: "weather" is not "weather_2"
             all_configs = await config_service.list_configs(prefix=adapter_prefix)
 
             # Remove all config entries for this adapter by setting them to None
@@ -1639,6 +1672,8 @@ class RuntimeAdapterManager(AdapterManagerInterface):
         if adapter_id not in self.loaded_adapters:
             logger.debug(f"Config change for unloaded adapter {adapter_id}, ignoring")
             return
+        if new_value is None:
+            return  # taken away, which is nothing to load it anew with
 
         # Get the adapter instance
         instance = self.loaded_adapters[adapter_id]
@@ -1657,18 +1692,22 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             await self.reload_adapter(adapter_id, config_param)
             return
 
-        # For individual config values, check if the adapter supports hot reload
-        if hasattr(instance.adapter, "update_config"):
-            try:
-                # Extract the specific config key (e.g., "host" from "adapter.api_bootstrap.host")
-                config_key = parts[2] if len(parts) > 2 else None
-                if config_key:
-                    logger.info(f"Updating {config_key} for adapter {adapter_id}")
-                    await instance.adapter.update_config({config_key: new_value})
-            except Exception as e:
-                logger.error(f"Failed to update config for adapter {adapter_id}: {e}")
-        else:
+        # Extract the specific config key (e.g., "host" from "adapter.api_bootstrap.host")
+        await self._update_one_setting(adapter_id, instance, parts[2] if len(parts) > 2 else None, new_value)
+
+    async def _update_one_setting(
+        self, adapter_id: str, instance: AdapterInstance, config_key: Optional[str], new_value: Any
+    ) -> None:
+        """One config value changed: hand it to the adapter, if it can take it while it runs."""
+        if not hasattr(instance.adapter, "update_config"):
             logger.info(f"Adapter {adapter_id} doesn't support hot config updates, consider reloading")
+            return
+        try:
+            if config_key:
+                logger.info(f"Updating {config_key} for adapter {adapter_id}")
+                await instance.adapter.update_config({config_key: new_value})
+        except Exception as e:
+            logger.error(f"Failed to update config for adapter {adapter_id}: {e}")
 
     def register_config_listener(self) -> None:
         """Register to listen for adapter config changes."""

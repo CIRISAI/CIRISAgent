@@ -103,6 +103,8 @@ def test_a_dry_run_says_which_nodes_would_get_the_row(nodes, tree, capsys):
     go(tree, send=False)
     said = capsys.readouterr().out
     assert f"{rb.NODES[1]}: already stands" in said
+    for node in (rb.NODES[0], rb.NODES[2]):
+        assert f"{node}: asked, and nothing speaks against the row" in said
     assert "nothing sent (2 of 3 would get the row)" in said
     assert nodes.sent == []
 

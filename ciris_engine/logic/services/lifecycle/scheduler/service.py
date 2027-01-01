@@ -12,9 +12,11 @@ import asyncio
 import json
 import logging
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import ValidationError
 
@@ -100,6 +102,17 @@ RESOLVED_TASK_STATUSES: FrozenSet[TaskStatus] = frozenset(
 _LATE_AFTER = timedelta(minutes=10)
 
 
+def _zone_of(task: ScheduledTask) -> Optional[ZoneInfo]:
+    """Whose clock a repeating task goes by; None is the machine's."""
+    if not task.timezone:
+        return None
+    try:
+        return ZoneInfo(task.timezone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        logger.warning("No time zone %s on this machine; its own clock counts", _sanitize_for_log(task.timezone))
+        return None
+
+
 def _planned_request(task: ScheduledTask, now: datetime) -> str:
     """What the agent is asked when a planned task is due: the person's words, and that they planned them."""
     when = "at this time" if task.defer_until is None else f"for {task.defer_until.isoformat(timespec='minutes')}"
@@ -167,6 +180,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         self.check_interval = check_interval_seconds
         self._active_tasks: Dict[str, ScheduledTask] = {}
         self._shutdown_event = asyncio.Event()
+        self._something_planned = asyncio.Event()
 
         # Dead-letter quarantine (#934): tasks that deterministically fail
         # (missing FK target) or fail DEAD_LETTER_THRESHOLD consecutive times
@@ -242,7 +256,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         """Write the open tasks down, in one step. A failure is said and costs the next start, not this task."""
         if self._store_path is None:
             return
-        tasks = [task.model_dump(mode="json") for task in self._active_tasks.values()]
+        # Without what is None: a version before a field came doesn't know its name, and would leave the task out.
+        tasks = [task.model_dump(mode="json", exclude_none=True) for task in self._active_tasks.values()]
         try:
             write_env_file(self._store_path, json.dumps({"tasks": tasks}, ensure_ascii=False))
         except OSError as error:
@@ -259,11 +274,13 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         schedule_cron: Optional[str] = None,
         channel_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        zone: Optional[str] = None,
     ) -> ScheduledTask:
         """Create a new scheduled task."""
         return ScheduledTask(
             channel_id=channel_id,
             user_id=user_id,
+            timezone=zone,
             task_id=task_id,
             name=name,
             goal_description=goal_description,
@@ -277,6 +294,29 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             deferral_count=0,
             deferral_history=[],
         )
+
+    async def _wait_for_next_run(self) -> None:
+        """A minute, or until the next task is due, so that a timer of five minutes takes five and not six.
+
+        What is due already and still here waits the minute: a halt holds it, or it has failed and is tried again.
+        """
+        now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
+        coming = [when for when in map(self._next_time, self._active_tasks.values()) if when is not None and when > now]
+        seconds = min([self._run_interval, *((when - now).total_seconds() for when in coming)])
+        self._something_planned.clear()
+        try:
+            await asyncio.wait_for(self._something_planned.wait(), timeout=max(seconds, 0.05))
+        except asyncio.TimeoutError:
+            pass
+
+    def _next_time(self, task: ScheduledTask) -> Optional[datetime]:
+        """When a task is due next, or was due; None when that can't be told."""
+        if not task.schedule_cron:
+            return task.defer_until
+        try:
+            return next_run(task.schedule_cron, task.last_triggered_at or task.created_at, _zone_of(task))
+        except ValueError:
+            return None
 
     async def _run_scheduled_task(self) -> None:
         """Check for due tasks and trigger them."""
@@ -326,7 +366,9 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
     def _should_trigger_cron(self, task: ScheduledTask, current_time: datetime) -> bool:
         """Whether a time of a repeating task has come since it last ran, or since it was planned."""
         try:
-            return current_time >= next_run(task.schedule_cron or "", task.last_triggered_at or task.created_at)
+            return current_time >= next_run(
+                task.schedule_cron or "", task.last_triggered_at or task.created_at, _zone_of(task)
+            )
         except ValueError:
             logger.error(f"Invalid cron expression for task {_sanitize_for_log(task.task_id)}")
             return False
@@ -670,7 +712,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         if task.schedule_cron:
             task.status = "ACTIVE"
             logger.info(
-                f"Task {_sanitize_for_log(task.name)} runs next at {next_run(task.schedule_cron, now).isoformat()}"
+                f"Task {_sanitize_for_log(task.name)} runs next at "
+                f"{next_run(task.schedule_cron, now, _zone_of(task)).isoformat()}"
             )
 
     async def _complete_task(self, task: ScheduledTask) -> None:
@@ -695,6 +738,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         schedule_cron: Optional[str] = None,
         channel_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        zone: Optional[str] = None,
     ) -> ScheduledTask:
         """
         Schedule a new task.
@@ -705,9 +749,10 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             trigger_prompt: Prompt to use when creating the thought
             origin_thought_id: ID of the thought that created this task
             defer_until: ISO timestamp for one-time execution
-            schedule_cron: Cron expression for recurring tasks (e.g. '0 9 * * *' for daily at 9am, by the machine's clock)
+            schedule_cron: Cron expression for recurring tasks (e.g. '0 9 * * *' for daily at 9am)
             channel_id: The chat of the person who planned it. At its hour it becomes a task of its own there.
             user_id: Who planned it
+            zone: Whose clock schedule_cron goes by, such as 'Africa/Nairobi'; the machine's when None
 
         Returns:
             The created ScheduledTask
@@ -717,7 +762,9 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             if not is_cron(schedule_cron):
                 raise ValueError(f"Invalid cron expression: {schedule_cron}")
 
-        task_id = f"task_{(self._time_service.now() if self._time_service else datetime.now(timezone.utc)).timestamp()}"
+        now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
+        # The time alone is no name: of two planned in one tick of the clock the second took the place of the first.
+        task_id = f"task_{int(now.timestamp())}_{uuid.uuid4().hex[:6]}"
 
         task = self._create_scheduled_task(
             task_id=task_id,
@@ -729,11 +776,13 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             schedule_cron=schedule_cron,
             channel_id=channel_id,
             user_id=user_id,
+            zone=zone,
         )
 
         # Add to active tasks
         self._active_tasks[task_id] = task
         self._save()
+        self._something_planned.set()
 
         # Increment task counters
         self._tasks_scheduled += 1
@@ -750,7 +799,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             safe_defer = _sanitize_for_log(defer_until, max_length=30)
             logger.info(f"Scheduled one-time task: {safe_name} ({safe_task_id}) for {safe_defer}")
         elif schedule_cron:
-            first = next_run(schedule_cron, task.created_at).isoformat()
+            first = next_run(schedule_cron, task.created_at, _zone_of(task)).isoformat()
             logger.info(f"Scheduled recurring task: {safe_name} ({safe_task_id}). Next run: {first}")
         else:
             logger.info(f"Scheduled task: {safe_name} ({safe_task_id})")
@@ -863,6 +912,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
                     deferral_count=task.deferral_count,
                     trigger_prompt=task.trigger_prompt,
                     user_id=task.user_id,
+                    timezone=task.timezone,
                 )
             )
         return tasks

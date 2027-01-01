@@ -25,9 +25,10 @@ from pydantic import BaseModel
 from ciris_engine.logic import persistence
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
 from ciris_engine.logic.persistence.models.agreements import is_over
+from ciris_engine.logic.registries.circuit_breaker import CircuitState
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.memory_service import LocalGraphMemoryService
-from ciris_engine.logic.utils.jsondict_helpers import get_list
+from ciris_engine.logic.utils.location_utils import get_user_location
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolInfo
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityData, IdentitySummary
@@ -96,6 +97,7 @@ class ContextEnrichmentCache:
         self._hit_count = 0
         self._miss_count = 0
         self._startup_populated = False
+        self._times_forgotten: Dict[str, int] = {}
 
     def get(self, key: str) -> Optional[Any]:
         """Get cached value if not expired."""
@@ -133,6 +135,16 @@ class ContextEnrichmentCache:
         if key in self._cache:
             del self._cache[key]
             logger.debug(f"[ENRICHMENT_CACHE] INVALIDATED: {key}")
+
+    def times_forgotten(self, adapter_type: str) -> int:
+        """Goes up with each ``forget``. A tool that was running meanwhile has read what no longer holds."""
+        return self._times_forgotten.get(adapter_type, 0)
+
+    def forget(self, adapter_type: str) -> None:
+        """Everything of one adapter goes: the place it is about has changed, or the adapter was switched off."""
+        for key in [key for key in self._cache if key.startswith(f"{adapter_type}:")]:
+            del self._cache[key]
+        self._times_forgotten[adapter_type] = self.times_forgotten(adapter_type) + 1
 
     def clear(self) -> None:
         """Clear all cache entries."""
@@ -790,133 +802,128 @@ def _collect_resource_alerts(resource_monitor: Any) -> List[str]:
 # =============================================================================
 
 
+CLOSED = CircuitState.CLOSED.value.upper()
+OPEN = CircuitState.OPEN.value.upper()
+
+
 async def _safe_get_health_status(service: Any) -> tuple[bool, bool]:
-    """Safely get health status from a service.
-
-    Returns:
-        (has_health_method, is_healthy): Tuple indicating if service has health methods and its health status
-    """
+    """Ask a service how it is: (it can be asked, it is healthy). One that fails to answer is not healthy."""
+    if not hasattr(service, "is_healthy"):
+        return False, False
     try:
-        # Check for ServiceProtocol standard method first
-        if hasattr(service, "is_healthy"):
-            health_status = await service.is_healthy()
-            return True, bool(health_status)
-        # Fallback to legacy method
-        elif hasattr(service, "get_health_status"):
-            health_status = await service.get_health_status()
-            return True, getattr(health_status, "is_healthy", False)
+        # Most services answer with a coroutine; the API's runtime control answers at once
+        answer = service.is_healthy()
+        return True, bool(await answer if inspect.isawaitable(answer) else answer)
     except Exception as e:
-        logger.warning(f"Failed to get health status from service: {e}")
-        return True, False  # Has method but failed
-    return False, False  # No health method
+        logger.warning(f"Failed to get health status from {type(service).__name__}: {e}")
+        return True, False
 
 
-async def _safe_get_circuit_breaker_status(service: Any) -> tuple[bool, str]:
-    """Safely get circuit breaker status from a service.
-
-    Returns:
-        (has_circuit_breaker, status): Tuple indicating if service has circuit breaker and its status
-    """
-    try:
-        if hasattr(service, "get_circuit_breaker_status"):
-            cb_status = await service.get_circuit_breaker_status()
-            return True, str(cb_status) if cb_status else "UNKNOWN"
-    except Exception as e:
-        logger.warning(f"Failed to get circuit breaker status from service: {e}")
-        return True, "UNKNOWN"  # Has method but failed
-    return False, "UNKNOWN"  # No circuit breaker method
-
-
-async def _process_single_service(
-    service: Any, service_name: str, service_health: Dict[str, bool], circuit_breaker_status: Dict[str, str]
-) -> None:
-    """Process health and circuit breaker status for a single service."""
-    # Get health status - only include if service has health methods
-    has_health_method, health_status = await _safe_get_health_status(service)
-    if has_health_method:
-        service_health[service_name] = health_status
-
-    # Get circuit breaker status - only include if service has circuit breaker methods
-    has_circuit_breaker, cb_status = await _safe_get_circuit_breaker_status(service)
-    if has_circuit_breaker:
-        circuit_breaker_status[service_name] = cb_status
-
-
-async def _process_services_group(
-    services_group: JSONDict,
-    prefix: str,
-    service_health: Dict[str, bool],
-    circuit_breaker_status: Dict[str, str],
-) -> None:
-    """Process a group of services (handlers or global services)."""
-    for service_type, services_raw in services_group.items():
-        # Type narrow services to list before iteration
-        services_list = get_list(services_group, service_type, [])
-        for service in services_list:
-            service_name = f"{prefix}.{service_type}"
-            await _process_single_service(service, service_name, service_health, circuit_breaker_status)
+# The core services, by the names the runtime gives them
+_CORE_SERVICES = (
+    # Graph Services (6)
+    "memory_service",
+    "config_service",
+    "telemetry_service",
+    "audit_service",
+    "incident_management_service",
+    "tsdb_consolidation_service",
+    # Infrastructure Services (7)
+    "time_service",
+    "shutdown_service",
+    "initialization_service",
+    "authentication_service",
+    "resource_monitor",
+    "maintenance_service",  # database maintenance
+    "secrets_service",
+    # Governance Services (4)
+    "wa_auth_system",  # wise authority
+    "adaptive_filter_service",
+    "visibility_service",
+    "self_observation_service",
+    # Runtime Services (3)
+    "llm_service",
+    "runtime_control_service",
+    "task_scheduler",
+    # Tool Services (1)
+    "secrets_tool_service",  # secrets tool
+)
 
 
 async def _collect_service_health(
     service_registry: Optional[Any], runtime: Optional[Any] = None
 ) -> Tuple[Dict[str, bool], Dict[str, str]]:
-    """Collect service health and circuit breaker status."""
+    """Which services are healthy, and the state of each circuit breaker, asked now.
+
+    The core services come from the runtime; what adapters, models and tools have registered comes from the registry.
+    """
     service_health: Dict[str, bool] = {}
     circuit_breaker_status: Dict[str, str] = {}
+    asked: Set[int] = set()
 
-    # First, collect core services from runtime (21 core services)
     if runtime:
-        core_services = [
-            # Graph Services (6)
-            "memory_service",
-            "config_service",
-            "telemetry_service",
-            "audit_service",
-            "incident_management_service",
-            "tsdb_consolidation_service",
-            # Infrastructure Services (7)
-            "time_service",
-            "shutdown_service",
-            "initialization_service",
-            "authentication_service",
-            "resource_monitor",
-            "maintenance_service",  # database maintenance
-            "secrets_service",
-            # Governance Services (4)
-            "wa_auth_system",  # wise authority
-            "adaptive_filter_service",
-            "visibility_service",
-            "self_observation_service",
-            # Runtime Services (3)
-            "llm_service",
-            "runtime_control_service",
-            "task_scheduler",
-            # Tool Services (1)
-            "secrets_tool_service",  # secrets tool
-        ]
-
-        for service_name in core_services:
+        for service_name in _CORE_SERVICES:
             service = getattr(runtime, service_name, None)
             if service:
-                await _process_single_service(service, service_name, service_health, circuit_breaker_status)
+                asked.add(id(service))
+                known, healthy = await _safe_get_health_status(service)
+                if known:
+                    service_health[service_name] = healthy
 
-    # Then, collect handler-specific services from service_registry
     if service_registry:
         try:
-            registry_info = service_registry.get_provider_info()
-
-            # Process handler-specific services
-            for handler, service_types in registry_info.get("handlers", {}).items():
-                await _process_services_group(service_types, handler, service_health, circuit_breaker_status)
-
-            # Process global services
-            global_services = registry_info.get("global_services", {})
-            await _process_services_group(global_services, "global", service_health, circuit_breaker_status)
-
+            await _ask_the_registered(service_registry, asked, service_health, circuit_breaker_status)
         except Exception as e:
             logger.warning(f"Failed to collect service health status: {e}")
 
     return service_health, circuit_breaker_status
+
+
+async def _ask_the_registered(
+    service_registry: Any, asked: Set[int], service_health: Dict[str, bool], circuit_breaker_status: Dict[str, str]
+) -> None:
+    """Every provider in the registry that was not asked as a core service.
+
+    The registry lists its providers under ``services``, by type, as descriptions and not as objects. Until 3.1.6 this
+    looked for ``handlers`` and ``global_services``, which no registry has had since all services became global: the
+    figures were empty everywhere, and nothing said so.
+
+    Two providers of one class share a name here, and the worse of the two states is the one that is kept.
+    """
+    for service_type, providers in service_registry.get_provider_info().get("services", {}).items():
+        kind = str(getattr(service_type, "value", service_type))
+        _read_circuit_breakers(kind, providers, service_health, circuit_breaker_status)
+        for service in service_registry.get_services_by_type(service_type):
+            if id(service) not in asked:
+                asked.add(id(service))
+                await _ask_one(kind, service, service_health)
+
+
+def _read_circuit_breakers(
+    kind: str, providers: List[JSONDict], service_health: Dict[str, bool], circuit_breaker_status: Dict[str, str]
+) -> None:
+    for provider in providers:
+        state = provider.get("circuit_breaker_state")
+        if not state:
+            continue
+        name = f"{kind}.{_without_address(str(provider.get('name')))}"
+        if circuit_breaker_status.get(name, CLOSED) == CLOSED:
+            circuit_breaker_status[name] = str(state).upper()
+        if circuit_breaker_status[name] == OPEN:
+            service_health[name] = False  # cut off: the registry no longer hands it out, so nobody asks it
+
+
+async def _ask_one(kind: str, service: Any, service_health: Dict[str, bool]) -> None:
+    known, healthy = await _safe_get_health_status(service)
+    if known:
+        name = f"{kind}.{getattr(service, 'service_name', None) or type(service).__name__}"
+        service_health[name] = service_health.get(name, True) and healthy
+
+
+def _without_address(provider_name: str) -> str:
+    """A provider without a name of its own is registered as its class and its address in memory; only the class says
+    something to a reader, and the address is another one at every start."""
+    return re.sub(r"_\d{6,}$", "", provider_name)
 
 
 # =============================================================================
@@ -1011,6 +1018,7 @@ def _derive_adapter_name_from_class(class_name: str) -> str:
         "HA": "home_assistant",
         "HomeAssistant": "home_assistant",
         "Weather": "weather",
+        "WebTool": "web_search",
     }
     for key, name in class_name_mappings.items():
         if key in class_name:
@@ -1115,7 +1123,14 @@ def _extract_adapter_type(adapter_id: str) -> str:
     we just return the name as-is. Only strip numeric suffixes if present (e.g., 'weather_12345' -> 'weather').
     """
     # Known adapter names that should not be split
-    known_adapters = {"home_assistant", "navigation", "weather", "ciris_hosted_tools", "ciris_accord_metrics"}
+    known_adapters = {
+        "home_assistant",
+        "navigation",
+        "weather",
+        "web_search",
+        "ciris_hosted_tools",
+        "ciris_accord_metrics",
+    }
     if adapter_id in known_adapters:
         return adapter_id
 
@@ -1222,20 +1237,18 @@ async def _find_tool_service(tool_providers: List[tuple[Any, str]], adapter_type
 
 
 def _process_tool_result(result: Any, tool_key: str) -> Any:
-    """Process and return the appropriate result from a tool execution."""
+    """Process and return the appropriate result from a tool execution.
+
+    The log gets its shape and not its words: they are where the person lives and what there is in their home."""
     if hasattr(result, "data") and result.data is not None:
-        logger.info(f"[CONTEXT_ENRICHMENT] {tool_key} returned data with {len(result.data)} keys")
-        # Log detailed result structure for context builder tuning
-        if isinstance(result.data, dict):
-            for key, value in result.data.items():
-                if key == "entities" and isinstance(value, list):
-                    logger.info(f"[CONTEXT_ENRICHMENT] {tool_key} entities count: {len(value)}")
-                    for entity in value[:10]:  # Log first 10 entities
-                        logger.info(f"[CONTEXT_ENRICHMENT] Entity in context: {entity}")
-                    if len(value) > 10:
-                        logger.info(f"[CONTEXT_ENRICHMENT] ... and {len(value) - 10} more entities")
-                else:
-                    logger.info(f"[CONTEXT_ENRICHMENT] {tool_key}.{key} = {value}")
+        shape = (
+            ", ".join(
+                f"{key} ({len(value)})" if isinstance(value, list) else str(key) for key, value in result.data.items()
+            )
+            if isinstance(result.data, dict)
+            else type(result.data).__name__
+        )
+        logger.info(f"[CONTEXT_ENRICHMENT] {tool_key} returned data: {shape}")
         return result.data
     elif hasattr(result, "success") and result.success:
         return {"success": True, "message": "Tool executed successfully"}
@@ -1357,6 +1370,7 @@ async def _run_context_enrichment_tools(
     runtime: Optional[Any],
     available_tools: Dict[str, List[ToolInfo]],
     subject: Optional[Any] = None,
+    ask_again: bool = False,
 ) -> Dict[str, Any]:
     """Run context enrichment tools and return their results.
 
@@ -1366,6 +1380,8 @@ async def _run_context_enrichment_tools(
 
     This function uses caching to prevent re-executing slow tools on every thought.
     Cache TTL can be configured per-tool via context_enrichment_params._cache_ttl.
+    A tool with context_enrichment_params._when_asked is run for a person who asks to look again, and for no thought;
+    what it said then is there for the thoughts as long as it is good.
 
     Args:
         runtime: The runtime object with service_registry and bus_manager
@@ -1374,6 +1390,8 @@ async def _run_context_enrichment_tools(
             context is being built (CIRISAgent#938). These tools are auto-run by
             the pipeline, not selected by the model, which is why the origin is
             CONTEXT_ENRICHMENT rather than REASONING.
+        ask_again: Run each tool, also where the cache still holds what it said. A tool that fails now leaves
+            that, with its time.
 
     Returns:
         Dict mapping "adapter_type:tool_name" to tool execution results
@@ -1413,17 +1431,23 @@ async def _run_context_enrichment_tools(
             continue
         try:
             # Check cache first (fast path)
-            cached_result = cache.get(tool_key)
+            cached_result = None if ask_again else cache.get(tool_key)
             if cached_result is not None:
                 enrichment_results[tool_key] = cached_result
                 cache_hits += 1
                 continue
 
+            if (tool.context_enrichment_params or {}).get("_when_asked") and not ask_again:
+                continue  # it tells somebody outside where the person is: a person asks for that, no thought does
+
             # Cache miss - execute tool
             cache_misses += 1
+            forgotten_before = cache.times_forgotten(adapter_type)
             _, result = await _execute_enrichment_tool(
                 tool_providers, adapter_type, tool, tool_bus=tool_bus, subject=subject
             )
+            if cache.times_forgotten(adapter_type) != forgotten_before:
+                continue  # it is about the place before, or of an adapter that is gone
             if result is not None:
                 # Get TTL from tool params (default: 30s)
                 params = tool.context_enrichment_params or {}
@@ -1512,11 +1536,11 @@ async def populate_enrichment_cache_at_startup(runtime: Any, available_tools: Di
 
 
 async def refresh_enrichment_cache(runtime: Any) -> Dict[str, Any]:
-    """Force refresh all context enrichment tools and update the cache.
+    """Run every context enrichment tool again, whether or not the cache still holds what it said.
 
-    This clears expired entries and re-executes all enrichment tools
-    to ensure fresh data is available. Used by the API endpoint when
-    ?refresh=true is requested.
+    Used by the API endpoint when ?refresh=true is requested: a person asks for a new reading. Until 3.1.6 they got
+    the old one for as long as it was kept. A public service is asked no more often for it than it wants to be:
+    ``open_services`` keeps to that.
 
     Args:
         runtime: The CIRIS runtime instance
@@ -1535,7 +1559,7 @@ async def refresh_enrichment_cache(runtime: Any) -> Dict[str, Any]:
 
     # Run enrichment tools (this will update the cache), as the system (no task).
     subject = enrichment_cache_subject(available_tools, "operator-refresh")
-    results = await _run_context_enrichment_tools(runtime, available_tools, subject=subject)
+    results = await _run_context_enrichment_tools(runtime, available_tools, subject=subject, ask_again=True)
 
     logger.info(f"[ENRICHMENT_CACHE] API refresh complete: {len(results)} tools, stats: {cache.stats}")
     return results
@@ -1709,6 +1733,11 @@ async def _query_user_preferences(user_id: str, memory_service: LocalGraphMemory
             prefs_node = prefs_results[0]
             attrs = _extract_node_attributes(prefs_node)
             logger.debug(f"[USER PREFS] Found preferences for {user_id}: {list(attrs.keys())}")
+            settled = get_user_location()
+            if prefs_node.updated_by == "setup_wizard" and attrs.get("location") and settled.location_string:
+                # Up to 3.1.5 a new place went into the settings and not into this note: what only the setup has
+                # written gives way to them. Every change since writes both (routes/setup/location.py).
+                attrs = {**attrs, "location": settled.location_string, "timezone": settled.timezone}
             return attrs
 
         logger.debug(f"[USER PREFS] No preferences node found for {user_id}")

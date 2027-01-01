@@ -5,6 +5,7 @@ Implements ToolService protocol to expose core tools:
 - Secrets management (RECALL_SECRET, UPDATE_SECRETS_FILTER)
 - Ticket management (UPDATE_TICKET, GET_TICKET, DEFER_TICKET)
 - Agent guidance (SELF_HELP)
+- Reminders and timers (SET_REMINDER, LIST_REMINDERS, CANCEL_REMINDER)
 
 Tickets are NOT a service - they're a coordination mechanism that sits above services.
 Tools provide the agent-facing interface for ticket updates during task execution.
@@ -49,6 +50,8 @@ from ciris_engine.schemas.services.budget_envelope import (
 from ciris_engine.schemas.services.core import ServiceCapabilities
 from ciris_engine.schemas.services.core.secrets import SecretContext
 from ciris_engine.schemas.types import JSONDict
+
+from . import reminders
 
 # ToolParameters is a JSONDict for flexible parameter passing
 ToolParameters = JSONDict
@@ -114,6 +117,8 @@ class CoreToolService(BaseService, ToolService):
         self._metrics_tracking: Dict[str, float] = {}  # For custom metric tracking
         self._tool_executions = 0
         self._tool_failures = 0
+        #: The scheduler comes later than this service; the initializer puts it in.
+        self.reminders = reminders.Reminders(self._now)
 
     @property
     def db_path(self) -> Optional[str]:
@@ -134,15 +139,7 @@ class CoreToolService(BaseService, ToolService):
 
     def _get_actions(self) -> List[str]:
         """Get list of actions this service provides."""
-        return [
-            "recall_secret",
-            "update_secrets_filter",
-            "self_help",
-            "create_ticket",
-            "update_ticket",
-            "get_ticket",
-            "defer_ticket",
-        ]
+        return self._tool_names()
 
     def _check_dependencies(self) -> bool:
         """Check if all dependencies are available."""
@@ -179,6 +176,8 @@ class CoreToolService(BaseService, ToolService):
             result = await self._get_ticket(parameters)
         elif tool_name == "defer_ticket":
             result = await self._defer_ticket(parameters)
+        elif tool_name in reminders.TOOLS:
+            result = await self.reminders.run(tool_name, parameters)
         else:
             self._tool_failures += 1  # Unknown tool is a failure!
             result = ToolResult(success=False, error=f"Unknown tool: {tool_name}")
@@ -948,6 +947,7 @@ class CoreToolService(BaseService, ToolService):
         "update_ticket",
         "get_ticket",
         "defer_ticket",
+        *reminders.TOOLS,
     ]
 
     def _tool_names(self) -> List[str]:
@@ -1396,7 +1396,7 @@ humans understand why the ticket was deferred.
                     prerequisite_actions=["Exhaust other options first - can you proceed without human input?"],
                 ),
             )
-        return None
+        return reminders.TOOLS.get(tool_name)
 
     async def get_all_tool_info(self) -> List[ToolInfo]:
         """Get information about all available tools."""
@@ -1428,6 +1428,8 @@ humans understand why the ticket was deferred.
             return "ticket_id" in parameters
         elif tool_name == "defer_ticket":
             return "ticket_id" in parameters and "reason" in parameters
+        elif tool_name in reminders.TOOLS:
+            return all(name in parameters for name in reminders.TOOLS[tool_name].parameters.required)
         return False
 
     async def get_tool_result(self, correlation_id: str, timeout: float = 30.0) -> Optional[ToolExecutionResult]:

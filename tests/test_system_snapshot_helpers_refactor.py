@@ -28,10 +28,7 @@ from ciris_engine.logic.context.system_snapshot_helpers import (
     _get_tool_services,
     _perform_channel_search,
     _perform_direct_channel_lookup,
-    _process_services_group,
-    _process_single_service,
     _resolve_channel_context,
-    _safe_get_circuit_breaker_status,
     _safe_get_health_status,
     _should_skip_user_enrichment,
     _validate_runtime_capabilities,
@@ -405,48 +402,17 @@ class TestServiceHealthHelperFunctions:
     """Test the service health helper functions."""
 
     @pytest.mark.asyncio
-    async def test_safe_get_health_status_success(self):
-        """Test getting health status successfully using legacy get_health_status method."""
-        mock_service = Mock(spec=["get_health_status"])  # Only has get_health_status, not is_healthy
-        mock_health_status = Mock()
-        mock_health_status.is_healthy = True
-        mock_service.get_health_status = AsyncMock(return_value=mock_health_status)
-
-        has_method, is_healthy = await _safe_get_health_status(mock_service)
-        assert has_method is True
-        assert is_healthy is True
-
-    @pytest.mark.asyncio
     async def test_safe_get_health_status_no_method(self):
-        """Test getting health status when method doesn't exist."""
-        mock_service = Mock(spec=[])  # No methods
-
-        has_method, is_healthy = await _safe_get_health_status(mock_service)
-        assert has_method is False
-        assert is_healthy is False
+        """A service that cannot be asked is not called healthy."""
+        assert await _safe_get_health_status(Mock(spec=[])) == (False, False)
 
     @pytest.mark.asyncio
     async def test_safe_get_health_status_exception(self):
-        """Test getting health status when method raises exception."""
-        mock_service = Mock()
-        mock_service.get_health_status = AsyncMock(side_effect=Exception("Health check failed"))
+        """A service that fails to answer is not healthy."""
+        service = Mock()
+        service.is_healthy = AsyncMock(side_effect=Exception("Health check failed"))
 
-        has_method, is_healthy = await _safe_get_health_status(mock_service)
-        assert has_method is True  # Has method but failed
-        assert is_healthy is False
-
-    @pytest.mark.asyncio
-    async def test_safe_get_health_status_no_is_healthy_attr(self):
-        """Test getting health status when health status object lacks is_healthy."""
-        mock_service = Mock()
-        mock_health_status = Mock()
-        # Remove is_healthy attribute
-        del mock_health_status.is_healthy
-        mock_service.get_health_status = AsyncMock(return_value=mock_health_status)
-
-        has_method, is_healthy = await _safe_get_health_status(mock_service)
-        assert has_method is True
-        assert is_healthy is False
+        assert await _safe_get_health_status(service) == (True, False)
 
     @pytest.mark.asyncio
     async def test_safe_get_health_status_with_is_healthy_method(self):
@@ -457,114 +423,6 @@ class TestServiceHealthHelperFunctions:
         has_method, is_healthy = await _safe_get_health_status(mock_service)
         assert has_method is True
         assert is_healthy is True
-
-    @pytest.mark.asyncio
-    async def test_safe_get_circuit_breaker_status_success(self):
-        """Test getting circuit breaker status successfully."""
-        mock_service = Mock()
-        mock_service.get_circuit_breaker_status = AsyncMock(return_value="CLOSED")
-
-        has_method, status = await _safe_get_circuit_breaker_status(mock_service)
-        assert has_method is True
-        assert status == "CLOSED"
-
-    @pytest.mark.asyncio
-    async def test_safe_get_circuit_breaker_status_no_method(self):
-        """Test getting circuit breaker status when method doesn't exist."""
-        mock_service = Mock(spec=[])  # No methods
-
-        has_method, status = await _safe_get_circuit_breaker_status(mock_service)
-        assert has_method is False
-        assert status == "UNKNOWN"
-
-    @pytest.mark.asyncio
-    async def test_safe_get_circuit_breaker_status_none_result(self):
-        """Test getting circuit breaker status when method returns None."""
-        mock_service = Mock()
-        mock_service.get_circuit_breaker_status = AsyncMock(return_value=None)
-
-        has_method, status = await _safe_get_circuit_breaker_status(mock_service)
-        assert has_method is True
-        assert status == "UNKNOWN"
-
-    @pytest.mark.asyncio
-    async def test_safe_get_circuit_breaker_status_exception(self):
-        """Test getting circuit breaker status when method raises exception."""
-        mock_service = Mock()
-        mock_service.get_circuit_breaker_status = AsyncMock(side_effect=Exception("CB check failed"))
-
-        has_method, status = await _safe_get_circuit_breaker_status(mock_service)
-        assert has_method is True  # Has method but failed
-        assert status == "UNKNOWN"
-
-    @pytest.mark.asyncio
-    async def test_process_single_service(self):
-        """Test processing a single service."""
-        mock_service = Mock()
-        # Use ServiceProtocol is_healthy method
-        mock_service.is_healthy = AsyncMock(return_value=True)
-        mock_service.get_circuit_breaker_status = AsyncMock(return_value="OPEN")
-
-        service_health = {}
-        circuit_breaker_status = {}
-
-        await _process_single_service(mock_service, "test.service", service_health, circuit_breaker_status)
-
-        assert service_health["test.service"] is True
-        assert circuit_breaker_status["test.service"] == "OPEN"
-
-    @pytest.mark.asyncio
-    async def test_process_services_group(self):
-        """Test processing a group of services."""
-        # Create mock services with ServiceProtocol is_healthy methods
-        mock_service1 = Mock()
-        mock_service1.is_healthy = AsyncMock(return_value=True)
-        mock_service1.get_circuit_breaker_status = AsyncMock(return_value="CLOSED")
-
-        mock_service2 = Mock()
-        mock_service2.is_healthy = AsyncMock(return_value=False)
-        mock_service2.get_circuit_breaker_status = AsyncMock(return_value="OPEN")
-
-        services_group = {"llm": [mock_service1], "memory": [mock_service2]}
-
-        service_health = {}
-        circuit_breaker_status = {}
-
-        await _process_services_group(services_group, "handler", service_health, circuit_breaker_status)
-
-        assert service_health["handler.llm"] is True
-        assert circuit_breaker_status["handler.llm"] == "CLOSED"
-        assert service_health["handler.memory"] is False
-        assert circuit_breaker_status["handler.memory"] == "OPEN"
-
-    @pytest.mark.asyncio
-    async def test_collect_service_health_success(self):
-        """Test collecting service health successfully."""
-        # Create mock service registry
-        mock_registry = Mock()
-
-        # Create mock services with ServiceProtocol is_healthy methods
-        mock_service1 = Mock()
-        mock_service1.is_healthy = AsyncMock(return_value=True)
-        mock_service1.get_circuit_breaker_status = AsyncMock(return_value="CLOSED")
-
-        mock_service2 = Mock()
-        mock_service2.is_healthy = AsyncMock(return_value=False)
-        mock_service2.get_circuit_breaker_status = AsyncMock(return_value="OPEN")
-
-        # Mock registry info
-        registry_info = {
-            "handlers": {"handler1": {"llm": [mock_service1]}},
-            "global_services": {"memory": [mock_service2]},
-        }
-        mock_registry.get_provider_info = Mock(return_value=registry_info)
-
-        service_health, circuit_breaker_status = await _collect_service_health(mock_registry)
-
-        assert service_health["handler1.llm"] is True
-        assert circuit_breaker_status["handler1.llm"] == "CLOSED"
-        assert service_health["global.memory"] is False
-        assert circuit_breaker_status["global.memory"] == "OPEN"
 
     @pytest.mark.asyncio
     async def test_collect_service_health_no_registry(self):

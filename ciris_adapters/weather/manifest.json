@@ -1,22 +1,24 @@
 {
   "module": {
     "name": "weather",
-    "version": "1.0.0",
-    "description": "Weather tool service using NOAA National Weather Service API",
+    "version": "2.0.0",
+    "description": "Weather, forecast and official warnings for any place on earth, without a key",
     "author": "CIRIS Team",
     "safe_domain": true
   },
-  "services": [{
-    "type": "TOOL",
-    "priority": "NORMAL",
-    "class": "weather.service.WeatherToolService",
-    "capabilities": [
-      "weather:current",
-      "weather:forecast",
-      "weather:alerts",
-      "domain:weather"
-    ]
-  }],
+  "services": [
+    {
+      "type": "TOOL",
+      "priority": "NORMAL",
+      "class": "weather.service.WeatherToolService",
+      "capabilities": [
+        "weather:current",
+        "weather:forecast",
+        "weather:alerts",
+        "domain:weather"
+      ]
+    }
+  ],
   "capabilities": [
     "weather:current",
     "weather:forecast",
@@ -31,7 +33,7 @@
       "ciris_engine.schemas.adapters.tools"
     ],
     "external": {
-      "aiohttp": ">=3.8.0"
+      "httpx": ">=0.25.0"
     }
   },
   "interactive_config": {
@@ -39,43 +41,10 @@
     "workflow_type": "simple_config",
     "steps": [
       {
-        "step_id": "user_agent",
-        "step_type": "input",
-        "title": "NOAA User Agent",
-        "description": "Enter a user agent for NOAA Weather API (required by NOAA)",
-        "required": true,
-        "fields": [
-          {
-            "name": "user_agent",
-            "label": "User Agent String",
-            "type": "string",
-            "required": true,
-            "default": "CIRIS/1.0 (contact@ciris.ai)",
-            "description": "Format: AppName/Version (contact@email.com)"
-          }
-        ]
-      },
-      {
-        "step_id": "owm_api_key",
-        "step_type": "input",
-        "title": "OpenWeatherMap API Key (Optional)",
-        "description": "For international coverage. Leave blank for NOAA only (US). Get free key at openweathermap.org",
-        "required": false,
-        "fields": [
-          {
-            "name": "owm_api_key",
-            "label": "OpenWeatherMap API Key",
-            "type": "password",
-            "required": false,
-            "description": "Leave blank to skip"
-          }
-        ]
-      },
-      {
         "step_id": "select_units",
         "step_type": "input",
-        "title": "Temperature Units",
-        "description": "Select your preferred temperature and wind speed units",
+        "title": "Units",
+        "description": "How temperature and wind are told",
         "required": false,
         "fields": [
           {
@@ -83,49 +52,23 @@
             "label": "Units",
             "type": "select",
             "required": false,
-            "default": "imperial",
+            "default": "local",
             "options": [
-              {"value": "imperial", "label": "Imperial (°F, mph)", "description": "Fahrenheit and miles per hour"},
-              {"value": "metric", "label": "Metric (°C, m/s)", "description": "Celsius and meters per second"},
-              {"value": "kelvin", "label": "Kelvin", "description": "Scientific units"}
-            ]
-          }
-        ]
-      },
-      {
-        "step_id": "default_location",
-        "step_type": "input",
-        "title": "Default Location (Optional)",
-        "description": "Set a default location for weather queries",
-        "required": false,
-        "fields": [
-          {
-            "name": "default_location",
-            "label": "Default Location",
-            "type": "string",
-            "required": false,
-            "description": "Enter as latitude,longitude (e.g., 40.7128,-74.0060 for NYC)"
-          }
-        ]
-      },
-      {
-        "step_id": "update_interval",
-        "step_type": "input",
-        "title": "Cache Interval (Optional)",
-        "description": "How often to refresh cached weather data",
-        "required": false,
-        "fields": [
-          {
-            "name": "update_interval",
-            "label": "Update Interval",
-            "type": "select",
-            "required": false,
-            "default": "300",
-            "options": [
-              {"value": "60", "label": "1 minute", "description": "Most frequent updates"},
-              {"value": "300", "label": "5 minutes (Recommended)", "description": "Good balance"},
-              {"value": "600", "label": "10 minutes", "description": "Less frequent"},
-              {"value": "1800", "label": "30 minutes", "description": "Minimal API usage"}
+              {
+                "value": "local",
+                "label": "As people say it where you live",
+                "description": "°F and mph in the United States, °C and km/h nearly everywhere else"
+              },
+              {
+                "value": "metric",
+                "label": "Metric (°C, km/h)",
+                "description": "Celsius and kilometres per hour"
+              },
+              {
+                "value": "imperial",
+                "label": "Imperial (°F, mph)",
+                "description": "Fahrenheit and miles per hour"
+              }
             ]
           }
         ]
@@ -133,8 +76,8 @@
       {
         "step_id": "confirm",
         "step_type": "confirm",
-        "title": "Confirm Configuration",
-        "description": "Review and apply your Weather service configuration"
+        "title": "Confirm",
+        "description": "The weather comes from MET Norway, official warnings from the national weather services. No key and no account are needed."
       }
     ],
     "completion_method": "apply_config"
@@ -150,40 +93,22 @@
     ]
   },
   "configuration": {
-    "noaa_user_agent": {
-      "type": "string",
-      "env": "CIRIS_NOAA_USER_AGENT",
-      "default": "CIRIS/1.0 (contact@ciris.ai)",
-      "description": "User agent for NOAA Weather API (required)"
-    },
-    "openweathermap_api_key": {
-      "type": "string",
-      "env": "CIRIS_OPENWEATHERMAP_API_KEY",
-      "default": null,
-      "description": "Optional OpenWeatherMap API key for fallback (international locations)"
-    },
     "units": {
       "type": "string",
       "env": "CIRIS_WEATHER_UNITS",
-      "default": "imperial",
-      "description": "Temperature and wind speed units (imperial, metric, kelvin)"
+      "default": "local",
+      "description": "local (as people say it where the person lives), metric or imperial"
     },
-    "default_location": {
+    "source": {
       "type": "string",
-      "env": "CIRIS_WEATHER_DEFAULT_LOCATION",
-      "default": null,
-      "description": "Default location as 'latitude,longitude' or city name"
-    },
-    "update_interval": {
-      "type": "integer",
-      "env": "CIRIS_WEATHER_UPDATE_INTERVAL",
-      "default": 300,
-      "description": "Cache update interval in seconds (minimum 60)"
+      "env": "CIRIS_WEATHER_SOURCE",
+      "default": "met_norway",
+      "description": "Whom to ask first: met_norway, open_meteo or ipfs (needs numpy and numcodecs)"
     }
   },
   "metadata": {
-    "primary_api": "NOAA National Weather Service",
-    "fallback_api": "OpenWeatherMap",
+    "primary_api": "MET Norway",
+    "fallback_api": "Open-Meteo, IPFS",
     "requires_api_key": false,
     "safe_domain": "weather",
     "data_source": true,

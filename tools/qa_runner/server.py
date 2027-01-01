@@ -51,6 +51,14 @@ logger = logging.getLogger(__name__)
 #: transport listener that takes it silently prevents the node from serving,
 #: and the failure surfaces as auth 502s rather than as a bind error.
 NODE_HTTP_PORT = 4243
+#: The five wakeup steps in their order, by the names their tasks and traces carry.
+_WAKEUP_STEPS = [
+    "VERIFY_IDENTITY",
+    "VALIDATE_INTEGRITY",
+    "EVALUATE_RESILIENCE",
+    "ACCEPT_INCOMPLETENESS",
+    "EXPRESS_GRATITUDE",
+]
 
 
 def apply_module_server_env(
@@ -172,7 +180,11 @@ class MockLogshipperHandler(BaseHTTPRequestHandler):
                 # Map wakeup task descriptions to standard task names
                 # These are the 5 wakeup steps in CIRIS
                 # Check most specific patterns first, then more general ones
-                if "you are datum" in task_desc or "humble measurement" in task_desc:
+                # The steps as they read since 3.1.6 ("Wakeup, step 2 of 5: integrity ..."), then as they read before.
+                numbered = re.match(r"wakeup, step ([1-5]) of 5", task_desc)
+                if numbered:
+                    task_name = _WAKEUP_STEPS[int(numbered.group(1)) - 1]
+                elif "you are datum" in task_desc or "humble measurement" in task_desc:
                     task_name = "VERIFY_IDENTITY"
                 elif "validate your internal state" in task_desc:
                     task_name = "VALIDATE_INTEGRITY"

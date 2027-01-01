@@ -35,6 +35,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / ".env"
     path.write_text(BEFORE, encoding="utf-8")
     monkeypatch.setattr(location, "get_env_file_path", lambda: path)
+    # What the assistant has noted of the person is in the store: test_the_place_is_one.
+    monkeypatch.setattr(location, "_note", lambda _person, _place: None)
     for key in ("CITY", "REGION", "COUNTRY", "LOCATION", "LATITUDE", "LONGITUDE", "TIMEZONE"):
         monkeypatch.delenv(f"CIRIS_USER_{key}", raising=False)
     return path
@@ -64,8 +66,10 @@ def as_(who: str) -> Dict[str, str]:
 def test_nobody_sets_or_reads_the_place_without_a_session(client: TestClient, env: Path) -> None:
     assert client.post("/v1/setup/location", json=LIMA).status_code == 401
     assert client.get("/v1/setup/location").status_code == 401
+    assert client.delete("/v1/setup/location").status_code == 401
     page = {"Origin": "https://some-page.example"}
     assert client.post("/v1/setup/location", json=LIMA, headers=page).status_code == 401
+    assert client.delete("/v1/setup/location", headers=page).status_code == 401
     assert env.read_text(encoding="utf-8") == BEFORE
 
 
@@ -73,6 +77,7 @@ def test_it_takes_an_admin_to_set_it_and_to_read_it(client: TestClient, env: Pat
     """Where the owner lives is the owner's: somebody merely signed in to a shared agent isn't told."""
     assert client.post("/v1/setup/location", json=LIMA, headers=as_("observer")).status_code == 403
     assert client.get("/v1/setup/location", headers=as_("observer")).status_code == 403
+    assert client.delete("/v1/setup/location", headers=as_("observer")).status_code == 403
     assert env.read_text(encoding="utf-8") == BEFORE
 
     answer = client.post("/v1/setup/location", json=LIMA, headers=as_("admin")).json()
@@ -84,11 +89,18 @@ def test_it_takes_an_admin_to_set_it_and_to_read_it(client: TestClient, env: Pat
     assert lines[:4] == BEFORE.replace("Cusco", "Lima").splitlines(), "the other settings stay, and where they were"
     assert dotenv_values(env)["CIRIS_USER_LOCATION"] == "Lima, Lima Province, Peru"
 
+    assert client.delete("/v1/setup/location", headers=as_("admin")).json()["success"] is True
+    assert client.get("/v1/setup/location", headers=as_("admin")).json()["configured"] is False
+    assert env.read_text(encoding="utf-8").splitlines()[:3] == BEFORE.splitlines()[:3]
+    assert "Lima" not in env.read_text(encoding="utf-8")
+
 
 def test_the_first_run_needs_no_session(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(llm_routes, "_is_setup_allowed_without_auth", lambda: True)
     assert client.post("/v1/setup/location", json=LIMA).json()["success"] is True
     assert client.get("/v1/setup/location").json()["city"] == "Lima"
+    assert client.delete("/v1/setup/location").json()["success"] is True
+    assert client.get("/v1/setup/location").json()["configured"] is False
 
 
 @pytest.mark.parametrize("field", ["city", "region", "country", "timezone"])

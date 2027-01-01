@@ -277,6 +277,7 @@ def register(version: str, target: str, tree: Path, nodes: List[str], send: bool
             held = standing(node, version, target)
             if held is None:
                 todo.append(node)
+                print(f"  {node}: asked, and nothing speaks against the row")
                 continue
             wrong = difference(want, held[0])
             if wrong:

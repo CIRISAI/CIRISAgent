@@ -128,6 +128,28 @@ async def test_initialization_service_failed_verification(init_service):
 
 
 @pytest.mark.asyncio
+async def test_a_step_that_fails_is_logged_with_where_it_failed(init_service, caplog):
+    """ "dictionary changed size during iteration" names no line; the traceback beside it does."""
+    await init_service.start()
+
+    async def walks_a_table_somebody_changes() -> None:
+        table = {"one": 1}
+        for name in table:
+            table[name + "more"] = 2
+
+    init_service.register_step(
+        phase=InitializationPhase.SERVICES, name="Core Services", handler=walks_a_table_somebody_changes, critical=True
+    )
+    with caplog.at_level("ERROR"):
+        assert await init_service.initialize() is False
+
+    failed = [r for r in caplog.records if "Core Services failed" in r.getMessage()]
+    assert len(failed) == 1
+    assert failed[0].exc_info is not None
+    assert "walks_a_table_somebody_changes" in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_initialization_service_non_critical_failure(init_service):
     """Test non-critical step failure doesn't stop initialization."""
     await init_service.start()

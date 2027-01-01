@@ -191,7 +191,7 @@ class TestThoughtProcessor:
 
         mock_context_builder.service_registry = MockServiceRegistry()
         mock_context_builder.service_registry.get_provider_info = Mock(
-            return_value={"handlers": {}, "global_services": {}}
+            return_value={"services": {}}
         )
         mock_context_builder.resource_monitor = None
         mock_context_builder.telemetry_service = None

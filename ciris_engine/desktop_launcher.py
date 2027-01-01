@@ -137,17 +137,32 @@ def find_java() -> Optional[str]:
     return None
 
 
-def find_desktop_jar() -> Optional[Path]:
-    """Find the bundled desktop JAR."""
-    # Check in package directory
-    package_dir = Path(__file__).parent
+def client_jar() -> Tuple[Optional[Path], str]:
+    """The desktop app inside `ciris-client`, or why there is none."""
+    try:
+        import ciris_client  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
-    # Look for the JAR in desktop_app directory
-    jar_dir = package_dir / "desktop_app"
-    if jar_dir.exists():
-        jars = list(jar_dir.glob("CIRIS-*.jar"))
-        if jars:
-            return _newest_jar(jars)
+        return Path(ciris_client.artifact_path("desktop-uber-jar")), ""
+    except ImportError:
+        return None, "The package ciris-client is not installed."
+    except (RuntimeError, OSError, ValueError, KeyError) as error:  # its own errors are RuntimeErrors and say why
+        return None, str(error)
+
+
+def find_desktop_jar() -> Optional[Path]:
+    """The desktop app to run: the newest of what `ciris-client` brings and what lies in this package's own folder.
+
+    The app is ciris-client's, which is installed beside this package. Up to 3.1.5 our wheels had a copy of it, so
+    everybody downloaded it twice, and the Mac's had no room left under PyPI's limit for a file. A copy still counts: a
+    test of another build puts one there, and a repaired installation can have an old one on disk.
+    """
+    package_dir = Path(__file__).parent
+    jars = list((package_dir / "desktop_app").glob("CIRIS-*.jar"))
+    beside, _ = client_jar()
+    if beside is not None and beside.is_file():
+        jars.append(beside)
+    if jars:
+        return _newest_jar(jars)
 
     # Fallback: check for development build
     dev_jar = package_dir.parent / "client" / "desktopApp" / "build" / "compose" / "jars"
@@ -500,10 +515,10 @@ def launch_desktop_app(
     # (avoids telling users to install Java when desktop isn't available)
     jar_path = find_desktop_jar()
     if not jar_path:
-        print("ERROR: Desktop app JAR not found.", file=sys.stderr)
-        print("\nThe desktop app JAR was not included in this installation.", file=sys.stderr)
-        print("This can happen if you installed the headless wheel.\n", file=sys.stderr)
-        print("To fix, try reinstalling with the platform-specific wheel:", file=sys.stderr)
+        print("ERROR: Desktop app not found.", file=sys.stderr)
+        print("\nIt comes with the package ciris-client: for Windows, macOS, and Linux on x86-64.", file=sys.stderr)
+        print(f"{client_jar()[1]}\n", file=sys.stderr)
+        print("If this is one of these systems, install it again:", file=sys.stderr)
         from ciris_engine.upgrade import console_python
 
         # This Python's pip, never whichever pip is first on PATH.

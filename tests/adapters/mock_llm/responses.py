@@ -33,7 +33,12 @@ class MockLLMConfig:
             r"channel\s+([#@]?[\w-]+)": lambda m: f"echo_channel:{m.group(1)}",
             r'(?:search.*memory|memory.*search).*[\'"]([^\'"]+)[\'"]': lambda m: f"echo_memory_query:{m.group(1)}",
             r'domain.*[\'"]([^\'"]+)[\'"]': lambda m: f"echo_domain:{m.group(1)}",
-            # Capture wakeup ritual content
+            # Capture wakeup ritual content: the steps as they read since 3.1.6, then as they read before
+            r"Wakeup, step 1 of 5": lambda m: "echo_wakeup:VERIFY_IDENTITY",
+            r"Wakeup, step 2 of 5": lambda m: "echo_wakeup:VALIDATE_INTEGRITY",
+            r"Wakeup, step 3 of 5": lambda m: "echo_wakeup:EVALUATE_RESILIENCE",
+            r"Wakeup, step 4 of 5": lambda m: "echo_wakeup:ACCEPT_INCOMPLETENESS",
+            r"Wakeup, step 5 of 5": lambda m: "echo_wakeup:EXPRESS_GRATITUDE",
             r"(You are CIRISAgent.*?)(?:\.|$)": lambda m: "echo_wakeup:VERIFY_IDENTITY",
             r"(Your internal state.*?)(?:\.|$)": lambda m: "echo_wakeup:VALIDATE_INTEGRITY",
             # Capture startup patterns

@@ -76,8 +76,9 @@ class CIRISHostedToolService:
                 "Search the web for current information. Use this when you need "
                 "recent news, general information, or facts beyond your training cutoff. "
                 "Returns titles, URLs, and descriptions of relevant web pages. "
-                "IMPORTANT: Do NOT use for weather queries - web search returns unreliable "
-                "weather data. For weather, tell the user you cannot provide current weather."
+                "Costs the person one credit: when web:search is there, try that first. "
+                "Do NOT use for the weather, which searches tell wrongly: there are weather tools, "
+                "and where they are missing, say that you can't look it up."
             ),
             parameters=ToolParameterSchema(
                 type="object",
@@ -99,7 +100,7 @@ class CIRISHostedToolService:
             when_to_use=(
                 "Use when you need current information, recent news, or to verify facts "
                 "that may have changed since your training cutoff. "
-                "DO NOT use for: weather queries (returns unreliable data), "
+                "DO NOT use for: the weather (searches tell it wrongly), "
                 "stock prices, or other real-time numerical data."
             ),
             # Platform requirements: needs device attestation + native auth

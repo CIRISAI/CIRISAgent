@@ -27,6 +27,7 @@ from ciris_engine.logic.infrastructure.handlers.handler_registry import build_ac
 from ciris_engine.logic.processors import AgentProcessor
 from ciris_engine.logic.processors.core.thought_processor import ThoughtProcessor
 from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
+from ciris_engine.logic.runtime.config_migration import with_the_wakeup_turned_on
 from ciris_engine.logic.utils.graphql_context_provider import GraphQLContextProvider
 from ciris_engine.logic.utils.shutdown_manager import get_global_shutdown_reason, register_global_shutdown_handler
 from ciris_engine.schemas.processors.base import ProcessorServices
@@ -333,7 +334,7 @@ class ComponentBuilder:
         )
 
         # Get cognitive behaviors from graph (populated by migration on first-run or pre-1.7 upgrade)
-        cognitive_behaviors = await self._get_cognitive_behaviors_from_graph()
+        cognitive_behaviors = with_the_wakeup_turned_on(await self._get_cognitive_behaviors_from_graph())
 
         self.agent_processor = AgentProcessor(
             app_config=self.runtime.essential_config,

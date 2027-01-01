@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
+from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
 
 from .._common import RESPONSES_404_500, RESPONSES_500
@@ -31,8 +32,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-async def _require_setup_or_admin(request: Request) -> None:
-    """Allow access during first-run OR with admin authentication post-setup.
+async def _require_setup_or_admin(request: Request) -> Optional[AuthContext]:
+    """Allow access during first-run OR with admin authentication post-setup. Gives who is calling; None in the first run.
 
     Used for endpoints that perform privileged side effects (e.g. spawning
     a local inference server subprocess), connect where the caller says, or
@@ -42,9 +43,7 @@ async def _require_setup_or_admin(request: Request) -> None:
     """
     if _is_setup_allowed_without_auth():
         # First-run - no auth needed (wizard operates pre-account)
-        return
-
-    from ciris_engine.schemas.api.auth import UserRole
+        return None
 
     from ...dependencies.auth import get_auth_context, get_auth_service
 
@@ -61,6 +60,7 @@ async def _require_setup_or_admin(request: Request) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin role required after setup",
         )
+    return auth
 
 
 SetupOrAdminDep = Depends(_require_setup_or_admin)

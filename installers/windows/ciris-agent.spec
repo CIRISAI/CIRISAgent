@@ -40,7 +40,7 @@ datas += collect_data_files("ciris_engine", includes=[
     "data/localized/*.json",
     "data/localized/*.txt",
     "data/localized/*.md",
-    "data/geo/*.db",
+    "data/geo/*.dat",
     "config/*.json",
     "ciris_templates/*.yaml",
     "logic/dma/prompts/*.yml",

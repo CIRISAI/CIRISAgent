@@ -88,11 +88,16 @@ jobs:
           distribution: 'liberica'
           java-version: '17'
 
-      - name: Vendor this target's desktop JAR from the client wheel
+      - name: A copy of the desktop app, for versions up to 3.1.5 only
+        # agent_ref can be an older tag. Since then the launcher runs the app that ciris-client brings.
         shell: bash
         run: |
           set -euo pipefail
           rm -f ciris_engine/desktop_app/*.jar
+          if grep -q 'artifact_path("desktop-uber-jar")' ciris_engine/desktop_launcher.py; then
+            echo "ciris-client brings the app"
+            exit 0
+          fi
           PLATFORM=$(python -c "import json, os; print(json.load(open('installers/payload/python.json'))['targets'][os.environ['TARGET']]['client_platform'] or '')")
           if [ -z "$PLATFORM" ]; then
             echo "$TARGET is headless: no desktop JAR"

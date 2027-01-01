@@ -185,11 +185,10 @@ class Place:
             return kept(store.execute(f"{KEPT_NODES} FROM cirisgraph_nodes").fetchall())
 
     def sleeps_two_hours(self) -> None:
-        """Its last wakeup is two hours further back: within the hour the ritual is not repeated."""
+        """Its last wakeup and its last stop are two hours further back: within the hour neither is asked about again.
+        A home that was updated has agreed to a stop, too: since 3.1.5 the agent is asked however it is stopped."""
         with self.store("rw") as store:
-            tasks = store.execute(
-                "SELECT task_id, created_at FROM cirislens_tasks WHERE task_id LIKE 'WAKEUP_SHARED_%'"
-            )
+            tasks = store.execute("SELECT task_id, created_at FROM cirislens_tasks WHERE task_id LIKE '%_SHARED_%'")
             for task_id, created_at in tasks.fetchall():
                 before = datetime.fromisoformat(created_at.replace("Z", "+00:00")) - timedelta(hours=2)
                 then = before.strftime("%Y-%m-%dT%H:%M:%S.%fZ")

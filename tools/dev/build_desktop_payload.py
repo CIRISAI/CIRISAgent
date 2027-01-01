@@ -38,6 +38,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.dev.vendor_desktop_jar import is_app_of  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 PINS = ROOT / "installers" / "payload" / "python.json"
 SCHEMA = 1
@@ -310,8 +313,10 @@ def smoke(archive: Path) -> None:
         code = "import sys; from ciris_engine.desktop_launcher import find_java; j = find_java(); print(j); assert j and j.startswith(sys.argv[1]), j"
         _run([str(python), "-c", code, str(dest / manifest["jre"])], env=env)
     if manifest["desktop"]:
-        code = "import ciris_engine, pathlib; p = pathlib.Path(ciris_engine.__file__).parent / 'desktop_app'; jars = sorted(p.glob('CIRIS-*.jar')); print(jars); assert jars"
-        _run([str(python), "-c", code], env=env)
+        code = "from ciris_engine.desktop_launcher import client_jar, find_desktop_jar; j = find_desktop_jar(); assert j, client_jar()[1]; print(j)"
+        jar = Path(_run([str(python), "-c", code], env=env).strip().splitlines()[-1]).name
+        if not is_app_of(jar, manifest["client_version"]):  # "Node is vX, app built for Y" is what people saw then
+            raise SystemExit(f"{jar} is not the desktop app of ciris-client {manifest['client_version']}")
     print(f"OK: {archive.name} runs from {dest}")
 
 

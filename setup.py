@@ -172,7 +172,7 @@ setup(
             "agent_experience.txt",  # Agent self-help / introspection content (was at
             # docs/agent_experience.md pre-2.8.5; CWD-relative
             # reader broke on installs)
-            "geo/cities.db",  # GeoNames cities database for location typeahead
+            "geo/cities.dat",  # The towns and their names (GeoNames, CC BY 4.0): tools/build_geo_db.py
             # Signed accord manifest + root key: the integrity check fails
             # closed without them, so every install must ship them.
             "seed/*.json",
@@ -236,11 +236,14 @@ setup(
             "reddit=ciris_adapters.reddit",
             "sample_adapter=ciris_adapters.sample_adapter",
             "weather=ciris_adapters.weather",
+            "web_search=ciris_adapters.web_search",
         ],
     },
     install_requires=requirements,
     extras_require={
         "dev": dev_requirements,
+        # The weather from IPFS, without anybody's service: it unpacks the arrays (ciris_adapters/weather/ipfs_forecast.py)
+        "ipfs": ["numpy>=1.26", "numcodecs>=0.13"],
     },
     python_requires=">=3.10",
     classifiers=[

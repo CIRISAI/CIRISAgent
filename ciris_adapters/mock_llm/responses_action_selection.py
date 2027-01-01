@@ -806,7 +806,8 @@ def action_selection(
             elif handler_type == "TOOL":
                 tool_match = re.search(r"tool[:\s]+([^\s]+)", followup_content, re.IGNORECASE)
                 tool_name = tool_match.group(1) if tool_match else "unknown"
-                packaged_content = tool_success(name=tool_name)
+                # With the result, so that a test can see what the tool gave and not only that it ran.
+                packaged_content = tool_success(name=tool_name, result=followup_content[:2000])
             elif handler_type == "OBSERVE":
                 channel_match = re.search(r"channel[:\s]+([^\s]+)", followup_content, re.IGNORECASE)
                 channel = channel_match.group(1) if channel_match else "unknown"

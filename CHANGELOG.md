@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.1.6] - not released yet
 
+On ciris-server 0.7.13 and ciris-client 0.8.3. The server has notes of its own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.13
+
 ### Added
 **The assistant can do more from the first minute, without a key and without a bill.**
 - **The weather, anywhere in the world:** what it is like now, the next nine days, hour by hour, sunrise and sunset, in the units you use. Until now the forecast was for the United States only, and there it told the first half-day as "now" (CIRISAgent#1522). From MET Norway, else Open-Meteo.
@@ -14,16 +16,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Places and ways.** Find an address, a landmark or the next pharmacy, by car, bicycle, on foot, or by train and bus with their times. How far it is works without a network (CIRISAgent#1523).
 - **The web.** Search it, read a page or a PDF, hear the news of public broadcasters.
 - **Reminders and timers.** "Remind me at six", "ten minutes for the eggs", "every Monday and Thursday at eight". They survive a restart (CIRISAgent#1524).
-- The setup can show a switch for each, with whom it asks and what it tells them. Switched off, a tool is gone at once; until now it went on until the next start.
+- **Each has a switch,** in the setup and in the settings, with whom it asks and what is sent. Weather and directions start switched on, web search only if your assistant runs on the CIRIS services. Switched off, a tool is gone at once; until now it went on until the next start.
 - Who runs a SearXNG, a YaCy peer or a map server of their own can name it: docs/FREE_TOOLS.md. The European weather forecast can also be read from IPFS.
 
+**In the app**
+- **The setup asks where you are and shows what that gets you.** It also says who is told: your assistant, and so your AI provider, with your questions.
+- **"Around you"** has the weather and your home's devices, and is the one place where you change where you are.
+- **Notifications the way you want them,** under Me › Notifications: a sound for messages, a ring for calls, silent or off, do not disturb for an hour, until the morning or at set times, and a setting of its own for a person or a chat.
+- **A closed phone is told of new messages and calls,** if you turn on "Also when CIRIS is closed" there. Apple's or Google's notification service wakes the phone then. It learns that CIRIS is on the phone and when something comes in, not who wrote or what.
+- **Many contact requests are a number and a few rows.** You can ignore them all, bring them back, or take none for now.
+
 ### Changed
+- **The assistant's wakeup has new words.** An assistant with a wakeup goes through five steps before it starts work. They now say what is checked and where to read it, ask for nothing about feelings, and say what to do if something isn't right. And the assistant is shown how its services are: until now a step told it to confirm figures that it was not shown.
 - **The Windows installer and its uninstaller are signed.** Windows names CIRIS L3C as their publisher. The installer of 3.1.5 was signed after its release, its uninstaller not.
 - **The weather where you live is looked up when you ask for it.** Until now, the assistant also asked for it by itself, at each start and every few minutes while it was thinking.
 - **No request to an outside service carries a contact address any more.** Each says that a CIRIS program asks, never who you are.
 - **A smaller download.** The desktop app comes with CIRIS once and no longer twice: 80 to 87 MB less with `pip`, about 80 MB less in each installer for a computer, and 83 MB less on the disk. There is one package for every system now, so on a Mac with an Intel processor `pip install ciris-agent` brings the desktop app too.
 
 ### Fixed
+- **A call between computers no longer turns into a screech.** When a computer on its loudspeakers faltered for a moment during a call, its echo filter could run away into a loud digital tone. That no longer happens, and after such a moment the echo is gone again within seconds.
+- **A start no longer fails by chance.** While CIRIS was setting up its log, another part of it could add to the same list, and the start ended with an error. It was rare, and every earlier version could do it.
 - **A new place counts at once, and for everything.** If you changed where you are in the settings, the weather and the map went on with the old place until the next start, and the assistant itself was still told the one from the setup, for good. Where that has happened, this version puts it right by itself. You can also take your place back: `DELETE /v1/setup/location`; the app has no button for it yet (CIRISAgent#1525).
 - **"Refresh" really looks again,** and each reading of the weather or of your home says when it was taken.
 - **You find your town under the name you have for it.** The list of towns that comes with CIRIS had one name for each, mostly the English one. Whoever typed "Roma" was offered a town in the Dominican Republic, "Wien" led to Wiener Neustadt, "München" to a suburb of it, "Firenze" to nothing, and a name in Russian, Arabic, Hindi, Chinese or any other script that isn't Latin found nothing at all. Now it has about 290,000 names for its 34,400 towns, and it doesn't matter how a name is spelled: "munchen", "MÜNCHEN" and "Мюнхен" are Munich, 紐約 and 纽约 are New York. Of 364 names of towns as people write them in the 29 languages, 358 are found; before, 84 were. The setup shows the name you typed with the town's own behind it: "München (Munich), Bavaria, Germany". The assistant finds towns the same way when you ask it for the weather somewhere, and no longer asks a map service about them. Names from [GeoNames](https://www.geonames.org/), CC BY 4.0. The download grows by 2.3 MB.

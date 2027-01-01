@@ -22,6 +22,9 @@ and how to use services of your own.
 **None of them is asked just because CIRIS runs:** not at a start, and not to keep the assistant informed while it thinks.
 They are asked when the assistant uses the tool for something you want, or when you press Refresh on "Around you".
 
+**At setup, weather and directions start switched on.** Web search does so only if your assistant runs on the CIRIS
+services; with an AI provider of your own you switch it on yourself. Setup says for each whom it asks and what is sent.
+
 Each request says that a CIRIS program asks, never who you are. There is no cookie, no account and no e-mail address in it.
 Like every connection it shows the address of your network.
 

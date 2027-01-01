@@ -1246,18 +1246,10 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         metrics = super()._collect_custom_metrics()
 
         # Calculate database size
-        db_size_mb = 0.0
-        try:
-            import os
+        from ciris_engine.logic.persistence import get_sqlite_db_full_path
+        from ciris_engine.logic.persistence.store_size import store_size
 
-            from ciris_engine.logic.persistence import get_sqlite_db_full_path
-
-            db_path = get_sqlite_db_full_path()
-            if os.path.exists(db_path):
-                db_size_mb = os.path.getsize(db_path) / (1024 * 1024)
-        except (OSError, IOError, ImportError):
-            # Ignore file system and import errors when checking database size
-            pass
+        db_size_mb = store_size(get_sqlite_db_full_path()) / (1024 * 1024)
 
         metrics.update(
             {
@@ -1284,18 +1276,10 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # Get all base + custom metrics
         metrics = self._collect_metrics()
         # Calculate database size
-        db_size_mb = 0.0
-        try:
-            import os
+        from ciris_engine.logic.persistence import get_sqlite_db_full_path
+        from ciris_engine.logic.persistence.store_size import store_size
 
-            from ciris_engine.logic.persistence import get_sqlite_db_full_path
-
-            db_path = get_sqlite_db_full_path()
-            if os.path.exists(db_path):
-                db_size_mb = os.path.getsize(db_path) / (1024 * 1024)
-        except (OSError, IOError, ImportError):
-            # Ignore file system and import errors when checking database size
-            pass
+        db_size_mb = store_size(get_sqlite_db_full_path()) / (1024 * 1024)
 
         # Calculate uptime in seconds
         uptime_seconds = 0.0

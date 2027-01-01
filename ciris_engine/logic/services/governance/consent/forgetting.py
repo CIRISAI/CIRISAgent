@@ -61,6 +61,7 @@ from ciris_engine.logic.persistence.models.graph import (
     walk_nodes_with_age,
 )
 from ciris_engine.logic.persistence.models.tasks import delete_task, get_task_by_id_any_occurrence, walk_tasks
+from ciris_engine.logic.persistence.store_size import store_size
 from ciris_engine.logic.secrets.in_chat import REFERENCE
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.agreement import NO_ONE_PERSON, TEMPORARY_TERM, Agreement
@@ -824,8 +825,7 @@ def _references(*texts: Optional[str]) -> Set[str]:
 
 
 def _store_size() -> int:
-    file = store_file()
-    return file.stat().st_size if file is not None and file.is_file() else 0
+    return store_size(store_file())
 
 
 def empty_the_side_log(asked_for: bool) -> None:

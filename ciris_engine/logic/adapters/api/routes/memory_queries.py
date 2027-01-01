@@ -142,20 +142,13 @@ async def get_memory_stats() -> JSONDict:
         # time-windowed counter.
         recent_activity["edges_24h"] = 0
 
-        # Storage size: best-effort against the engine DSN. Persist owns
-        # the file; if the agent can resolve a SQLite path on disk, size
-        # it; otherwise skip (Postgres deployments don't have a file).
+        # A number to look at: it stays 0.0 if it cannot be had.
         try:
-            import os
-
             from ciris_engine.logic.persistence import get_sqlite_db_full_path
+            from ciris_engine.logic.persistence.store_size import store_size
 
-            sqlite_path = get_sqlite_db_full_path()
-            if isinstance(sqlite_path, str) and os.path.exists(sqlite_path):
-                stats["storage_size_mb"] = os.path.getsize(sqlite_path) / (1024 * 1024)
+            stats["storage_size_mb"] = store_size(get_sqlite_db_full_path()) / (1024 * 1024)
         except Exception as e:
-            # storage_size_mb is best-effort cosmetic stat — leave it at 0.0
-            # if the DB path can't be resolved/stat'd (e.g. Postgres).
             logger.debug("storage size calculation skipped: %s", e)
 
     except Exception as e:

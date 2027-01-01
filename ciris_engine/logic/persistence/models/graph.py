@@ -90,7 +90,7 @@ def get_persist_engine() -> Optional[Engine]:
 
 
 def store_file() -> Optional[Path]:
-    """The database file of the wired SQLite store."""
+    """The file the wired store is named by. What it keeps is beside it (``store_size.store_folder``)."""
     _, scheme, path = str(_engine_dsn or "").partition("sqlite:///")
     return Path(path) if scheme and path else None
 

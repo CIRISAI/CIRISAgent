@@ -25,6 +25,7 @@ from ciris_engine.logic.persistence.models import graph as graph_module
 from ciris_engine.logic.persistence.models.agreements import agreement_of, all_agreements
 from ciris_engine.logic.persistence.models.graph import delete_graph_node, get_nodes_by_type, get_persist_engine
 from ciris_engine.logic.persistence.models.tasks import update_task_status
+from ciris_engine.logic.persistence.store_size import store_size
 from ciris_engine.logic.services.governance.consent import ConsentService
 from ciris_engine.logic.services.governance.consent import forgetting as forgetting_module
 from ciris_engine.logic.services.governance.consent import service as service_module
@@ -1112,8 +1113,8 @@ async def test_a_large_store_is_written_anew_only_for_somebody_who_asked(
         home.clock.forward(0.1)
 
 
-def test_the_size_is_that_of_the_database_file(test_db: str) -> None:
-    assert forgetting_module._store_size() == Path(test_db).stat().st_size > 0
+def test_the_size_is_that_of_the_store(test_db: str) -> None:
+    assert forgetting_module._store_size() == store_size(test_db) > 0
 
 
 @pytest.mark.asyncio

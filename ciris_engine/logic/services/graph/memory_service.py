@@ -13,6 +13,7 @@ from ciris_engine.logic.persistence import initialize_database
 from ciris_engine.logic.persistence.db.paging import rows_of
 from ciris_engine.logic.persistence.models.graph import AttributeValues
 from ciris_engine.logic.persistence.standing import is_standing
+from ciris_engine.logic.persistence.store_size import store_size
 from ciris_engine.logic.secrets.in_chat import hide_keys, replace_texts, texts_with_keys
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
@@ -846,7 +847,6 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         # Count graph nodes and edges
         node_count = 0
         edge_count = 0
-        storage_size_mb = 0.0
 
         try:
             from ciris_engine.logic.persistence.models.graph import PERSIST_SCOPES, get_persist_engine
@@ -858,15 +858,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         except Exception:
             pass
 
-        # Get database file size
-        try:
-            import os
-
-            if os.path.exists(self.db_path):
-                storage_size_mb = os.path.getsize(self.db_path) / (1024 * 1024)
-        except (OSError, IOError, ImportError):
-            # Ignore file system and import errors when checking storage size
-            pass
+        storage_size_mb = store_size(self.db_path) / (1024 * 1024)
 
         # Calculate uptime in seconds
         uptime_seconds = 0.0

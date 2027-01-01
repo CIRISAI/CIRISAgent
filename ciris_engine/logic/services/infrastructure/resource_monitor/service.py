@@ -243,7 +243,8 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
 
         if psutil:
             try:
-                disk_usage = psutil.disk_usage(self.db_path)
+                # The store's disk, by the folder it is in: the file itself need not be there.
+                disk_usage = psutil.disk_usage(os.path.dirname(os.path.abspath(self.db_path)))
                 self.snapshot.disk_free_mb = disk_usage.free // 1024 // 1024
                 self.snapshot.disk_used_mb = disk_usage.used // 1024 // 1024
             except OSError:

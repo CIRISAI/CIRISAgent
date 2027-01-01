@@ -378,6 +378,29 @@ def left_overs(pins: Pins) -> List[Missing]:
     return out
 
 
+def unpublished(pins: Pins) -> List[Missing]:
+    """The pinned packages PyPI has nothing of for this app. Gradle takes them from there, and says so only on the way."""
+    missing: List[Missing] = []
+    for package, version, for_this_app in (
+        ("ciris-client", pins.client, "-none-any.whl"),
+        ("ciris-server", pins.server, "-android_"),
+    ):
+        try:
+            files = published_wheels(package, version)
+        except urllib.error.HTTPError as refused:
+            if refused.code != 404:
+                raise
+            files = {}
+        if not any(for_this_app in name for name in files):
+            missing.append(
+                Missing(
+                    f"{package} {version} on PyPI, in the form this app needs",
+                    "requirements.txt pins it, and it is not published yet: wait for it, its release may still be running",
+                )
+            )
+    return missing
+
+
 def look(pins: Pins) -> Tuple[Optional[Tools], List[Missing]]:
     """Everything the build needs, looked for in one go."""
     missing: List[Missing] = []
@@ -418,7 +441,7 @@ def look(pins: Pins) -> Tuple[Optional[Tools], List[Missing]]:
     free = shutil.disk_usage(ROOT).free / 1e9
     if free < FREE_GB:
         missing.append(Missing(f"room on the disk: {free:.0f} GB are free", f"the build needs about {FREE_GB}"))
-    missing += strangers() + left_overs(pins)
+    missing += strangers() + left_overs(pins) + unpublished(pins)
     if java is None or python is None or sdk is None:
         return None, missing
     return Tools(java, python, sdk), missing

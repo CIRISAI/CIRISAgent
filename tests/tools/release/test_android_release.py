@@ -11,6 +11,7 @@ import sys
 import urllib.error
 import urllib.request
 import zipfile
+from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Dict, List, Optional
@@ -102,6 +103,12 @@ def test_the_password_comes_from_where_the_build_takes_it(home: Path, monkeypatc
 # ------------------------------------------------------------------------------------------------- what has to be there
 
 
+@pytest.fixture
+def pypi_has_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ar, "unpublished", lambda _pins: [])
+
+
+@pytest.mark.usefixtures("pypi_has_it")
 def test_everything_that_is_missing_is_said_at_once(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path
 ) -> None:
@@ -136,6 +143,26 @@ def test_a_test_build_with_a_released_name_is_not_taken(monkeypatch: pytest.Monk
     assert ar.left_overs(PINS) == []
 
 
+def test_a_pinned_package_that_is_not_on_pypi_yet_is_said_before_the_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    """3.1.6's rehearsal began while the app's package was still being published, and Gradle failed on it."""
+    there = {
+        "ciris-client": {"ciris_client-0.8.2-py3-none-any.whl": "0"},
+        "ciris-server": {"ciris_server-0.7.10-cp310-abi3-android_24_arm64_v8a.whl": "0"},
+    }
+
+    def published(package: str, version: str) -> Dict[str, str]:
+        if package not in there:
+            raise urllib.error.HTTPError("https://pypi.org", 404, "Not Found", Message(), None)
+        return there[package]
+
+    monkeypatch.setattr(ar, "published_wheels", published)
+    assert ar.unpublished(PINS) == []
+
+    there["ciris-server"] = {"ciris_server-0.7.10-cp310-abi3-manylinux_2_28_x86_64.whl": "0"}
+    del there["ciris-client"]
+    assert [m.what.split(" on PyPI")[0] for m in ar.unpublished(PINS)] == ["ciris-client 0.8.2", "ciris-server 0.7.10"]
+
+
 def test_a_file_git_does_not_know_is_named_before_it_travels_in_the_app(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -166,6 +193,7 @@ def test_a_file_git_does_not_know_is_named_before_it_travels_in_the_app(
     assert not any(x in found.what for x in ("gui_static", "pycache", "constants.py", "dylib", "ciris_server"))
 
 
+@pytest.mark.usefixtures("pypi_has_it")
 def test_without_the_ndk_it_is_said(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The build goes on without it: the libraries stay larger, and Google gets no symbols for crashes in them."""
     (tmp_path / "platforms" / "android-36").mkdir(parents=True)

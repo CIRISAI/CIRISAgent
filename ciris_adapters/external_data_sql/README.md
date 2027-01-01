@@ -2,6 +2,18 @@
 
 SQL database connector for DSAR automation and external data access. Provides dialect-aware operations for SQLite, MySQL, and PostgreSQL with runtime configuration support.
 
+## Turning it on
+
+The agent keeps nothing of its own in an SQL database. This adapter is for databases that belong to somebody else, and it
+is off until somebody turns it on: among the adapters in the app, or at the start with `--adapter api --adapter
+external_data_sql`. While it runs, the API also has
+
+- `/v1/connectors`: add, list, test, change and remove a database (`connector_routes.py`)
+- `/v1/dsar/multi-source`: a data request that asks the agent and every connected database (`data_request_routes.py`,
+  `orchestrator.py`)
+
+With the adapter off those addresses answer 404. A data request about the agent alone is `/v1/dsar`, always there.
+
 ## Architecture
 
 Follows CIRIS organic architecture:

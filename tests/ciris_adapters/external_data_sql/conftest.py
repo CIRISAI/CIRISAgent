@@ -203,7 +203,7 @@ def mock_consent_service(sample_decay_status):
 @pytest.fixture
 def orchestrator(mock_time_service, mock_dsar_automation, mock_consent_service, mock_tool_bus, mock_memory_bus):
     """Create DSAR orchestrator instance with all dependencies mocked."""
-    from ciris_engine.logic.services.governance.dsar.orchestrator import DSAROrchestrator
+    from ciris_adapters.external_data_sql.orchestrator import DSAROrchestrator
 
     return DSAROrchestrator(
         time_service=mock_time_service,

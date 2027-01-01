@@ -10,21 +10,21 @@ from typing import Annotated, Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from ciris_engine.logic.adapters.api.auth import get_current_user
+from ciris_engine.logic.adapters.api.models import StandardResponse, TokenData
+from ciris_engine.logic.adapters.api.routes.dsar import _get_dsar_record, _store_dsar_ticket, may_act_for
 from ciris_engine.logic.persistence.models.tickets import update_ticket_status
 from ciris_engine.logic.services.governance.consent import ConsentService
 from ciris_engine.logic.services.governance.consent.dsar_automation import DSARAutomationService
-from ciris_engine.logic.services.governance.dsar.orchestrator import DSAROrchestrator
-from ciris_engine.logic.services.governance.dsar.schemas import (
+from ciris_engine.schemas.consent.core import DSARExportFormat
+
+from .data_request_schemas import (
     MultiSourceDSARAccessPackage,
     MultiSourceDSARCorrectionResult,
     MultiSourceDSARDeletionResult,
     MultiSourceDSARExportPackage,
 )
-from ciris_engine.schemas.consent.core import DSARExportFormat
-
-from ..auth import get_current_user
-from ..models import StandardResponse, TokenData
-from .dsar import _get_dsar_record, _store_dsar_ticket, may_act_for
+from .orchestrator import DSAROrchestrator
 
 # Type alias for authenticated user dependency (S8410 compliance)
 CurrentUserDep = Annotated[TokenData, Depends(get_current_user)]

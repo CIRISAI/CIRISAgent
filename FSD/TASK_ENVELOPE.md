@@ -570,5 +570,5 @@ to WBD deferral (rule 5) or attested (rule 6) beyond the review record.
 | `ciris_engine/logic/buses/tool_bus.py` | `execute_tool(..., subject=...)`, `dispatch_to_provider` (the single execution seam), identity-less warning, registers as enabled-tool source |
 | `ciris_engine/logic/handlers/external/tool_handler.py` | builds the reasoning subject; stamps handler-authoritative `task_id` |
 | `ciris_engine/logic/context/system_snapshot_helpers.py`, `.../batch_context.py` | context enrichment routed through the bus with a `CONTEXT_ENRICHMENT` subject |
-| `ciris_engine/logic/services/governance/dsar/orchestrator.py`, `.../api/routes/connectors.py` | per-request `SYSTEM_COMPONENT` grants for the non-task callers |
+| `ciris_adapters/external_data_sql/orchestrator.py`, `.../api/routes/connectors.py` | per-request `SYSTEM_COMPONENT` grants for the non-task callers |
 | `ciris_engine/logic/infrastructure/handlers/action_dispatcher.py`, `.../thought_processor/main.py` | enter the reasoning scope |

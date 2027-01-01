@@ -3,18 +3,25 @@ External Data SQL Adapter for CIRIS.
 
 Provides the BaseAdapterProtocol-compliant wrapper around SQLToolService
 so it can be loaded dynamically via RuntimeAdapterManager.load_adapter().
+
+It is off until somebody turns it on. While it runs, the API also has the connectors (`/v1/connectors`) and the data
+requests that ask several sources (`/v1/dsar/multi-source`).
 """
 
 import asyncio
 import logging
 from typing import Any, List, Optional
 
+from starlette.routing import BaseRoute
+
+from ciris_engine.logic.adapters.api.adapter_routes import serve, stop_serving
 from ciris_engine.logic.adapters.base import Service
 from ciris_engine.logic.registries.base import Priority
 from ciris_engine.schemas.adapters import AdapterServiceRegistration
 from ciris_engine.schemas.runtime.adapter_management import AdapterConfig, RuntimeAdapterStatus
 from ciris_engine.schemas.runtime.enums import ServiceType
 
+from . import connector_routes, data_request_routes
 from .service import SQLToolService
 
 logger = logging.getLogger(__name__)
@@ -67,6 +74,7 @@ class ExternalDataSQLAdapter(Service):
 
         # Track adapter state
         self._running = False
+        self._routes: List[BaseRoute] = []
         self._lifecycle_task: Optional[asyncio.Task[None]] = None
 
         logger.info("External Data SQL adapter initialized")
@@ -102,6 +110,8 @@ class ExternalDataSQLAdapter(Service):
         """Start the External Data SQL adapter."""
         logger.info("Starting External Data SQL adapter")
         await self.sql_service.initialize()
+        if not self._routes:
+            self._routes = serve(self.runtime, connector_routes.router, data_request_routes.router)
         self._running = True
         logger.info("External Data SQL adapter started")
 
@@ -109,6 +119,8 @@ class ExternalDataSQLAdapter(Service):
         """Stop the External Data SQL adapter."""
         logger.info("Stopping External Data SQL adapter")
         self._running = False
+        stop_serving(self.runtime, self._routes)
+        self._routes = []
 
         if self._lifecycle_task and not self._lifecycle_task.done():
             self._lifecycle_task.cancel()

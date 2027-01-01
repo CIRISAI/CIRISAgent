@@ -35,7 +35,7 @@ from ciris_engine.schemas.consent.core import (
 from ciris_engine.schemas.runtime.reviewed_action_admission import DSAR_COMPONENT, SYSTEM_CALLERS
 from ciris_engine.schemas.runtime.task_envelope import ToolCallOrigin, ToolCapability, ToolInvocationSubject
 
-from .schemas import (
+from .data_request_schemas import (
     DataSourceDeletion,
     DataSourceExport,
     MultiSourceDSARAccessPackage,

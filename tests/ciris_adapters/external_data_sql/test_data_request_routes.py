@@ -1,19 +1,22 @@
 """Comprehensive tests for multi-source DSAR API endpoints."""
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
-from ciris_engine.logic.adapters.api.app import create_app
-from ciris_engine.logic.services.governance.dsar.schemas import (
+from ciris_adapters.external_data_sql import data_request_routes
+from ciris_adapters.external_data_sql.data_request_schemas import (
     MultiSourceDSARAccessPackage,
     MultiSourceDSARCorrectionResult,
     MultiSourceDSARDeletionResult,
     MultiSourceDSARExportPackage,
 )
+from ciris_engine.logic.adapters.api.adapter_routes import serve
+from ciris_engine.logic.adapters.api.app import create_app
 from ciris_engine.schemas.consent.core import (
     ConsentCategory,
     ConsentImpactReport,
@@ -143,10 +146,11 @@ def client_with_auth(test_db, mock_orchestrator):
     from tests.fixtures.auth import setup_test_admin_user
 
     app = create_app()
+    serve(SimpleNamespace(adapters=[SimpleNamespace(app=app)]), data_request_routes.router)
     app.state.auth_service = APIAuthService()
     setup_test_admin_user(app.state.auth_service)
 
-    with patch("ciris_engine.logic.adapters.api.routes.dsar_multi_source._initialize_orchestrator") as mock_init:
+    with patch("ciris_adapters.external_data_sql.data_request_routes._initialize_orchestrator") as mock_init:
         mock_init.return_value = mock_orchestrator
         client = TestClient(app)
         client.mock_orchestrator = mock_orchestrator

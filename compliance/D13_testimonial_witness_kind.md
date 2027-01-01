@@ -61,7 +61,7 @@ At runtime CIRIS preserves affected-party voices through four mechanisms: the st
 - Tier-switching cannot be used to wipe witness narrative (`adaptive_filter/README.md:22`).
 
 **DSAR: the witness's right to access, correct, or erase.** A data-subject access request is the runtime hook for the affected party's GDPR rights.
-- `ciris_engine/logic/services/governance/dsar/orchestrator.py` is the workflow.
+- `ciris_adapters/external_data_sql/orchestrator.py` is the workflow.
 - This is the agent-side runtime implementation of the surveilled-person-refusal shape (IEEE Ch6).
 - It carries GDPR Article 15 (right of access), 16 (rectification), 17 (erasure), 18 (restriction), and 21 (object).
 

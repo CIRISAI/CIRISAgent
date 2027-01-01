@@ -494,7 +494,7 @@ def test_system_component_issuance_is_forbidden_inside_the_reasoning_loop(clean_
 
 def test_dsar_orchestrator_carries_a_component_envelope(clean_env):
     """The real DSAR subject builder, not a stand-in."""
-    from ciris_engine.logic.services.governance.dsar.orchestrator import _DSAR_TOOLS, _dsar_subject
+    from ciris_adapters.external_data_sql.orchestrator import _DSAR_TOOLS, _dsar_subject
 
     subject = _dsar_subject("DSAR-DELETE-20260730-120000")
     assert subject.envelope is not None
@@ -506,7 +506,7 @@ def test_dsar_orchestrator_carries_a_component_envelope(clean_env):
 
 def test_dsar_subject_survives_a_missing_request_id(clean_env):
     """A compliance operation must not fail because bookkeeping did."""
-    from ciris_engine.logic.services.governance.dsar.orchestrator import _dsar_subject
+    from ciris_adapters.external_data_sql.orchestrator import _dsar_subject
 
     subject = _dsar_subject(None)
     assert subject.envelope is not None
@@ -515,7 +515,7 @@ def test_dsar_subject_survives_a_missing_request_id(clean_env):
 
 def test_connector_route_carries_an_operator_envelope(clean_env):
     """Operator connector setup gets its grant where the route's auth runs."""
-    from ciris_engine.logic.adapters.api.routes.connectors import _CONNECTOR_TOOLS, _connector_subject
+    from ciris_adapters.external_data_sql.connector_routes import _CONNECTOR_TOOLS, _connector_subject
 
     class FakeUser:
         username = "ops"

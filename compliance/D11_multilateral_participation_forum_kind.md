@@ -53,7 +53,7 @@ This dimension is mostly carried at the operator and registry layer, not by the 
 - A dedicated `forum` / `kind` enum doesn't yet exist on the agent side; jurisdiction sits inside `scopes_json` as operator-attested metadata.
 
 **The DSAR workflow: one multilateral framework operationalised at runtime.** Data-subject access requests are the concrete agent-side surface for EU GDPR and analogous regional rights frameworks.
-- The orchestrator is at `ciris_engine/logic/services/governance/dsar/orchestrator.py`; the rights-request handler is documented in CLAUDE.md.
+- The orchestrator is at `ciris_adapters/external_data_sql/orchestrator.py`; the rights-request handler is documented in CLAUDE.md.
 - The signature service at `ciris_engine/logic/services/governance/dsar/signature_service.py` produces a cryptographic record of each rights exercise — the per-incident evidence base for EU and ASEAN multilateral claims.
 
 **The Accord as the agent's binding text.** The Accord is what the multilateral fabric ratifies against.
@@ -62,7 +62,7 @@ This dimension is mostly carried at the operator and registry layer, not by the 
 
 **Tests covering this behaviour:**
 - No agent test directly exercises the multilateral-participation primitive (it's operator-attested upstream).
-- Closest agent-side analogues: the DSAR ticket flow (`ciris_engine/logic/services/governance/dsar/orchestrator.py`) and Wise Authority scope enforcement (`tests/ciris_engine/logic/services/governance/test_wise_authority_service.py`).
+- Closest agent-side analogues: the DSAR ticket flow (`ciris_adapters/external_data_sql/orchestrator.py`) and Wise Authority scope enforcement (`tests/ciris_engine/logic/services/governance/test_wise_authority_service.py`).
 - Federation trace emission is covered indirectly through audit and telemetry tests.
 - Per `docs/grant/ROUND1_BASELINE_2026-04-22.md`, the agent reports 22 core services, 257 routes, and 10,662 tests at baseline — the structural-evidence corpus federation peers cite.
 

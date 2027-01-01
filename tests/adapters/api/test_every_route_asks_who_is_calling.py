@@ -11,6 +11,7 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from ciris_engine.schemas.api.auth import UserRole
@@ -217,13 +218,22 @@ def _asks(dependant: Any) -> Set[str]:
     return found
 
 
-@pytest.fixture(scope="module")
-def calls() -> Dict[str, APIRoute]:
+def _whole_api() -> FastAPI:
+    """The API with the routes that only an adapter brings (`external_data_sql`, off until somebody turns it on)."""
+    from ciris_adapters.external_data_sql import connector_routes, data_request_routes
+    from ciris_engine.logic.adapters.api.adapter_routes import serve
     from ciris_engine.logic.adapters.api.app import create_app
 
+    app = create_app()
+    serve(SimpleNamespace(adapters=[SimpleNamespace(app=app)]), connector_routes.router, data_request_routes.router)
+    return app
+
+
+@pytest.fixture(scope="module")
+def calls() -> Dict[str, APIRoute]:
     found = {
         f"{method} {path}": route
-        for path, route in _routes(create_app().routes)
+        for path, route in _routes(_whole_api().routes)
         if path not in TO_THE_NODE
         for method in route.methods or ()
     }
@@ -277,14 +287,13 @@ def test_what_asks_inside_refuses_an_observer(call: str) -> None:
     from fastapi.testclient import TestClient
 
     from ciris_engine.logic.adapters.api import auth
-    from ciris_engine.logic.adapters.api.app import create_app
     from ciris_engine.logic.adapters.api.dependencies.auth import get_auth_context, get_auth_service
     from ciris_engine.logic.adapters.api.models import TokenData
     from ciris_engine.logic.adapters.api.services.auth_service import APIAuthService
     from ciris_engine.schemas.api.auth import ROLE_PERMISSIONS, AuthContext
 
     somebody = "wa-2026-01-01-ANA001"
-    app = create_app()
+    app = _whole_api()
     app.state.config_service = AsyncMock()
     app.dependency_overrides[get_auth_context] = lambda: AuthContext(
         user_id=somebody,

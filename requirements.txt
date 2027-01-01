@@ -19,7 +19,7 @@ PyYAML>=6.0.1,<7.0.0
 # adapters/api/routes/setup/location.py) and the SQLite bootstrap
 # upgrade-path inside ciris_engine/logic/persistence/db/. No new
 # callers — persist's Engine substrate is the only writer.
-SQLAlchemy>=2.0.0,<3.0.0  # SQL toolkit and ORM for external data sources
+SQLAlchemy>=2.0.0,<3.0.0  # only for the adapter external_data_sql (other people's databases); nothing else imports it
 
 # Async and HTTP
 aiohttp>=3.13.4,<4.0.0  # Floor bumped from 3.9.0 to 3.13.4 (2026-06-05) to exclude the CVE-2026-345xx batch — CIRISAgent#853 (filed under the "aiohttp" body, mistitled as cryptography). Today's pip resolve lands on 3.14.0 which is well past the fix line; the floor just prevents a downstream consumer from pinning back into the vulnerable window.

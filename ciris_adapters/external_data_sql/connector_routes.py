@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from ciris_engine.logic.adapters.api.auth import get_current_user
+from ciris_engine.logic.adapters.api.models import StandardResponse, TokenData
 from ciris_engine.logic.infrastructure.authorization.envelope_issuer import issue_system_component_envelope
 from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
 from ciris_engine.schemas.api.auth import UserRole
@@ -23,9 +25,6 @@ from ciris_engine.schemas.runtime.task_envelope import (
     ToolCapability,
     ToolInvocationSubject,
 )
-
-from ..auth import get_current_user
-from ..models import StandardResponse, TokenData
 
 _CONNECTOR_COMPONENT = CONNECTOR_SETUP_COMPONENT
 

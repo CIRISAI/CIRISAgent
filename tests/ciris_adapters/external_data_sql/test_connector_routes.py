@@ -1,14 +1,16 @@
 """Comprehensive tests for connector management API endpoints."""
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
+from ciris_adapters.external_data_sql import connector_routes
+from ciris_engine.logic.adapters.api.adapter_routes import serve
 from ciris_engine.logic.adapters.api.app import create_app
-from ciris_engine.logic.adapters.api.routes import connectors
 from tests.fixtures.auth import make_login_request
 
 
@@ -22,6 +24,7 @@ def client_with_auth(test_db):
     from tests.fixtures.auth import setup_test_admin_user
 
     app = create_app()
+    serve(SimpleNamespace(adapters=[SimpleNamespace(app=app)]), connector_routes.router)
     app.state.auth_service = APIAuthService()
     setup_test_admin_user(app.state.auth_service)
 
@@ -29,7 +32,7 @@ def client_with_auth(test_db):
     client.auth_headers = make_login_request(client)
     client.app = app
 
-    connectors._connector_registry.clear()
+    connector_routes._connector_registry.clear()
 
     yield client
 
@@ -429,20 +432,20 @@ class TestValidationHelpers:
         """Test valid REST config passes validation."""
         config = {"connector_name": "My API", "base_url": "https://api.example.com", "auth_type": "bearer"}
         # Should not raise
-        connectors._validate_rest_config(config)
+        connector_routes._validate_rest_config(config)
 
     def test_validate_rest_config_missing_fields(self):
         """Test REST config with missing fields raises HTTPException."""
         config = {"connector_name": "My API"}
         with pytest.raises(Exception) as exc_info:
-            connectors._validate_rest_config(config)
+            connector_routes._validate_rest_config(config)
         assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_validate_rest_config_invalid_auth_type(self):
         """Test REST config with invalid auth type raises HTTPException."""
         config = {"connector_name": "My API", "base_url": "https://api.example.com", "auth_type": "kerberos"}
         with pytest.raises(Exception) as exc_info:
-            connectors._validate_rest_config(config)
+            connector_routes._validate_rest_config(config)
         assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_validate_sql_config_success(self):
@@ -457,7 +460,7 @@ class TestValidationHelpers:
             "password": "pass",
         }
         # Should not raise
-        connectors._validate_sql_config(config)
+        connector_routes._validate_sql_config(config)
 
 
 class TestConnectionStringGeneration:
@@ -645,7 +648,7 @@ class TestHelperFunctions:
     @pytest.mark.asyncio
     async def test_test_sql_connector_no_tool_bus(self):
         """Test SQL connector test when tool bus is not available."""
-        success, message = await connectors._test_sql_connector("test_id", None)
+        success, message = await connector_routes._test_sql_connector("test_id", None)
         assert success is True
         assert "skipped" in message.lower()
 
@@ -657,7 +660,7 @@ class TestHelperFunctions:
         mock_result.success = True
         mock_bus.execute_tool = AsyncMock(return_value=mock_result)
 
-        success, message = await connectors._test_sql_connector("test_id", mock_bus)
+        success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
         assert success is True
         assert "successful" in message.lower()
 
@@ -670,7 +673,7 @@ class TestHelperFunctions:
         mock_result.error = "Connection refused"
         mock_bus.execute_tool = AsyncMock(return_value=mock_result)
 
-        success, message = await connectors._test_sql_connector("test_id", mock_bus)
+        success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
         assert success is False
 
     @pytest.mark.asyncio
@@ -679,12 +682,12 @@ class TestHelperFunctions:
         mock_bus = MagicMock()
         mock_bus.execute_tool = AsyncMock(side_effect=RuntimeError("Error"))
 
-        success, message = await connectors._test_sql_connector("test_id", mock_bus)
+        success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
         assert success is False
         assert "error" in message.lower()
 
     def test_test_rest_connector(self):
         """Test REST connector test (simulated)."""
-        success, message = connectors._test_rest_connector()
+        success, message = connector_routes._test_rest_connector()
         assert success is True
         assert "rest" in message.lower()

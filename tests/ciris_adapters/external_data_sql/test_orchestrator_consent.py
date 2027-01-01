@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from ciris_adapters.external_data_sql.data_request_schemas import DataSourceDeletion, MultiSourceDSARDeletionResult
+from ciris_adapters.external_data_sql.orchestrator import DSAROrchestrator
 from ciris_engine.logic.services.governance.consent import ConsentService
 from ciris_engine.logic.services.governance.consent.dsar_automation import DSARAutomationService
-from ciris_engine.logic.services.governance.dsar.orchestrator import DSAROrchestrator
-from ciris_engine.logic.services.governance.dsar.schemas import DataSourceDeletion, MultiSourceDSARDeletionResult
 from ciris_engine.schemas.consent.core import ConsentDecayStatus, DSARDeletionStatus
 
 

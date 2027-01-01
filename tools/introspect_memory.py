@@ -10,11 +10,9 @@ import argparse
 import asyncio
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -102,7 +100,9 @@ async def _is_first_run(base_url: str) -> bool:
     return await needs_setup(base_url)
 
 
-async def _complete_setup(base_url: str, port: int, homes: Optional[List[Optional[str]]] = None, since: Optional[float] = None) -> bool:
+async def _complete_setup(
+    base_url: str, port: int, homes: Optional[List[Optional[str]]] = None, since: Optional[float] = None
+) -> bool:
     """Complete first-run setup for local benchmark environments."""
     import httpx
 
@@ -241,91 +241,12 @@ async def _run_message_load(
     return success, failed, time.time() - start, task_ids
 
 
-def _extract_task_ids_from_payload(payload_text: str) -> set[str]:
-    found: set[str] = set()
-    try:
-        payload = json.loads(payload_text)
-    except Exception:
-        return found
-
-    def walk(value: object) -> None:
-        if isinstance(value, dict):
-            maybe_task_id = value.get("task_id")
-            if isinstance(maybe_task_id, str):
-                found.add(maybe_task_id)
-            for nested in value.values():
-                walk(nested)
-        elif isinstance(value, list):
-            for nested in value:
-                walk(nested)
-
-    walk(payload)
-    return found
-
-
-def _verify_task_processing(
-    task_ids: list[str],
-    expected_count: int,
-    start_time_iso: str,
-    timeout_seconds: int = 180,
-) -> tuple[bool, int, int]:
-    submitted = set(task_ids)
-
-    deadline = time.time() + timeout_seconds
-    speak_count = 0
-    task_complete_count = 0
-    while time.time() < deadline:
-        speak_ids: set[str] = set()
-        complete_ids: set[str] = set()
-        try:
-            conn = sqlite3.connect("data/ciris_audit.db")
-            cursor = conn.cursor()
-            cursor.execute(
-                """
-                SELECT event_type, event_payload
-                FROM audit_log
-                WHERE event_timestamp >= ?
-                AND event_type IN ('speak', 'task_complete')
-                """,
-                (start_time_iso,),
-            )
-            rows = cursor.fetchall()
-            conn.close()
-
-            speak_count = 0
-            task_complete_count = 0
-            for event_type, event_payload in rows:
-                if event_type == "speak":
-                    speak_count += 1
-                elif event_type == "task_complete":
-                    task_complete_count += 1
-                if isinstance(event_payload, str):
-                    ids = _extract_task_ids_from_payload(event_payload)
-                    if event_type == "speak":
-                        speak_ids.update(ids)
-                    elif event_type == "task_complete":
-                        complete_ids.update(ids)
-
-            if submitted and submitted.issubset(speak_ids) and submitted.issubset(complete_ids):
-                return True, task_complete_count, speak_count
-            required = expected_count if expected_count > 0 else len(submitted)
-            if speak_count >= required and task_complete_count >= required:
-                return True, task_complete_count, speak_count
-        except Exception:
-            pass
-
-        time.sleep(2.0)
-
-    return False, task_complete_count, speak_count
-
-
 def main(
     adapters: str = "cli",
     duration: int = 30,
     messages: int = 0,
     concurrency: int = 20,
     port: int = 8080,
-    verify_audit: bool = False,
 ) -> int:
     print("=" * 70)
     print("CIRIS 2.0 MEMORY INTROSPECTION")
@@ -409,25 +330,10 @@ def main(
                 return 1
 
             print("\n[2/3] Running message load...")
-            load_start = datetime.now(timezone.utc).isoformat()
-            success, failed, elapsed, task_ids = asyncio.run(
-                _run_message_load(base_url, token, messages, concurrency, process_tasks=verify_audit)
+            success, failed, elapsed, _ = asyncio.run(
+                _run_message_load(base_url, token, messages, concurrency, process_tasks=False)
             )
             print(f"  Message load complete: {success}/{messages} in {elapsed:.1f}s (failed={failed})")
-            if verify_audit and success > 0:
-                verified, task_complete_count, speak_count = _verify_task_processing(task_ids, success, load_start)
-                if verified:
-                    print(
-                        f"  Audit verification: TASK_COMPLETE={task_complete_count}, SPEAK={speak_count} "
-                        f"(expected >= {success})"
-                    )
-                else:
-                    print(
-                        "  ERROR: Not all submitted tasks reached SPEAK/TASK_COMPLETE in audit trail "
-                        f"(TASK_COMPLETE={task_complete_count}, SPEAK={speak_count}, expected={success})"
-                    )
-                    return 1
-
             immediate_mem = get_children_memory(pid)
             if immediate_mem > 0:
                 samples.append(immediate_mem)
@@ -515,7 +421,6 @@ def parse_args() -> argparse.Namespace:
         default=8080,
         help="API port when adapters=api (default: 8080)",
     )
-    parser.add_argument("--verify-audit", action="store_true", help="Verify SPEAK/TASK_COMPLETE entries in audit log")
     return parser.parse_args()
 
 
@@ -528,6 +433,5 @@ if __name__ == "__main__":
             messages=max(0, args.messages),
             concurrency=max(1, args.concurrency),
             port=args.port,
-            verify_audit=args.verify_audit,
         )
     )

@@ -18,7 +18,6 @@ import time
 import traceback
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from rich.console import Console
@@ -380,64 +379,6 @@ class BaseTestModule:
             time.sleep(0.1)
 
         return False
-
-    async def _validate_audit_entry(self, task_id: str, expected_action: str) -> bool:
-        """Validate audit entry exists for handler action.
-
-        Args:
-            task_id: The task ID from the interaction
-            expected_action: Expected action type (e.g., 'speak', 'memorize')
-
-        Returns:
-            True if valid audit entry found
-        """
-        audit_db_path = Path("data/ciris_audit.db")
-        if not audit_db_path.exists():
-            self.console.print(f"    [yellow]Audit DB not found[/yellow]")
-            return False
-
-        try:
-            import sqlite3
-
-            conn = sqlite3.connect(str(audit_db_path))
-            cur = conn.cursor()
-
-            cur.execute(
-                """
-                SELECT event_type, event_payload, event_summary
-                FROM audit_log
-                WHERE event_payload LIKE ?
-                ORDER BY entry_id DESC
-                LIMIT 10
-                """,
-                (f"%{task_id}%",),
-            )
-
-            rows = cur.fetchall()
-            conn.close()
-
-            if not rows:
-                return False
-
-            for event_type, payload, summary in rows:
-                if event_type.lower() == expected_action.lower():
-                    try:
-                        payload_data = json.loads(payload) if payload else {}
-                        has_thought_id = bool(payload_data.get("thought_id"))
-                        has_task_id = bool(payload_data.get("task_id"))
-                        has_handler_name = bool(payload_data.get("handler_name"))
-                        has_action_type = payload_data.get("action_type") == expected_action.lower()
-
-                        if has_thought_id and has_task_id and has_handler_name and has_action_type:
-                            return True
-                    except json.JSONDecodeError:
-                        pass
-
-            return False
-
-        except Exception as e:
-            self.console.print(f"    [yellow]Audit validation error: {e}[/yellow]")
-            return False
 
     def _record_result(self, test_name: str, passed: bool, error: str = None) -> None:
         """Record a test result.

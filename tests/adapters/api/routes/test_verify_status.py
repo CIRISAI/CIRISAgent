@@ -263,12 +263,61 @@ def test_an_answer_the_route_cannot_use_is_the_same_as_none(node: _Node, answer:
     assert data["max_level"] == 1 and data["key_status"] == "local"
 
 
-def test_a_node_owned_key_the_node_did_not_send_is_filled_from_the_agent(node: _Node) -> None:
-    trimmed = {k: v for k, v in NODE_0_6_13.items() if k != "ed25519_fingerprint"}
+def test_a_node_owned_field_the_node_did_not_send_is_filled_from_the_agent(node: _Node) -> None:
+    trimmed = {k: v for k, v in NODE_0_6_13.items() if k != "version"}
     node.handler = lambda request: httpx.Response(200, json={"data": trimmed})
-    data = _read(_Auth(phone_result()))
-    assert data["ed25519_fingerprint"] == "13af67606e28a8d1"
-    assert data["key_id"] == NODE_KEY_ID
+    assert _read(_Auth(phone_result()))["version"] == "5.1.3"
+
+
+# ── whose key it is ─────────────────────────────────────
+
+
+#: The agent's own key on a phone, as its log of 2026-12-28 had it
+IN_THE_KEYSTORE: Dict[str, Any] = {
+    "fingerprint": "13af67606e28a8d1",
+    "hardware_backed": True,
+    "key_storage_mode": "HW-AES-256-GCM (Android Keystore)",
+}
+
+
+def test_two_keys_are_told_as_two(node: _Node) -> None:
+    """The page showed the node's key alone, and was read as "my key has left the Keystore"."""
+    data = _read(_Auth(phone_result(key_storage_mode=IN_THE_KEYSTORE["key_storage_mode"])))
+    assert data["key_owner"] == "node"
+    assert (data["ed25519_fingerprint"], data["hardware_backed"], data["key_storage_mode"]) == (
+        "5c1f",
+        False,
+        "software",
+    )
+    assert data["assistant_key"] == IN_THE_KEYSTORE
+
+
+@pytest.mark.parametrize("missing", sorted(verify_status.KEY_FIELDS))
+@pytest.mark.parametrize("how", ["left out", "null"])
+def test_no_field_of_the_nodes_key_is_filled_from_the_agents(node: _Node, missing: str, how: str) -> None:
+    answer = {k: v for k, v in NODE_0_6_13.items() if k != missing}
+    if how == "null":  # a node without a key yet
+        answer[missing] = None
+    node.handler = lambda request: httpx.Response(200, json={"data": answer})
+    data = _read(_Auth(phone_result(key_storage_mode="HW-AES-256-GCM (Android Keystore)")))
+    assert missing not in data
+    assert data["key_owner"] == "node"
+
+
+def test_with_the_node_unreachable_the_top_level_is_the_assistants_and_says_so(node: _Node) -> None:
+    node.down()
+    data = _read(_Auth(phone_result(key_storage_mode=IN_THE_KEYSTORE["key_storage_mode"])))
+    assert data["key_owner"] == "assistant"
+    assert data["ed25519_fingerprint"] == IN_THE_KEYSTORE["fingerprint"]
+    assert data["assistant_key"] == IN_THE_KEYSTORE
+
+
+def test_an_assistant_without_a_key_names_none(node: _Node) -> None:
+    for auth in (_Auth(None), _Auth(phone_result(ed25519_fingerprint=None)), None):
+        assert "assistant_key" not in _read(auth)
+    assert (
+        "key_storage_mode" not in _read(_Auth(phone_result()))["assistant_key"]
+    ), "left out when not known, never null"
 
 
 # ── no result yet ───────────────────────────────────────────────────────────
@@ -363,7 +412,9 @@ def test_the_path_the_node_passes_on_gives_the_same_answer(node: _Node) -> None:
     passed_on = client.get("/v1/agent/verify-status").json()["data"]
     assert passed_on["level_pending"] is True and passed_on["max_level"] == 1
     assert passed_on == client.get("/v1/system/verify-status").json()["data"]
-    assert {r.url.path for r in node.requests} == {"/v1/system/verify-status"}, "it asks the node only for the node's own"
+    assert {r.url.path for r in node.requests} == {
+        "/v1/system/verify-status"
+    }, "it asks the node only for the node's own"
 
 
 def test_the_agent_serves_it_on_its_own_listener(node: _Node) -> None:
@@ -440,4 +491,3 @@ def test_the_binary_self_check_is_the_agents_so_card_and_badge_agree(node: _Node
     assert data["max_level"] == 1
     assert "binary_self_check" not in verify_status.NODE_OWNED
     assert "binary_ok" not in verify_status.NODE_OWNED
-

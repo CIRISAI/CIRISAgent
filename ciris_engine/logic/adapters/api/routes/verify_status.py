@@ -33,7 +33,14 @@ WHO WINS WHICH FIELD.
     sources, the hardware-trust findings, `error` and `cached_at`. Of the keys the node sends at 0.6.13 that is
     five: `max_level`, `level_pending`, `attestation_status`, `attestation_mode`, `agent_version` (where the node
     writes its own package version).
-  * A node-owned key the node did not send is filled from the agent's result when the agent has it.
+  * A node-owned field the node did not send is filled from the agent's result when the agent has it. Never one of
+    :data:`KEY_FIELDS`: they describe ONE key, and half of each would be a key that nobody has.
+  * `key_owner` says whose key these fields describe: `node`, or `assistant` when the node did not answer.
+  * `assistant_key` is the agent's own signing key, whoever owns the top level: its `fingerprint`, `hardware_backed`
+    and `key_storage_mode`. Absent when the agent holds none or does not know yet. The two keys can be kept in two
+    places, and the app, which shows the node's alone, was read as if it spoke of the assistant's (2026-12-31). The
+    fingerprints are of two forms: the node's is the end of its key id, the
+    agent's the SHA-256 of its public key.
   * `details` is left out: it is the raw attestation, a second copy of everything above, and the app does not
     draw it. `/v1/setup/verify-status` still serves it.
   * A field the agent has no value for is absent, never `null`: the app's parser reads a JSON null as the text
@@ -91,6 +98,11 @@ NODE_OWNED: FrozenSet[str] = frozenset(
         "platform_arch",
         "checks",
     }
+)
+
+#: What describes the key itself and where it is kept. All of it is the node's, or all of it the agent's.
+KEY_FIELDS: FrozenSet[str] = frozenset(
+    {"key_status", "key_id", "ed25519_fingerprint", "key_storage_mode", "hardware_type", "hardware_backed"}
 )
 
 #: Left out of this answer (the raw attestation: a second copy of the rest).
@@ -185,22 +197,38 @@ def _pending() -> AttestationResult:
     )
 
 
+def _assistant_key(result: Optional[AttestationResult]) -> JSONDict:
+    """`{"assistant_key": {...}}` for the key the agent signs with, or nothing when it holds none or can't tell."""
+    if result is None or not result.ed25519_fingerprint:
+        return {}
+    key: JSONDict = {"fingerprint": result.ed25519_fingerprint, "hardware_backed": result.hardware_backed}
+    if result.key_storage_mode:
+        key["key_storage_mode"] = result.key_storage_mode
+    return {"assistant_key": key}
+
+
 def merge(node: Optional[JSONDict], result: Optional[AttestationResult]) -> JSONDict:
     """One answer from the node's `data` object and the agent's result. See the module note for who wins."""
     attested = result if result is not None else _pending()
     if node is None and result is None:
         attested = attested.model_copy(update={"error": NOT_YET})
     agent: JSONDict = attested.model_dump(mode="json", exclude_none=True, exclude=set(_NOT_SERVED))
+    own = _assistant_key(result)
+    nodes_key = node is not None and any(node.get(field) is not None for field in KEY_FIELDS)
     if node is None:
-        return agent
+        return {**agent, "key_owner": "assistant", **own}
 
     agent_fields = AttestationResult.model_fields
     # From the node: what it owns, and whatever the agent's result has no field for.
-    merged: JSONDict = {key: value for key, value in node.items() if key in NODE_OWNED or key not in agent_fields}
+    merged: JSONDict = {
+        key: value
+        for key, value in node.items()
+        if value is not None and (key in NODE_OWNED or key not in agent_fields)
+    }
     for key, value in agent.items():
-        if key not in merged:
+        if key not in merged and not (nodes_key and key in KEY_FIELDS):
             merged[key] = value
-    return merged
+    return {**merged, "key_owner": "node" if nodes_key else "assistant", **own}
 
 
 @router.get("/agent/verify-status", include_in_schema=False)

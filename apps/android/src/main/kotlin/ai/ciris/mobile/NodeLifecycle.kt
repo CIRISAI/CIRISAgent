@@ -27,20 +27,15 @@ import java.util.concurrent.Executors
  * The Python runtime is never restarted by any of this: the same process and
  * the same runtime carry on (see [PythonRuntimeService.startServer]).
  *
- * THE FOREGROUND SERVICE STAYS UP WHILE THE NODE IS ASLEEP (Eric, 2026-12-13:
- * "Keep service, quiet"). Nothing here stops it. Until that ruling it was
- * stopped once the node slept, and on a phone that night the process then
- * became a cached one (importance 400), was frozen by Android
- * (every connect to :8080 timed out) and was killed two minutes later
- * ("EXCESSIVE CPU USAGE"): reopening the app was a cold start, not a resume.
- * The service is what keeps the process, so it is kept, with one silent line
- * for a notice while the app is not in use, and none while it is
- * ([PythonRuntimeService.appInUse]). What makes the sleep cheap is
- * the node, the agent's loops and the client's polling going quiet, not the
- * service going away. The one thing that still stops it in the background is
- * Android's own time limit for this kind of service
- * ([PythonRuntimeService.onTimeout]); [ensureServiceRunning] starts it again
- * when the app returns after that.
+ * NOTHING KEEPS THE PROCESS WHILE THE NODE IS ASLEEP (Eric, 2027-01-01, on the
+ * notice that keeping it costs: "why would it need a message to notify it is
+ * sleeping?"). Android may freeze it then, as it does every app in the
+ * background; the return thaws it. On a virtual phone it was frozen after two
+ * minutes and came back in under a second 25 minutes later, as the same
+ * process. When memory is short Android ends it, and the return is a cold
+ * start. Only a live call makes the service a foreground one
+ * ([PythonRuntimeService.keepForCall]). Android may also stop the service
+ * itself; [ensureServiceRunning] starts it again on the return.
  *
  * PROCESS-SCOPED, on purpose. This observer used to live in
  * [PythonRuntimeService] and was removed in its onDestroy. A node put to sleep
@@ -60,8 +55,8 @@ import java.util.concurrent.Executors
  * live call, so the node is not put to sleep under one. The question is asked
  * in one place, `node_lifecycle.live_call_counts()` (calls joined or joining,
  * plus incoming rings; ciris-server 0.6.12). While a call is live the sleep
- * comes back `skipped: call_live`: nothing was sent to the node, the foreground
- * service STAYS UP, its notice says a call is keeping CIRIS awake, and
+ * comes back `skipped: call_live`: nothing was sent to the node, the service
+ * stays a foreground one, its notice says a call is keeping CIRIS awake, and
  * [afterSleep] asks again after another grace, for as long as the call lasts
  * (a 40 minute call is 80 graces). The count returns to zero by itself when the
  * call ends, so the node sleeps within one grace of that. On ciris-server
@@ -94,7 +89,7 @@ object NodeLifecycle : DefaultLifecycleObserver {
 
     private const val SKIPPED_CALL_LIVE = "call_live"
 
-    /** What the service's notice says while a call holds the sleep off. At any other time it says nothing. */
+    /** What the service's notice says while a call goes on with the app away. At any other time there is none. */
     const val STATUS_CALL_JOINED = "A call is keeping CIRIS awake"
     const val STATUS_CALL_RINGING = "An incoming call is keeping CIRIS awake"
 
@@ -154,7 +149,7 @@ object NodeLifecycle : DefaultLifecycleObserver {
 
     override fun onResume(owner: LifecycleOwner) {
         // A start refused at onStart (the app not yet counted as foreground) is tried again here.
-        // Only after Android's time limit stopped the service: nothing else does.
+        // Only after Android stopped the service: nothing in this app does.
         ensureServiceRunning("onResume")
     }
 
@@ -165,11 +160,29 @@ object NodeLifecycle : DefaultLifecycleObserver {
         // At once: Android lets a service become a foreground service only within seconds of the app being left.
         PythonRuntimeService.appInUse(false)
         if (sleepEnabled()) {
+            keepOnlyForCall()
             Log.i(TAG, "App in the background - callback grace started: the node sleeps in ${graceMs / 1000}s unless the app returns")
         } else {
             Log.i(TAG, "App in the background - TEST_MODE build: the node stays awake (set $PROP_SLEEP_IN_BACKGROUND=true to sleep after ${graceMs / 1000}s)")
         }
         startGrace(graceMs)
+    }
+
+    /**
+     * The app was just left: is a call live? If so the service stays a foreground one and says so; if not it stops
+     * being one before Android shows its notice. No answer (the runtime is still starting): as it is until the grace
+     * is over.
+     */
+    private fun keepOnlyForCall() {
+        if (!Python.isStarted()) return
+        nodeCalls.execute {
+            val answer = callNode("node_live_calls") ?: return@execute
+            mainHandler.post {
+                if (isAppInForeground) return@post
+                val call = heldForCall(answer)
+                if (call != null) PythonRuntimeService.keepForCall(call.says()) else PythonRuntimeService.letGoOfNotice()
+            }
+        }
     }
 
     // ========================================================================
@@ -203,7 +216,8 @@ object NodeLifecycle : DefaultLifecycleObserver {
             return
         }
         if (!Python.isStarted()) {
-            Log.i(TAG, "Callback grace over (${inBackgroundS}s in the background) - no Python runtime, so no node to put to sleep; the service stays")
+            Log.i(TAG, "Callback grace over (${inBackgroundS}s in the background) - no Python runtime, so no node to put to sleep")
+            PythonRuntimeService.letGoOfNotice()
             return
         }
         sleepSent = true
@@ -214,7 +228,7 @@ object NodeLifecycle : DefaultLifecycleObserver {
         }
     }
 
-    /** Main thread, once the sleep call has returned (or failed: the foreground service stays up either way). */
+    /** Main thread, once the sleep call has returned (or failed). */
     private fun afterSleep(result: String?) {
         if (isAppInForeground) {
             // The app came back while the node was going to sleep: onStart has queued the wake behind it.
@@ -223,22 +237,22 @@ object NodeLifecycle : DefaultLifecycleObserver {
         }
         val call = heldForCall(result)
         if (call != null) {
-            // Calls keep the session alive. Nothing was sent to the node, and the foreground service is NOT
-            // stopped: it is what keeps this process, and the call, running in the background.
+            // Calls keep the session alive. Nothing was sent to the node, and the service stays a foreground one:
+            // that is what keeps this process, and the call, running in the background.
             sleepSent = false
             val inBackgroundS = (System.currentTimeMillis() - backgroundedAtMs) / 1000
             Log.i(TAG, "A call holds the sleep off (joined=${call.joined} ringing=${call.ringing}, ${inBackgroundS}s in the background) - the node stays awake and the service stays up; asking again in ${graceMs() / 1000}s")
-            PythonRuntimeService.noticeSays(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)
+            PythonRuntimeService.keepForCall(call.says())
             startGrace(graceMs())
             return
         }
-        // The service is NOT stopped: it is what keeps this process, and so the resume. A call it named is over.
-        PythonRuntimeService.noticeSays(null)
+        // No call, or the one it named is over.
+        PythonRuntimeService.letGoOfNotice()
         if (slept(result)) {
-            Log.i(TAG, "The node is asleep - the foreground service stays up (it keeps this process, so the return is a resume)")
+            Log.i(TAG, "The node is asleep - Android may freeze this process until the app returns")
             PythonRuntimeService.holdMulticast(false)
         } else {
-            Log.w(TAG, "The node did not go to sleep ($result) - the foreground service stays up, the node is taken to be awake")
+            Log.w(TAG, "The node did not go to sleep ($result) - the node is taken to be awake")
         }
     }
 
@@ -250,7 +264,9 @@ object NodeLifecycle : DefaultLifecycleObserver {
     }
 
     /** What held a sleep off: the calls this device has joined (or is joining) and its incoming rings. */
-    private data class HeldForCall(val joined: Int, val ringing: Int)
+    private data class HeldForCall(val joined: Int, val ringing: Int) {
+        fun says() = if (joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING
+    }
 
     /**
      * The result (ciris_engine NodeLifecycleResult, as JSON) when its `skipped` is `call_live`; null for
@@ -281,23 +297,22 @@ object NodeLifecycle : DefaultLifecycleObserver {
     }
 
     // ========================================================================
-    // The foreground service
+    // The service
     // ========================================================================
 
     /**
-     * Back in the foreground after ANDROID stopped the foreground service for
-     * its time limit ([PythonRuntimeService.onTimeout]; nothing in this app
-     * stops it): it is started again (allowed, the app is in the foreground,
-     * and the return resets the limit). It finds the Python runtime already
+     * Back in the foreground after ANDROID stopped the service (an app that is
+     * away loses its services after about a minute; nothing in this app stops
+     * it): it is started again, which is allowed with the app in the foreground. It finds the Python runtime already
      * running in this process and attaches to it; it does not start a second
      * one (PythonRuntimeService.startServer).
      */
     private fun ensureServiceRunning(from: String) {
-        if (!PythonRuntimeService.stoppedByTimeLimit || PythonRuntimeService.isRunning) return
+        if (!PythonRuntimeService.startedBefore || PythonRuntimeService.isRunning) return
         val application = app ?: return
         try {
             ContextCompat.startForegroundService(application, Intent(application, PythonRuntimeService::class.java))
-            Log.i(TAG, "Foreground service started again after Android's time limit had stopped it ($from)")
+            Log.i(TAG, "Service started again after Android had stopped it ($from)")
         } catch (e: IllegalStateException) {
             // ForegroundServiceStartNotAllowedException (API 31+): not yet counted as foreground.
             Log.w(TAG, "Foreground service not started at $from (${e.javaClass.simpleName}: ${e.message})")

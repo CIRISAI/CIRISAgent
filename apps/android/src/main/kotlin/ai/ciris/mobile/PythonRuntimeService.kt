@@ -32,33 +32,34 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The service that starts the CIRIS Python runtime and keeps its process once
- * the app is left: through the 30-second callback grace, AND WHILE THE NODE IS
- * ASLEEP after that (Eric, 2026-12-13: "Keep service, quiet").
+ * The service that starts the CIRIS Python runtime.
  *
- * A NOTICE ONLY WHILE THE APP IS NOT IN USE (Eric, 2027-01-01, on the lines it
- * showed: "These notifications are annoying"). Android demands a notice from a
- * foreground service and from nothing else. An app on the screen is kept
- * without one, so while it is there this is an ordinary started service with
- * no notice ([appInUse]), and it becomes a foreground service at the moment the
- * app is left, which Android allows then. The notice is one silent line that
- * says "CIRIS" and no more, and Android is asked to hold it back for the first
- * seconds, so that a short look at another app need not bring it.
+ * A NOTICE ONLY DURING A CALL (Eric, 2027-01-01: "These notifications are
+ * annoying", and "why would it need a message to notify it is sleeping?").
+ * Android demands a notice from a foreground service and from nothing else, so
+ * this is one only where the process must keep running with the app away:
+ * during a call. At any other time it is an ordinary started service.
  *
- * The grace, the node's sleep at the end of it and the wake on return are
- * [NodeLifecycle]'s, which is process-scoped. Nothing in this app stops this
- * service in the background: stopped, the process became a cached one that
- * Android froze and, two minutes later, killed, and reopening the app was a
- * cold start.
+ * When the app is left it becomes a foreground service at once, because Android
+ * refuses that a few seconds later, and [NodeLifecycle] asks whether a call is
+ * live. Without one it stops being a foreground service right away
+ * ([letGoOfNotice]), long before Android shows the notice it was asked to hold
+ * back. From then on Android may stop this service, freeze the process while
+ * the node sleeps, and reclaim it when memory is short; a message wakes it by
+ * push. The Python runtime outlives this service (its thread stays in the
+ * process), so the one started on the return ATTACHES to it and never starts
+ * another ([startServer]).
+ *
+ * Until 2027-01 the service was kept for as long as the app was away (Eric,
+ * 2026-12-13, "Keep service, quiet"): a process without it was killed on a phone
+ * for its CPU use. That was before the node, the agent's loops and the client's
+ * polling went quiet when the node sleeps.
  *
  * ANDROID'S OWN LIMIT. This is a `dataSync` foreground service, and from
  * Android 15 the system allows that kind 6 hours in 24 (the count starts again
  * when the person brings the app to the foreground). When it is spent the
  * system calls [onTimeout] and the service must stop itself within seconds or
- * the app is crashed; so it stops, and [NodeLifecycle] starts it again on the
- * return. The Python runtime outlives this service (its thread stays in the
- * process), so a second instance ATTACHES to it and never starts another
- * ([startServer]).
+ * the app is crashed.
  *   https://developer.android.com/develop/background-work/services/fgs/timeout
  */
 class PythonRuntimeService : Service() {
@@ -83,11 +84,11 @@ class PythonRuntimeService : Service() {
         private val runtimeEntered = AtomicBoolean(false)
 
         /**
-         * Android stopped this service for its time limit ([onTimeout]) and it has not been started since.
-         * [NodeLifecycle] reads it when the app returns, and starts the service again.
+         * This service was started in this process before. MainActivity makes the first start; when Android has
+         * stopped the service since, [NodeLifecycle] starts it again on the return.
          */
         @Volatile
-        var stoppedByTimeLimit = false
+        var startedBefore = false
             private set
 
         /**
@@ -141,8 +142,8 @@ class PythonRuntimeService : Service() {
         }
 
         /**
-         * The app is on the screen, and this service needs no notice; or it was left, and only a foreground
-         * service keeps the process now. Main thread; a no-op when the service is not running.
+         * The app is on the screen, and this service needs no notice; or it was left, and this becomes a foreground
+         * service while it is found out whether a call goes on. Main thread; a no-op when the service is not running.
          */
         fun appInUse(inUse: Boolean) {
             val service = instance ?: return
@@ -150,10 +151,16 @@ class PythonRuntimeService : Service() {
             if (inUse) service.takeAwayNotice() else service.showNotice()
         }
 
-        /** What the notice says beside "CIRIS": only that a call goes on. Main thread. */
-        fun noticeSays(text: String?) {
+        /** A call goes on with the app away: this stays a foreground service, and its notice says why. Main thread. */
+        fun keepForCall(text: String) {
             val service = instance ?: return
             if (isRunning && !NodeLifecycle.isAppInForeground) service.showNotice(text)
+        }
+
+        /** No call goes on: no foreground service, no notice. Main thread. */
+        fun letGoOfNotice() {
+            val service = instance ?: return
+            if (isRunning) service.takeAwayNotice()
         }
     }
 
@@ -184,12 +191,11 @@ class PythonRuntimeService : Service() {
 
     /**
      * Started in the foreground, and only then: by MainActivity, and by
-     * NodeLifecycle when the app returns after Android's time limit stopped it.
+     * NodeLifecycle when the app returns after Android had stopped it.
      *
-     * NOT STICKY. This service is started from the foreground and lives as long
-     * as the process does (it is kept while the node sleeps); only Android's time
-     * limit stops it ([onTimeout]), and then it is started again from the
-     * foreground when the app returns. START_STICKY made the system restart it
+     * NOT STICKY. This service is started from the foreground. Android may stop
+     * it while the app is away, and then it is started again from the foreground
+     * when the app returns. START_STICKY made the system restart it
      * after the process was killed for memory, and that restart arrives with a
      * null intent while the app is in the background, where Android 12+ refuses
      * startForeground(): ForegroundServiceStartNotAllowedException, a crash, and
@@ -222,7 +228,7 @@ class PythonRuntimeService : Service() {
             return START_NOT_STICKY
         }
         isRunning = true
-        stoppedByTimeLimit = false
+        startedBefore = true
         if (NodeLifecycle.isAppInForeground) takeAwayNotice()
         acquireMulticastLock()
 
@@ -281,7 +287,6 @@ class PythonRuntimeService : Service() {
         Log.w(TAG, "Android's time limit for this foreground service is spent (type $fgsType): stopping the service; the Python runtime stays in this process, and the service starts again when the app returns")
         // Now, not at onDestroy: a return to the foreground before the destroy is delivered must see
         // "not running" and start the service again (NodeLifecycle.ensureServiceRunning).
-        stoppedByTimeLimit = true
         isRunning = false
         stopSelf()
     }
@@ -494,7 +499,7 @@ class PythonRuntimeService : Service() {
         }
     }
 
-    /** The app was left: a foreground service from now on, with its notice. */
+    /** A foreground service from now on. Android shows its notice some seconds later, if it still is one then. */
     private fun showNotice(text: String? = null) {
         try {
             startForeground(NOTIFICATION_ID, createNotification(text))
@@ -505,7 +510,7 @@ class PythonRuntimeService : Service() {
         }
     }
 
-    /** The app is in use: the service goes on without being a foreground service, and the notice goes. */
+    /** The service goes on without being a foreground service, and the notice goes. */
     private fun takeAwayNotice() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }

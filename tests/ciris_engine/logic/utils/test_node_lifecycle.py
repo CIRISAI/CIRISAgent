@@ -554,7 +554,7 @@ def test_android_keeps_the_service_up_and_asks_again_while_a_call_is_live() -> N
     assert "stopServiceForSleep" not in held and "stopForSleep" not in held
     assert "sleepSent = false" in held  # nothing was sent, so the return to the foreground has nothing to wake
     assert "startGrace(graceMs())" in held and held.rstrip().endswith("return")  # asks again, every grace
-    assert "PythonRuntimeService.showStatus(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)" in held
+    assert "PythonRuntimeService.noticeSays(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)" in held
     assert re.search(r'const val STATUS_CALL_JOINED = "A call is keeping CIRIS awake"', kotlin)
     assert re.search(r'const val STATUS_CALL_RINGING = "An incoming call is keeping CIRIS awake"', kotlin)
     # the three names the Python result carries
@@ -588,18 +588,14 @@ def test_android_keeps_the_foreground_service_while_the_node_sleeps() -> None:
     assert "stopSelf()" in timeout and "stoppedByTimeLimit = true" in timeout and "isRunning = false" in timeout
     assert "callAttr" not in timeout and "Python." not in timeout, "the time limit stops the service, never the runtime"
 
-    # asleep: the text changes, on the same silent channel, and the service is left alone
+    # asleep: the service is left alone, and its notice is one line on a silent channel
     after_sleep = _block(lifecycle, "private fun afterSleep(result: String?) {")
-    assert "PythonRuntimeService.showStatus(STATUS_ASLEEP)" in _block(after_sleep, "if (slept(result)) {")
-    assert 'const val STATUS_ASLEEP = "CIRIS is asleep"' in lifecycle
     assert "NotificationManager.IMPORTANCE_LOW" in service and "setSound" not in service and "setProgress" not in service
     # a sleep that did not happen is not called one
     slept = lifecycle.split("private fun slept(result: String?): Boolean", 1)[1].split("\n    }", 1)[0]
     assert 'optBoolean("called", false)' in slept and 'optBoolean("ok", false)' in slept
-    assert "PythonRuntimeService.showStatus(STATUS_RUNNING)" in after_sleep
-    # the return: the text goes back, and the service is started again only after Android's limit stopped it
+    # the return: the service is started again only after Android's limit stopped it
     on_start = _block(lifecycle, "override fun onStart(owner: LifecycleOwner) {")
-    assert "PythonRuntimeService.showStatus(STATUS_RUNNING)" in on_start and 'const val STATUS_RUNNING = "CIRIS running"' in lifecycle
     ensure = _block(lifecycle, "private fun ensureServiceRunning(from: String) {")
     assert ensure.lstrip().startswith("if (!PythonRuntimeService.stoppedByTimeLimit || PythonRuntimeService.isRunning) return")
     # a service started again attaches to the runtime that is already in the process
@@ -608,6 +604,24 @@ def test_android_keeps_the_foreground_service_while_the_node_sleeps() -> None:
     # quiet: the Wi-Fi multicast lock is let go while the node sleeps and taken again on the return
     assert "PythonRuntimeService.holdMulticast(false)" in _block(after_sleep, "if (slept(result)) {")
     assert "PythonRuntimeService.holdMulticast(true)" in on_start
+
+
+def test_android_shows_a_notice_only_while_the_app_is_not_in_use() -> None:
+    """Eric, 2027-01-01: "These notifications are annoying". Once somebody allowed notifications, "CIRIS running" stood
+    there all the time, and "CIRIS sleeps in 30s" came each time the app was left. The emulator scenario is the proof
+    on a device that no notice is there while the app is, and that one is when it was left."""
+    lifecycle = _code((KOTLIN / "NodeLifecycle.kt").read_text(encoding="utf-8"))
+    service = _code((KOTLIN / "PythonRuntimeService.kt").read_text(encoding="utf-8"))
+    assert "PythonRuntimeService.appInUse(true)" in _block(lifecycle, "override fun onStart(owner: LifecycleOwner) {")
+    left = _block(lifecycle, "override fun onStop(owner: LifecycleOwner) {")
+    # before the grace starts and whatever build this is: a few seconds later Android refuses it
+    assert left.index("PythonRuntimeService.appInUse(false)") < left.index("if (sleepEnabled()) {")
+    started = _block(service, "override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {")
+    assert started.index("startForeground(") < started.index("if (NodeLifecycle.isAppInForeground) takeAwayNotice()")
+    # nothing puts the notice up by another way, where it would stay with the app on the screen
+    assert ".notify(" not in service and len(re.findall(r"\bstartForeground\(", service)) == 2
+    assert "if (isRunning && !NodeLifecycle.isAppInForeground) service.showNotice(text)" in service
+    assert "STOP_FOREGROUND_REMOVE" in service and "FOREGROUND_SERVICE_DEFERRED" in service
 
 
 def test_the_emulator_scenario_fails_when_the_service_is_stopped_while_the_node_sleeps() -> None:

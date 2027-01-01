@@ -33,8 +33,9 @@ import java.util.concurrent.Executors
  * became a cached one (importance 400), was frozen by Android
  * (every connect to :8080 timed out) and was killed two minutes later
  * ("EXCESSIVE CPU USAGE"): reopening the app was a cold start, not a resume.
- * The service is what keeps the process, so it is kept, and its notification
- * says [STATUS_ASLEEP] until the app returns. What makes the sleep cheap is
+ * The service is what keeps the process, so it is kept, with one silent line
+ * for a notice while the app is not in use, and none while it is
+ * ([PythonRuntimeService.appInUse]). What makes the sleep cheap is
  * the node, the agent's loops and the client's polling going quiet, not the
  * service going away. The one thing that still stops it in the background is
  * Android's own time limit for this kind of service
@@ -60,7 +61,7 @@ import java.util.concurrent.Executors
  * in one place, `node_lifecycle.live_call_counts()` (calls joined or joining,
  * plus incoming rings; ciris-server 0.6.12). While a call is live the sleep
  * comes back `skipped: call_live`: nothing was sent to the node, the foreground
- * service STAYS UP, the notification says a call is keeping CIRIS awake, and
+ * service STAYS UP, its notice says a call is keeping CIRIS awake, and
  * [afterSleep] asks again after another grace, for as long as the call lasts
  * (a 40 minute call is 80 graces). The count returns to zero by itself when the
  * call ends, so the node sleeps within one grace of that. On ciris-server
@@ -93,11 +94,7 @@ object NodeLifecycle : DefaultLifecycleObserver {
 
     private const val SKIPPED_CALL_LIVE = "call_live"
 
-    /** The ongoing notification's text: in use, and while the node is asleep in the background. */
-    const val STATUS_RUNNING = "CIRIS running"
-    const val STATUS_ASLEEP = "CIRIS is asleep"
-
-    /** The ongoing notification's text while a call holds the sleep off. */
+    /** What the service's notice says while a call holds the sleep off. At any other time it says nothing. */
     const val STATUS_CALL_JOINED = "A call is keeping CIRIS awake"
     const val STATUS_CALL_RINGING = "An incoming call is keeping CIRIS awake"
 
@@ -152,7 +149,7 @@ object NodeLifecycle : DefaultLifecycleObserver {
         }
         ensureServiceRunning("onStart")
         PythonRuntimeService.holdMulticast(true)
-        PythonRuntimeService.showStatus(STATUS_RUNNING)
+        PythonRuntimeService.appInUse(true)
     }
 
     override fun onResume(owner: LifecycleOwner) {
@@ -165,9 +162,10 @@ object NodeLifecycle : DefaultLifecycleObserver {
         isAppInForeground = false
         backgroundedAtMs = System.currentTimeMillis()
         val graceMs = graceMs()
+        // At once: Android lets a service become a foreground service only within seconds of the app being left.
+        PythonRuntimeService.appInUse(false)
         if (sleepEnabled()) {
             Log.i(TAG, "App in the background - callback grace started: the node sleeps in ${graceMs / 1000}s unless the app returns")
-            PythonRuntimeService.showStatus("CIRIS sleeps in ${graceMs / 1000}s (finishing sign-in or purchase)")
         } else {
             Log.i(TAG, "App in the background - TEST_MODE build: the node stays awake (set $PROP_SLEEP_IN_BACKGROUND=true to sleep after ${graceMs / 1000}s)")
         }
@@ -230,18 +228,17 @@ object NodeLifecycle : DefaultLifecycleObserver {
             sleepSent = false
             val inBackgroundS = (System.currentTimeMillis() - backgroundedAtMs) / 1000
             Log.i(TAG, "A call holds the sleep off (joined=${call.joined} ringing=${call.ringing}, ${inBackgroundS}s in the background) - the node stays awake and the service stays up; asking again in ${graceMs() / 1000}s")
-            PythonRuntimeService.showStatus(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)
+            PythonRuntimeService.noticeSays(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)
             startGrace(graceMs())
             return
         }
-        // The service is NOT stopped: it is what keeps this process, and so the resume. Only its text changes.
+        // The service is NOT stopped: it is what keeps this process, and so the resume. A call it named is over.
+        PythonRuntimeService.noticeSays(null)
         if (slept(result)) {
             Log.i(TAG, "The node is asleep - the foreground service stays up (it keeps this process, so the return is a resume)")
-            PythonRuntimeService.showStatus(STATUS_ASLEEP)
             PythonRuntimeService.holdMulticast(false)
         } else {
             Log.w(TAG, "The node did not go to sleep ($result) - the foreground service stays up, the node is taken to be awake")
-            PythonRuntimeService.showStatus(STATUS_RUNNING)
         }
     }
 

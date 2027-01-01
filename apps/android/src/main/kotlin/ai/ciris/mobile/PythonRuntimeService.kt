@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.CancellationException
@@ -31,17 +32,24 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Foreground service that starts the CIRIS Python runtime and keeps the process
- * in the foreground class: while the app is in use, through the 30-second
- * callback grace after it is backgrounded, AND WHILE THE NODE IS ASLEEP after
- * that (Eric, 2026-12-13: "Keep service, quiet").
+ * The service that starts the CIRIS Python runtime and keeps its process once
+ * the app is left: through the 30-second callback grace, AND WHILE THE NODE IS
+ * ASLEEP after that (Eric, 2026-12-13: "Keep service, quiet").
+ *
+ * A NOTICE ONLY WHILE THE APP IS NOT IN USE (Eric, 2027-01-01, on the lines it
+ * showed: "These notifications are annoying"). Android demands a notice from a
+ * foreground service and from nothing else. An app on the screen is kept
+ * without one, so while it is there this is an ordinary started service with
+ * no notice ([appInUse]), and it becomes a foreground service at the moment the
+ * app is left, which Android allows then. The notice is one silent line that
+ * says "CIRIS" and no more, and Android is asked to hold it back for the first
+ * seconds, so that a short look at another app need not bring it.
  *
  * The grace, the node's sleep at the end of it and the wake on return are
  * [NodeLifecycle]'s, which is process-scoped. Nothing in this app stops this
  * service in the background: stopped, the process became a cached one that
  * Android froze and, two minutes later, killed, and reopening the app was a
- * cold start. While the node sleeps the notification says so
- * ([NodeLifecycle.STATUS_ASLEEP]) on the same silent, low-importance channel.
+ * cold start.
  *
  * ANDROID'S OWN LIMIT. This is a `dataSync` foreground service, and from
  * Android 15 the system allows that kind 6 hours in 24 (the count starts again
@@ -132,10 +140,20 @@ class PythonRuntimeService : Service() {
             return null
         }
 
-        /** Update the ongoing notification's text, when the service is running. */
-        fun showStatus(text: String) {
+        /**
+         * The app is on the screen, and this service needs no notice; or it was left, and only a foreground
+         * service keeps the process now. Main thread; a no-op when the service is not running.
+         */
+        fun appInUse(inUse: Boolean) {
             val service = instance ?: return
-            if (isRunning) service.updateNotification(text)
+            if (!isRunning) return
+            if (inUse) service.takeAwayNotice() else service.showNotice()
+        }
+
+        /** What the notice says beside "CIRIS": only that a call goes on. Main thread. */
+        fun noticeSays(text: String?) {
+            val service = instance ?: return
+            if (isRunning && !NodeLifecycle.isAppInForeground) service.showNotice(text)
         }
     }
 
@@ -193,7 +211,8 @@ class PythonRuntimeService : Service() {
         Log.i(TAG, "Service starting")
 
         try {
-            startForeground(NOTIFICATION_ID, createNotification("Starting CIRIS..."))
+            // Whoever started it with startForegroundService has to see this call, also with the app on the screen.
+            startForeground(NOTIFICATION_ID, createNotification(null))
         } catch (e: IllegalStateException) {
             // ForegroundServiceStartNotAllowedException (API 31+) extends
             // IllegalStateException: the app is no longer in the foreground by the
@@ -204,6 +223,7 @@ class PythonRuntimeService : Service() {
         }
         isRunning = true
         stoppedByTimeLimit = false
+        if (NodeLifecycle.isAppInForeground) takeAwayNotice()
         acquireMulticastLock()
 
         startRuntime()
@@ -220,13 +240,11 @@ class PythonRuntimeService : Service() {
                 awaitRoom()
                 initializePython()
                 startServer()
-                updateNotification(NodeLifecycle.STATUS_RUNNING)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start Python runtime: ${errorForLog(e)}")
                 endedBecause = errorForLog(e)
-                updateNotification("Error: ${e.message}")
             }
         }
     }
@@ -476,7 +494,24 @@ class PythonRuntimeService : Service() {
         }
     }
 
-    private fun createNotification(text: String): Notification {
+    /** The app was left: a foreground service from now on, with its notice. */
+    private fun showNotice(text: String? = null) {
+        try {
+            startForeground(NOTIFICATION_ID, createNotification(text))
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException (API 31+). The runtime goes on in this process, which Android
+            // may now freeze or reclaim as it does any app in the background: the next return may be a cold start.
+            Log.w(TAG, "Android did not let this be a foreground service now (${e.javaClass.simpleName}: ${e.message})")
+        }
+    }
+
+    /** The app is in use: the service goes on without being a foreground service, and the notice goes. */
+    private fun takeAwayNotice() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
+    /** One silent line, which Android is asked to hold back for the first seconds after the app was left. */
+    private fun createNotification(text: String?): Notification {
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
@@ -490,11 +525,9 @@ class PythonRuntimeService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .build()
-    }
-
-    private fun updateNotification(text: String) {
-        val notificationManager = getSystemService(NotificationManager::class.java)
-        notificationManager.notify(NOTIFICATION_ID, createNotification(text))
     }
 }

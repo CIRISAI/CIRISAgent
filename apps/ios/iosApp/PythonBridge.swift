@@ -604,6 +604,9 @@ class ZipExtractor {
         // Use Compression framework for deflate decompression
         // Note: ZIP uses raw deflate (no zlib header), so we use COMPRESSION_ZLIB with skip
 
+        // An empty file can be deflated too, and there is nothing to get out of it. Refusing it ended the start of 3.1.4.
+        guard expectedSize > 0 else { return Data() }
+
         let destinationBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: expectedSize)
         defer { destinationBuffer.deallocate() }
 

@@ -17,6 +17,7 @@ from ciris_engine.logic.utils.localization import (
     get_preferred_language,
     get_string,
     preload_languages,
+    supported_locales,
 )
 
 
@@ -112,21 +113,9 @@ class TestGetLocalizer:
 class TestAvailableLanguages:
     """Tests for get_available_languages function."""
 
-    def test_returns_list(self):
-        """Test that available languages returns a list."""
-        languages = get_available_languages()
-        assert isinstance(languages, list)
-
-    def test_english_available(self):
-        """Test that English is always available."""
-        languages = get_available_languages()
-        assert "en" in languages
-
-    def test_multiple_languages(self):
-        """Test that multiple languages are available."""
-        languages = get_available_languages()
-        # We know we have at least en, es, fr, am, etc.
-        assert len(languages) >= 5
+    def test_they_are_those_of_the_manifest(self):
+        """Until 3.1.6 there were 59 of them: the files of emergency numbers beside the texts counted too."""
+        assert get_available_languages() == sorted(supported_locales())
 
 
 class TestLanguageMeta:

@@ -1,6 +1,6 @@
 """The desktop/mobile app's automation server, as CIRISHarness's `Screen` port (ciris_harness.harness_ports.Screen).
 
-The agent's app IS the CIRISClient app (the uber-jar vendored into ciris_engine/desktop_app/), so its automation
+The agent's app IS the CIRISClient app (the uber-jar in the installed ciris-client), so its automation
 server is CIRISClient's: the same routes and the same test tags. This is a synchronous, standard-library driver for
 those routes, shaped like CIRISClient's testing/driver.py (TestAutomationServer), which the harness's card runner
 drives through: `tree`, `click`, `input`, `scroll_to`, `inject_file`, `screen`, `state`, plus the waits the agent's

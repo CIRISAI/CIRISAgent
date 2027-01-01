@@ -1,0 +1,84 @@
+name: Registered install
+
+# After a version was registered on the three nodes (register-builds.yml): a fresh install of it from PyPI, started as
+# people start it, has to find every file as it was registered, and with one file changed exactly that one
+# (tools/release/registered_install.py). Only reads from the nodes; the agent's own node dials no one.
+#
+# Started by hand, or by pushing a throwaway branch registered-install/<version> while this file is not on main.
+
+run-name: fresh install of ${{ inputs.version || github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "the registered version, as on PyPI (3.1.5)"
+        required: true
+        type: string
+  push:
+    branches: ['registered-install/**']
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      CIRIS_TRACE_RUN_KIND: qa
+      PYTHONUTF8: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: checkout
+          sparse-checkout: |
+            tools/release
+            tools/qa_runner
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install it from PyPI, into a Python of its own
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=${VERSION##*/}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $version"; exit 1; }
+          python -m venv "$RUNNER_TEMP/fresh"
+          py="$RUNNER_TEMP/fresh/bin/python"; [ -e "$py" ] || py="$RUNNER_TEMP/fresh/Scripts/python.exe"
+          "$py" -m pip install --quiet "ciris-agent==$version"
+          "$py" -m pip list 2>/dev/null | grep -i ciris
+          # The two scripts alone: with the checkout in reach, Python would import the engine from there.
+          mkdir "$RUNNER_TEMP/scripts"
+          cp checkout/tools/release/registered_install.py checkout/tools/qa_runner/two_places_agent.py "$RUNNER_TEMP/scripts/"
+          rm -rf checkout
+          echo "PY=$py" >> "$GITHUB_ENV"
+
+      - name: Start it twice and read its own file check
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          "$PY" "$RUNNER_TEMP/scripts/registered_install.py" --out "$RUNNER_TEMP/looked" | tee "$RUNNER_TEMP/said.txt"
+          { echo '```'; cat "$RUNNER_TEMP/said.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: What the agent wrote, if it is not as it should be
+        if: failure()
+        shell: bash
+        run: |
+          cat "$RUNNER_TEMP/said.txt" || true
+          for run in as-installed one-changed; do
+            echo "=== $run"
+            grep -h -E '\[attestation\]|ciris_verify_core::(registry|unified)' "$RUNNER_TEMP/looked/$run"/home/logs/*.log | cut -c1-700 | tail -40 || true
+            tail -15 "$RUNNER_TEMP/looked/$run/agent.txt" || true
+          done

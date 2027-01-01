@@ -142,29 +142,6 @@ class TestBaseVisionHelper:
         result = helper.base64_to_image_content("", "image/png")
         assert result is None
 
-    @pytest.mark.asyncio
-    async def test_url_to_image_content(self, helper):
-        """Test URL to ImageContent conversion."""
-        url = "https://example.com/image.jpg"
-
-        # Mock aiohttp response
-        mock_response = AsyncMock()
-        mock_response.status = 200
-        mock_response.headers = {"Content-Type": "image/jpeg"}
-        mock_response.read = AsyncMock(return_value=b"fake image data")
-
-        mock_session = AsyncMock()
-        mock_session.get = AsyncMock(return_value=AsyncMock(__aenter__=AsyncMock(return_value=mock_response)))
-
-        with patch(
-            "aiohttp.ClientSession",
-            return_value=AsyncMock(__aenter__=AsyncMock(return_value=mock_session), __aexit__=AsyncMock()),
-        ):
-            result = await helper.url_to_image_content(url)
-
-        # Result may be None if the mock doesn't work perfectly, but shouldn't raise
-        # In real usage, this would return an ImageContent
-
     def test_build_multimodal_message_no_images(self, helper):
         """Test building LLM message without images."""
         from ciris_engine.schemas.services.llm import LLMMessage

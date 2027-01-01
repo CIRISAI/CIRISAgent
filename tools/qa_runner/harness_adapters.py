@@ -500,8 +500,8 @@ class AgentDesktopHost:
                 raise LegFailed(f"exit {rc}: {' '.join(argv)}: {_tail(log)}")
         facts = _installed_facts(paths.python, timeout_s=max(10.0, deadline - time.monotonic()))
         if not facts.jar:
-            raise LegFailed(f"{wheel.name} installed no CIRIS-*.jar in ciris_engine/desktop_app/: the build vendors "
-                            "it before the wheel (tools/dev/harness_build.py wheel)")
+            raise LegFailed(f"{wheel.name} with ciris-client {facts.client} has no desktop app here: "
+                            "ciris_engine.desktop_launcher.find_desktop_jar() found none")
         leg.vars.update({"agent_python": str(paths.python), "agent_jar": facts.jar, "harness_python": sys.executable})
         leg.info.update({"agent_wheel": wheel.name, "jar": Path(facts.jar).name, "ciris-agent": facts.agent,
                          "ciris-server": facts.server, "ciris-client": facts.client,

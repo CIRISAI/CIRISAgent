@@ -242,8 +242,8 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
         assert capabilities.metadata is not None
         assert capabilities.metadata.adapter == "core_tools"  # Updated from "secrets" to "core_tools"
         assert (
-            capabilities.metadata.tool_count == 7
-        )  # Now includes ticket tools: update_ticket, get_ticket, defer_ticket
+            capabilities.metadata.tool_count == 10
+        )  # secrets 2, guidance 1, tickets 4, reminders 3
 
     @pytest.mark.asyncio
     async def test_tool_info_methods(self, secrets_tool_service):
@@ -256,7 +256,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
         # rather than a bare count — a count tells you a number changed but not
         # which tool appeared or vanished, and a tool silently disappearing from
         # this service is exactly the failure worth catching.
-        assert len(tools) == 7
+        assert len(tools) == 10
         # Secrets tools
         assert "recall_secret" in tools
         assert "update_secrets_filter" in tools
@@ -276,7 +276,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
 
         # Test get_all_tool_info
         all_info = await secrets_tool_service.get_all_tool_info()
-        assert len(all_info) == 7  # 3 secrets tools + 4 ticket tools (#938 create_ticket channel)
+        assert len(all_info) == 10  # 3 secrets tools, 4 ticket tools, 3 for reminders
 
     @pytest.mark.asyncio
     async def test_parameter_validation_methods(self, secrets_tool_service):
@@ -368,7 +368,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
         # rather than a bare count — a count tells you a number changed but not
         # which tool appeared or vanished, and a tool silently disappearing from
         # this service is exactly the failure worth catching.
-        assert len(tools) == 7  # 3 secrets tools + 4 ticket tools (#938 create_ticket channel)
+        assert len(tools) == 10  # 3 secrets tools, 4 ticket tools, 3 for reminders
 
         # Test get_tool_schema
         schema = await secrets_tool_service.get_tool_schema("recall_secret")

@@ -82,6 +82,11 @@ def freshness_tail(client_version: str) -> str:
     return ".".join(parts[1:]) if len(parts) > 2 else client_version
 
 
+def is_app_of(jar_name: str, client_version: str) -> bool:
+    """Whether this jar is the desktop app of that client, and not one left over from another."""
+    return jar_name.endswith(f".{freshness_tail(client_version)}.jar")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) not in (3, 4):
         print(f"usage: {argv[0]} <wheel-dir> <dest-dir> [expected-client-version]", file=sys.stderr)
@@ -127,7 +132,7 @@ def main(argv: list[str]) -> int:
 
     if expected:
         tail = freshness_tail(expected)
-        if tail not in os.path.basename(dest):
+        if not is_app_of(os.path.basename(dest), expected):
             print(
                 f"::error::{os.path.basename(dest)} does not carry the pinned client {expected} "
                 f"(looked for {tail!r}) — this is a STALE artifact, not a fresh download"

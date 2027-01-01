@@ -34,9 +34,11 @@ def nodes(monkeypatch, tree, tmp_path_factory):
     state = Nodes()
     state.rows = {}
     state.held, state.sent = {}, []  # node -> (files, seconds); the argv of every send
+    state.asked = []  # every address that was asked, in order
     files = rb.tree_hashes(tree)
 
     def call(url, body=None):
+        state.asked.append(url)
         node = next(n for n in rb.NODES if url.startswith(n))
         if url.endswith("/health"):
             return 200, {"version": state.version[node]}
@@ -83,16 +85,41 @@ def test_a_dry_run_sends_nothing(nodes, tree):
     assert nodes.sent == [] and nodes.held == {}
 
 
+def test_a_dry_run_asks_every_node_what_a_real_run_asks(nodes, tree):
+    """Its version, its own draft of the row, the rows it holds and the build that stands there."""
+    go(tree, send=False)
+    for node in rb.NODES:
+        asked = [url.removeprefix(node) for url in nodes.asked if url.startswith(node)]
+        assert asked == [
+            "/health",
+            "/v1/builds/draft",
+            f"/v1/builds/ciris-agent/{V}?target=python-source-tree",
+            f"/v1/builds/{V}?project=ciris-agent&target=python-source-tree",
+        ]
+
+
+def test_a_dry_run_says_which_nodes_would_get_the_row(nodes, tree, capsys):
+    nodes.held[rb.NODES[1]] = (rb.tree_hashes(tree), MADE)
+    go(tree, send=False)
+    said = capsys.readouterr().out
+    assert f"{rb.NODES[1]}: already stands" in said
+    for node in (rb.NODES[0], rb.NODES[2]):
+        assert f"{node}: asked, and nothing speaks against the row" in said
+    assert "nothing sent (2 of 3 would get the row)" in said
+    assert nodes.sent == []
+
+
 def test_every_node_gets_the_same_row(nodes, tree):
     go(tree)
     assert [a[a.index("--server") + 1] for a in nodes.sent] == list(rb.NODES)
     assert len({a[a.index("--asserted-at") + 1] for a in nodes.sent}) == 1
 
 
-def test_one_old_node_stops_it_before_anything_is_sent(nodes, tree):
+@pytest.mark.parametrize("send", [False, True])
+def test_one_old_node_stops_it_before_anything_is_sent(nodes, tree, send):
     nodes.version[rb.NODES[2]] = "0.7.5"
     with pytest.raises(rb.RegisterError, match="0.7.5"):
-        go(tree)
+        go(tree, send)
     assert nodes.sent == []
 
 
@@ -110,10 +137,11 @@ def test_a_build_that_stands_is_not_sent_again(nodes, tree):
     assert nodes.sent == []
 
 
-def test_other_files_under_the_same_version_are_refused(nodes, tree):
+@pytest.mark.parametrize("send", [False, True])
+def test_other_files_under_the_same_version_are_refused(nodes, tree, send):
     nodes.held[rb.NODES[0]] = ({"ciris_engine/a.py": "sha256:" + "0" * 64}, MADE)
     with pytest.raises(rb.RegisterError, match="already holds another"):
-        go(tree)
+        go(tree, send)
     assert nodes.sent == []
 
 
@@ -126,11 +154,14 @@ def test_another_key_stops_it_even_in_a_dry_run(nodes, tree, send):
     assert nodes.sent == []
 
 
+@pytest.mark.parametrize("send", [False, True])
 @pytest.mark.parametrize("lost", ["HEAD", "STANDS_ON"])
-def test_a_node_on_another_trust_root_stops_it_before_anything_is_sent(nodes, tree, lost):
-    nodes.payload[rb.NODES[2]] = nodes.payload[rb.NODES[2]].replace(getattr(rb, lost), "90" * 32)
+def test_a_node_on_another_trust_root_stops_it_before_anything_is_sent(nodes, tree, lost, send):
+    """In a dry run too. On 2026-12-31 the nodes had moved to the trust root's version 2; the dry run for 3.1.5 asked
+    no node and passed, and the run the owner then approved was the first to find it."""
+    nodes.payload[rb.NODES[2]] = nodes.payload[rb.NODES[2]].replace(getattr(rb, lost), "ab" * 32)
     with pytest.raises(rb.RegisterError, match="out of date"):
-        go(tree)
+        go(tree, send)
     assert nodes.sent == []
 
 

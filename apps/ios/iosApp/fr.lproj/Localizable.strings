@@ -1,0 +1,3 @@
+/* Made by client/tools/gen_ios_push.py from the locale bundles. The server names these keys. */
+"push_wake_title" = "CIRIS";
+"push_wake_body" = "Du nouveau dans CIRIS";

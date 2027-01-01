@@ -26,12 +26,16 @@ spec.loader.exec_module(module)
 pytest_testnodedown = module.pytest_testnodedown
 """
 
+#: A worker is killed once, as the system does when memory runs out. xdist gives the test that was running to another
+#: worker, where it passes. (One that kills every worker ends the run at the third, whatever is left then.)
 SUITE = """
 import os, signal, pathlib, pytest
 
 @pytest.mark.parametrize("i", range(120))
 def test_a(i):
-    if i == 60:
+    killed = pathlib.Path(__file__).with_name("killed")
+    if i == 60 and not killed.exists():
+        killed.touch()
         os.kill(os.getpid(), signal.SIGKILL)
 """
 
@@ -63,6 +67,6 @@ def test_the_run_goes_on_and_says_who_died_and_how(tmp_path: Path) -> None:
     )
     said = run.stdout + run.stderr
     assert run.returncode == 1, said[-3000:]
-    assert re.search(r"119 passed", said), said[-3000:]
+    assert re.search(r"1 failed, 120 passed", said), said[-3000:]
     assert "crashed while running" in said, said[-3000:]
     assert re.search(r"\[dead worker\] gw\d+: ended by SIGKILL; .*GB", said), said[-3000:]

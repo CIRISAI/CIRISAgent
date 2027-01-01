@@ -4,9 +4,12 @@
     tools/build_release_aab.sh              look, fetch, build, verify
     tools/build_release_aab.sh --check      only look whether everything is here
     tools/build_release_aab.sh --apk        the .apk for the website as well, from the same build
+    tools/build_release_aab.sh --without-push   an app that cannot be woken while it is closed (it says so itself)
 
 It looks for everything it needs before it builds anything, says all that is missing at once, and what to do about each.
-That includes the signing key: its password has to open it, and it has to be the key Google knows for this app. At the end
+That includes the signing key: its password has to open it, and it has to be the key Google knows for this app. And the
+publisher's settings for Google's push service (a google-services.json, never in the repository): without them the app
+is not woken for a call or a message while it is closed, so a store build without them has to be asked for. At the end
 it reads the finished file again: whose signature it carries, its version and build number, and what is inside.
 
 The files are put into dist/android/. Of builds with the same build number Google takes one, and never a second.
@@ -15,6 +18,7 @@ The files are put into dist/android/. Of builds with the same build number Googl
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import io
 import json
@@ -28,7 +32,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 APPS = ROOT / "apps"
@@ -36,6 +40,8 @@ ANDROID = APPS / "android"
 BUILD_GRADLE = ANDROID / "build.gradle"
 WHEELS = ANDROID / "wheels"
 OUTPUTS = ANDROID / "build" / "outputs"
+#: Where apps/android/build.gradle reads the publisher's settings for Google's push service, if the file is there.
+PUSH_SETTINGS = ANDROID / "google-services.json"
 
 #: The certificate Google Play knows for ai.ciris.mobile. It is in every app we have published, so it is no secret.
 SIGNER = "cb47948236f92f989e273cbe3b42c48e82016266dbf8e489886c28f8a7b2aebc"
@@ -49,6 +55,14 @@ FREE_GB = 12
 NDK = "27.0.12077973"
 
 _PASSWORD_VARIABLE = "CIRIS_ANDROID_RELEASE_PASSWORD_FOR_KEYTOOL"
+
+
+class Push(NamedTuple):
+    """The publisher's settings for Google's push service: where the file lies, and what of it is looked for again."""
+
+    file: Path
+    app_id: str
+    project: str
 
 
 class Missing(NamedTuple):
@@ -214,6 +228,69 @@ def key_problem(java: Path) -> Optional[Missing]:
     return None
 
 
+def push_settings(without: bool) -> Tuple[Optional[Push], Optional[Missing]]:
+    """The publisher's google-services.json for this app, or what is missing. It is never in the repository.
+
+    Without it the app is built all the same: it has no push source then, asks Google nothing, and tells the person
+    that a closed phone is not told of calls and messages. Right for a try; for the store somebody has to have
+    decided it, so it is asked for with --without-push. Then the file must not lie in the checkout either, because
+    the build takes it wherever it finds it.
+    """
+    if without:
+        if PUSH_SETTINGS.is_file():
+            return None, Missing(
+                f"--without-push, but {PUSH_SETTINGS} is there and the build would take it",
+                "move it out of the checkout, or build without --without-push",
+            )
+        return None, None
+    named = os.environ.get("CIRIS_GOOGLE_SERVICES_PATH")
+    places = [Path(named)] if named else [PUSH_SETTINGS, Path.home() / "ciris-google-services.json"]
+    found = next((place for place in places if place.is_file()), None)
+    if found is None:
+        return None, Missing(
+            "Google's push settings for the app: no google-services.json at " + " or ".join(str(p) for p in places),
+            "copy the publisher's file there (it is not in the repository), or name its place in "
+            "CIRIS_GOOGLE_SERVICES_PATH. --without-push builds an app that is not woken while it is closed",
+        )
+    try:
+        settings = json.loads(found.read_text(encoding="utf-8"))
+        ours = [c for c in settings["client"] if c["client_info"]["android_client_info"]["package_name"] == PACKAGE]
+        if not ours:
+            return None, Missing(
+                f"{found} names no app {PACKAGE}", "it is another app's file: take the publisher's one for this app"
+            )
+        push = Push(found, str(ours[0]["client_info"]["mobilesdk_app_id"]), str(settings["project_info"]["project_id"]))
+        # The four values the build writes into the app. One that is empty would make an app that asks with nothing.
+        if not all(
+            (
+                push.app_id,
+                push.project,
+                settings["project_info"]["project_number"],
+                ours[0]["api_key"][0]["current_key"],
+            )
+        ):
+            raise KeyError("an empty value")
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        return None, Missing(
+            f"{found} cannot be read as Google's push settings ({type(exc).__name__})",
+            "download it again from the Firebase console of the publisher's project",
+        )
+    return push, None
+
+
+@contextlib.contextmanager
+def push_settings_in_place(push: Optional[Push]) -> Iterator[None]:
+    """For the time of the build, the settings lie where Gradle reads them. What this put there, it takes away again."""
+    put = push is not None and push.file.resolve() != PUSH_SETTINGS.resolve()
+    if put and push is not None:
+        shutil.copyfile(push.file, PUSH_SETTINGS)
+    try:
+        yield
+    finally:
+        if put:
+            PUSH_SETTINGS.unlink(missing_ok=True)
+
+
 def _fingerprint(keytool_says: str) -> str:
     found = re.search(r"SHA-?256:\s*((?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2})", keytool_says)
     return found.group(1).replace(":", "").lower() if found else ""
@@ -301,6 +378,29 @@ def left_overs(pins: Pins) -> List[Missing]:
     return out
 
 
+def unpublished(pins: Pins) -> List[Missing]:
+    """The pinned packages PyPI has nothing of for this app. Gradle takes them from there, and says so only on the way."""
+    missing: List[Missing] = []
+    for package, version, for_this_app in (
+        ("ciris-client", pins.client, "-none-any.whl"),
+        ("ciris-server", pins.server, "-android_"),
+    ):
+        try:
+            files = published_wheels(package, version)
+        except urllib.error.HTTPError as refused:
+            if refused.code != 404:
+                raise
+            files = {}
+        if not any(for_this_app in name for name in files):
+            missing.append(
+                Missing(
+                    f"{package} {version} on PyPI, in the form this app needs",
+                    "requirements.txt pins it, and it is not published yet: wait for it, its release may still be running",
+                )
+            )
+    return missing
+
+
 def look(pins: Pins) -> Tuple[Optional[Tools], List[Missing]]:
     """Everything the build needs, looked for in one go."""
     missing: List[Missing] = []
@@ -341,7 +441,7 @@ def look(pins: Pins) -> Tuple[Optional[Tools], List[Missing]]:
     free = shutil.disk_usage(ROOT).free / 1e9
     if free < FREE_GB:
         missing.append(Missing(f"room on the disk: {free:.0f} GB are free", f"the build needs about {FREE_GB}"))
-    missing += strangers() + left_overs(pins)
+    missing += strangers() + left_overs(pins) + unpublished(pins)
     if java is None or python is None or sdk is None:
         return None, missing
     return Tools(java, python, sdk), missing
@@ -359,7 +459,7 @@ def _attribute(manifest: bytes, name: str) -> str:
     return manifest[start + 1 : start + 1 + manifest[start]].decode("utf-8", "replace")
 
 
-def faults_of(bundle: Path, pins: Pins, java: Path) -> List[str]:
+def faults_of(bundle: Path, pins: Pins, java: Path, push: Optional[Push] = None) -> List[str]:
     """What is wrong with the finished file. Nothing: it can be uploaded."""
     faults: List[str] = []
     told = _run(str(java / "bin" / "keytool"), "-J-Duser.language=en", "-printcert", "-jarfile", str(bundle))
@@ -389,6 +489,12 @@ def faults_of(bundle: Path, pins: Pins, java: Path) -> List[str]:
             foreign = [n for n in added if n not in known]
             if foreign:
                 faults.append(f"it carries files that are not in the repository: {', '.join(foreign[:6])}")
+        # The app's id at Google is one of its string resources when the build found the push settings.
+        resources = z.read("base/resources.pb") if "base/resources.pb" in names else b""
+        if push is not None and push.app_id.encode() not in resources:
+            faults.append("Google's push settings are not inside: this app would not be woken while it is closed")
+        if push is None and b"google_app_id" in resources:
+            faults.append("it carries push settings although it was to be built without them")
         if not any(n.startswith("BUNDLE-METADATA/com.android.tools.build.debugsymbols/") for n in names):
             faults.append("it holds no symbols of its libraries: was the NDK there?")
         common = inside("requirements-common")
@@ -446,6 +552,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--changed", action="store_true", help="build although tracked files are changed (a try, not an upload)"
     )
+    parser.add_argument(
+        "--without-push",
+        action="store_true",
+        help="build without Google's push settings: an app that is not woken while it is closed, and says so",
+    )
     chosen = parser.parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(line_buffering=True)  # what is missing goes to stderr, and comes after this
@@ -457,6 +568,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     print(f"from {commit}")
     tools, missing = look(pins)
+    push, no_push_settings = push_settings(chosen.without_push)
+    missing += [no_push_settings] if no_push_settings else []
     if changed and not chosen.changed:
         missing.append(
             Missing(
@@ -477,6 +590,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(
         f"Everything is here: Java {tools.java}, Python {tools.python}, Android SDK {tools.sdk}, and the key Google knows."
     )
+    if push is not None:
+        print(f"With Google's push service: the project {push.project}, from {push.file}")
+    else:
+        print("WITHOUT Google's push service (--without-push): this app is not woken while it is closed.")
     if chosen.check:
         return 0
 
@@ -485,13 +602,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     if fetched.returncode:
         raise SystemExit("The client's library could not be fetched; nothing was built.")
-    build(tools, chosen.apk)
+    with push_settings_in_place(push):
+        build(tools, chosen.apk)
 
     bundle = OUTPUTS / "bundle" / "release" / "android-release.aab"
     mapping = OUTPUTS / "mapping" / "release" / "mapping.txt"
     if not bundle.is_file():
         raise SystemExit(f"Gradle says it is done, but {bundle} is not there")
-    faults = faults_of(bundle, pins, tools.java)
+    faults = faults_of(bundle, pins, tools.java, push)
     if subprocess.run(
         [sys.executable, "tools/release/check_r8_mapping.py", str(mapping)], cwd=ROOT, check=False
     ).returncode:

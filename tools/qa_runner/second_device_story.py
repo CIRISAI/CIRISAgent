@@ -261,6 +261,15 @@ def invitations(node: Dev) -> List[str]:
     return sorted(str(i.get("community_id") or i.get("room") or i) for i in held)
 
 
+#: What a node writes when it learns of a contact its person added on another device. It learns in one of two ways, and
+#: whichever is first leaves the other nothing to do: it reads the contact's own row, or (since server 0.7.11) the other
+#: device tells it where the contact's device is.
+CONTACT_LEARNT = (
+    b"recorded a contact added on another device of this person",
+    b"devices: a contact's other device can be reached from here now",
+)
+
+
 class Logs:
     """The device's own node log, from here on."""
 
@@ -274,7 +283,8 @@ class Logs:
         for path in self.files():
             with path.open("rb") as log:
                 log.seek(self.at.get(path, 0) if path.stat().st_size >= self.at.get(path, 0) else 0)
-                if b"recorded a contact added on another device of this person" in log.read():
+                said = log.read()
+                if any(line in said for line in CONTACT_LEARNT):
                     return True
         return False
 

@@ -3,6 +3,9 @@ import UIKit
 
 @main
 struct iosAppApp: App {
+    /// Apple gives this iPhone's push address to the app's delegate and to nobody else.
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var pushDelegate
+
     init() {
         // Catch uncaught Kotlin/Native exceptions that bypass normal error handling.
         // These throw on dispatch queues and kill the process silently — no Python log,

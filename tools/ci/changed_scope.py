@@ -140,7 +140,7 @@ RULES: Tuple[Tuple[str, str], ...] = (
 # Build and Deploy job groups, and the areas that can affect each.
 #   unit    = Type Check, Test (8 shards), Test Summary
 #   backend = Test (persist backend = postgres)
-#   product = Staged QA, Build Wheel (3 + headless), Desktop Payload (5)
+#   product = Staged QA, Build Wheel, Desktop Payload (5)
 #   image   = Build Docker Images
 # The unit tests and the Type Check guards read the docs and both app shells
 # (tests open files under FSD/, docs/, qa_reports/ and apps/), so only
@@ -185,7 +185,7 @@ TEST_PARALLEL_DEFAULT = 4
 PROOF_JOBS: Dict[str, int] = {
     "Test (persist backend = postgres)": 1,
     "Staged QA (": 2,
-    "Build Wheel (": 4,
+    "Build Wheel": 1,
     "Desktop Payload / Desktop Payload (": 5,
 }
 

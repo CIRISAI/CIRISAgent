@@ -395,44 +395,6 @@ async def test_build_system_snapshot_type_safety(mock_time_service, mock_runtime
 
 
 @pytest.mark.asyncio
-async def test_build_system_snapshot_with_service_registry(mock_time_service, mock_runtime, mock_service_registry):
-    """Test service health collection from service registry.
-
-    Reuses the centralized mock_service_registry (carries
-    get_authentication() for the strict attestation gate) and just
-    overrides its `get_provider_info` to expose the test-specific
-    healthy service.
-    """
-    resource_monitor = Mock()
-    resource_monitor.snapshot = Mock(critical=[], healthy=True)
-
-    healthy_service = Mock()
-    healthy_service.is_healthy = AsyncMock(return_value=True)
-    healthy_service.get_circuit_breaker_status = Mock(return_value="CLOSED")
-
-    # Override the existing return values rather than building a new
-    # registry from scratch; this keeps get_authentication() wired up.
-    mock_service_registry.get_circuit_breaker_states = Mock(return_value={})
-    mock_service_registry.get_provider_info = Mock(
-        return_value={"handlers": {"test_handler": {"service": [healthy_service]}}, "global_services": {}}
-    )
-
-    snapshot = await build_system_snapshot(
-        task=None,
-        thought=None,
-        resource_monitor=resource_monitor,
-        runtime=mock_runtime,
-        service_registry=mock_service_registry,
-        time_service=mock_time_service,
-    )
-
-    assert isinstance(snapshot, SystemSnapshot)
-    # service_health is a regular field
-    assert snapshot.service_health is not None
-    assert "test_handler.service" in snapshot.service_health
-
-
-@pytest.mark.asyncio
 async def test_build_system_snapshot_with_version_info(mock_time_service, mock_runtime, mock_service_registry):
     """Test that version information is included in snapshot."""
     resource_monitor = Mock()

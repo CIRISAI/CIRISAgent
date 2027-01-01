@@ -224,24 +224,10 @@ class ServiceHealthStatus(BaseModel):
 
 ## Service Registry Integration
 
-### Provider Information Schema
-
-```python
-class ServiceProviderInfo(BaseModel):
-    name: str                    # Provider name
-    priority: str                # Priority level name
-    priority_group: int          # Priority group number
-    strategy: str                # Selection strategy
-    capabilities: Optional[Dict] # Provider capabilities
-    metadata: Optional[Dict]     # Provider metadata
-    circuit_breaker_state: Optional[str] # Circuit breaker status
-```
-
 ### Registry Operations
 
 - **update_service_priority()**: Modify provider priority and selection strategy
 - **reset_circuit_breakers()**: Reset failed service circuit breakers
-- **get_circuit_breaker_status()**: Retrieve circuit breaker states
 - **get_service_selection_explanation()**: Get selection algorithm documentation
 
 ## Adapter Management

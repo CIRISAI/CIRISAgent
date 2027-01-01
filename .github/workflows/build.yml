@@ -39,7 +39,7 @@ jobs:
   #
   #   unit     Type Check, Test (8 shards), Test Summary
   #   backend  Test (persist backend = postgres)
-  #   product  Staged QA, Build Wheel (3 + headless), Desktop Payload (5)
+  #   product  Staged QA, Build Wheel, Desktop Payload (5)
   #   image    Build Docker Images
   #
   # A RELEASE BUILD RUNS EVERYTHING, AS BEFORE: a v*-stable tag, a PR whose head
@@ -980,40 +980,19 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Platform-specific wheels: each leg takes its platform's desktop JAR out of
-  # the client's wheel, and setup.py tags the wheel by the JAR's name.
+  # One wheel for every system. Up to 3.1.5 there was one more for Windows, the Mac and Linux each, with a copy of the
+  # desktop app in it. The app comes with ciris-client, which is installed beside ours, and desktop_launcher.py runs that
+  # one: the Mac's wheel had 0.3 MiB left of the 100 that PyPI takes per file, and everybody downloaded the app twice.
   # Runs in parallel with tests; `publish-wheels` is the gate that requires
   # typecheck and every test shard to have passed before any wheel is uploaded.
   build-wheel:
-    name: Build Wheel (${{ matrix.name }})
+    name: Build Wheel
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.product != 'false') }}
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
-    strategy:
-      fail-fast: false  # Don't cancel other builds if one fails/is cancelled
-      # A ceiling, not a cut: three ~1-minute legs.
-      max-parallel: 3
-      matrix:
-        include:
-          # The Mac's wheel is packed on Linux. Nothing of the Mac app is built or
-          # run here, it is only copied, and publish-wheels waits for this leg: on
-          # 2026-12-24 GitHub had no free Apple-silicon machine for hours. Packed
-          # this way from v3.1.1-stable it had the same 1,600 files, byte for byte,
-          # as the wheel a Mac had made.
-          - os: ubuntu-latest
-            name: macOS ARM64
-            tag: macosx_11_0_arm64
-            client: macosx_11_0_arm64  # the platform pip is told to fetch the client for
-          # macOS Intel: built and uploaded manually
-          - os: ubuntu-latest
-            name: Linux x64
-            tag: manylinux2014_x86_64
-          - os: windows-latest
-            name: Windows x64
-            tag: win_amd64
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
 
@@ -1021,65 +1000,6 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Set up Gradle (with distribution + dependency cache)
-        # 2.8.11 Tier 2 CI hardening: setup-gradle@v4 caches the Gradle
-        # distribution itself (the gradle-X.Y-bin.zip download that timed
-        # out post-2.8.10 merge) AND the dependency cache (~/.gradle/caches).
-        # First run on a runner downloads + caches; subsequent runs and
-        # subsequent jobs on the same workflow share the cache.
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
-      - name: Vendor the CIRIS Desktop UberJar from the client wheel
-        # WAS two steps: `./gradlew :shared:desktopTest` and
-        # `./gradlew :desktopApp:packageUberJarForCurrentOS`, plus a freshness
-        # assertion against packageVersion in desktopApp/build.gradle.kts.
-        #
-        # Both modules are gone. The shared client and the desktop app are built
-        # by CIRISAI/CIRISClient; the desktop app ships as the uber-jar inside the
-        # `ciris-client` platform wheel, which `ciris-server` already depends on.
-        # So the jar arrives with `pip install` and is copied into
-        # ciris_engine/desktop_app/ -- exactly where the gradle build used to put
-        # it. (The Kotlin tests went upstream with the source they cover.)
-        #
-        # The wheel layout is deliberately unchanged: setup.py derives this
-        # wheel's PLATFORM TAG from the bundled jar's filename, MANIFEST.in ships
-        # the directory, and ciris_engine/desktop_launcher.py globs it at runtime.
-        # Sourcing the jar differently is a small change; moving it would have
-        # rewritten all three.
-        #
-        # The freshness check survives in the form that still applies: it can no
-        # longer compare against a local packageVersion, so it asserts the pinned
-        # client version instead. The failure it prevents is unchanged -- a stale
-        # jar shipping as fresh, reaching users as "Node is vX - app built for Y".
-        shell: bash
-        env:
-          FOR: ${{ matrix.client }}
-        run: |
-          set -euo pipefail
-          CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
-          [ -n "$CLIENT_VERSION" ] || { echo "::error::no ciris-client== pin in requirements.txt"; exit 1; }
-
-          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps ${FOR:+--only-binary=:all: --platform "$FOR"} -d /tmp/clientwheel
-          # The freshness assertion lives in the script: upstream names the jar
-          # for its own product version (client 0.5.192 -> CIRIS-*-1.5.192.jar),
-          # so a naive "does the filename contain 0.5.192" check fails on every
-          # correct build. The script compares the shared minor.patch tail.
-          python tools/dev/vendor_desktop_jar.py /tmp/clientwheel ciris_engine/desktop_app "$CLIENT_VERSION"
-          ls -lh ciris_engine/desktop_app/
-
-      # NOTE: JRE bundling removed to keep wheel size under PyPI's 100MB limit.
-      # The desktop JAR (~60MB) is included; users must have Java 17+ installed.
-      # The CLI provides platform-specific installation instructions if Java
-      # is not found (see ciris_engine/desktop_launcher.py).
 
       - name: Install build tools
         run: |
@@ -1090,34 +1010,27 @@ jobs:
         run: |
           python -m build --wheel
           ls -lh dist/
-        shell: bash
 
       - name: The wheel ships LF text (hashes are of the LF bytes)
-        shell: bash
         run: |
           python tools/dev/check_wheel_line_endings.py dist/*.whl
           python tools/dev/check_wheel_against_tree.py dist/*.whl
           python tools/release/pypi_room.py dist/*.whl
 
-      - name: Check wheel contents
+      - name: It is for every system, without a copy of the desktop app
         run: |
-          WHEEL_FILE=$(ls dist/*.whl)
-          echo "Wheel: $WHEEL_FILE"
-          [[ "$WHEEL_FILE" == *-${{ matrix.tag }}.whl ]] || { echo "::error::this leg makes the wheel for ${{ matrix.tag }}"; exit 1; }
-          # Python's zipfile, not unzip: GitHub's Windows images do not always carry unzip.
-          python - "$WHEEL_FILE" <<'PY'
+          python - dist/*.whl <<'PY'
           import sys, zipfile
-          names = zipfile.ZipFile(sys.argv[1]).namelist()
-          jars = [n for n in names if n.endswith(".jar")]
-          print("\n".join(jars) if jars else "WARNING: No JAR found in wheel!")
-          print(f"Total files: {len(names)}")
+          wheels = sys.argv[1:]
+          jars = [name for wheel in wheels for name in zipfile.ZipFile(wheel).namelist() if name.endswith(".jar")]
+          if len(wheels) != 1 or not wheels[0].endswith("-py3-none-any.whl") or jars:
+              sys.exit(f"::error::expected one py3-none-any wheel without a .jar, got {wheels} with {jars}")
           PY
-        shell: bash
 
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v6
         with:
-          name: wheel-${{ matrix.tag }}
+          name: wheel-any
           path: dist/*.whl
           retention-days: 30
 
@@ -1126,8 +1039,7 @@ jobs:
   # server + client installed from a hash-locked payload.lock. ciris-server's
   # per-OS shells (Inno now, dmg/deb next) unpack it into the install prefix;
   # the agent owns this half (agreed 2026-11-27). Unsigned for now (Eric,
-  # 2026-11-27). Each leg builds its own agent wheel with its own target's
-  # desktop JAR, so macos-x86_64 does not depend on the hand-built Intel wheel.
+  # 2026-11-27). The desktop app is the one in the target's ciris-client wheel.
   # linux-aarch64 is headless: ciris-client ships no aarch64 desktop wheel.
   #
   # Not on a stable tag: there desktop-installers (below) builds the payloads
@@ -1156,51 +1068,13 @@ jobs:
       agent_ref: ${{ github.ref_name }}
       # The installer files of the server this release pins, not those on its main: those were older, and the installers
       # of 3.1.1 to 3.1.3 lack what the Mac says when it asks for the local network. check_version_alignment.py compares it.
-      server_ref: v0.7.11
+      server_ref: v0.7.13
       # The Windows installer and its uninstaller, as CIRIS L3C. The `windows-signing` environment asks the owner first:
       # the Windows job waits for that, and with it the installers' way onto the release.
       sign: true
     permissions:
       contents: read
       id-token: write   # lets the installer job log in to Azure by OIDC
-
-  # Headless wheel (no desktop JAR) for server-only deployments.
-  # Tagged py3-none-any so it's a universal fallback.
-  build-wheel-headless:
-    name: Build Wheel (Headless)
-    needs: scope
-    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.product != 'false') }}
-    # Runs in parallel with tests; gated downstream by `publish-wheels`.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Install build tools
-        run: |
-          pip install --upgrade pip
-          pip install build wheel
-
-      - name: Build headless wheel (no JAR)
-        run: |
-          # Ensure no JAR or bundled JRE is present so setup.py produces py3-none-any
-          rm -rf ciris_engine/desktop_app/*.jar ciris_engine/desktop_app/jre
-          python -m build --wheel
-          ls -lh dist/
-
-      - name: Upload wheel artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: wheel-headless
-          path: dist/*.whl
-          retention-days: 30
 
   # The tag is the release's source of truth, and it must agree with the code.
   # Every publishing job needs this AND repeats the tag condition in its own
@@ -1280,12 +1154,12 @@ jobs:
   publish-wheels:
     name: Publish Wheels
     # Choke point gating all release-side jobs: the release gate must have
-    # passed, tests must have passed AND all wheels must have built.
+    # passed, tests must have passed AND the wheel must have built.
     # register-build / deploy / android-release transitively depend on this
     # through their `needs` chains.
     # The tests themselves, not `test-summary`: that job only works out statistics, and its coverage report held the
     # upload of 3.1.1 for an hour with every test green (2026-12-23).
-    needs: [release-gate, typecheck, test, build-wheel, build-wheel-headless]
+    needs: [release-gate, typecheck, test, build-wheel]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1299,14 +1173,13 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Download all wheel artifacts
+      - name: Download the wheel
         uses: actions/download-artifact@v7
         with:
-          pattern: wheel-*
+          name: wheel-any
           path: dist/
-          merge-multiple: true
 
-      - name: List all wheels
+      - name: List it
         run: ls -lh dist/*.whl
 
       - name: Install build tools
@@ -1321,18 +1194,10 @@ jobs:
         run: |
           # NO continue-on-error: a 2.7.4 incident hid the PyPI project-size
           # quota rejection (`400 Project size too large`) behind a green
-          # build for two releases — only the 9.2 MB headless wheel made
-          # it to PyPI, the three platform-specific wheels (~65-70 MB each)
-          # were silently dropped, and Linux/macOS/Windows desktop installs
-          # got the headless wheel with no JAR. If twine fails now, this
-          # step fails — visible in CI, not buried.
-          #
-          # The room is counted before the first file, and the plain wheel goes
-          # up LAST: pip gives it to every platform that finds no wheel of its
-          # own, so it must not be there before they are.
+          # build for two releases. If twine fails now, this step fails:
+          # visible in CI, not buried. The room is counted before the upload.
           python3 tools/release/pypi_room.py dist/*.whl
-          mapfile -t own < <(ls dist/*.whl | grep -v -- '-any\.whl$')
-          python -m twine upload "${own[@]}" dist/*-any.whl --skip-existing --verbose
+          python -m twine upload dist/*.whl --skip-existing --verbose
 
       - name: Build and publish alias packages
         env:
@@ -1777,8 +1642,18 @@ jobs:
           shopt -s nullglob
           # A failed installer leg leaves no dist-installers/ at all; the payloads
           # must still be attached (v2.24.1: ls on the missing dir exited 2).
-          mkdir -p dist-payload dist-installers
+          mkdir -p dist-payload dist-installers mac-unsigned
           ls -lh dist-payload/ dist-installers/
+          # The Mac installers are signed and notarized by hand on the owner's Mac; the certificate stays there (Eric,
+          # 2026-12-31). Until then they are kept off the public page, so that nobody downloads an unsigned one and
+          # nothing public has to be replaced: this run keeps them as its artifacts ciris-installer-macos-*. The signed
+          # ones are added to the release afterwards, with a checksum file of their own.
+          for dmg in dist-installers/*.dmg; do mv -- "$dmg" mac-unsigned/; done
+          waiting=(mac-unsigned/*)
+          if [ ${#waiting[@]} -gt 0 ]; then
+            { echo "### Mac installers to be signed by hand (not on the release page)"; echo '```'
+              (cd mac-unsigned && sha256sum -- *); echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           installers=(dist-installers/*)
           if [ ${#installers[@]} -gt 0 ]; then
             version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"

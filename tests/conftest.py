@@ -217,7 +217,39 @@ os.environ["CIRIS_PREFERRED_LANGUAGE"] = "en"
 # CRITICAL: Override log directory for tests to prevent container interference
 # Tests should NEVER write to the main logs directory that containers use
 os.environ["CIRIS_LOG_DIR"] = "test_logs"
-os.environ["CIRIS_DATA_DIR"] = "test_data"
+
+# A test run has a home of its own, and never asks the machine's TPM.
+#
+# Without CIRIS_HOME the home is looked up from where the process stands: the checkout when it stands in one, and
+# ~/ciris when it does not. A test that changes into its tmp_path and then resolves the home (ensure_ciris_home_env)
+# found ~/ciris, exported it and its data folder for the rest of the worker, and every signer, store and key the later
+# tests made was written into the home of the person at this machine, through the machine's TPM where there is one.
+# (Found 2026-12-31: three test signers in a live data folder, from a run of 2026-12-27 started without CIRIS_HOME.)
+#
+# So the home is pinned here, before anything can look it up. Whoever starts the run may name one (CIRIS_HOME); if
+# nobody does, the run gets a folder that goes away with it. The rest follows what CIRISVerify reads:
+#   CIRIS_DATA_DIR   its key folder, and persist's. Absolute, so that it does not move with the working directory.
+#   XDG_DATA_HOME    otherwise its shared store is ~/.local/share/ciris-verify.
+#   CIRIS_KEY_PATH   wins over CIRIS_DATA_DIR for the agent's own key, so a value from the shell must not come along.
+#   CIRIS_TPM_PLUGIN a path that does not exist keeps the TPM plugin from loading: keys are made as files in the
+#                    home above. (An empty value counts as unset, and a bare name is searched for; hence this one.)
+if not os.environ.get("CIRIS_HOME"):
+    import atexit as _atexit_home
+    import shutil as _shutil_home
+
+    _OWN_TEST_HOME = tempfile.mkdtemp(prefix="ciris-test-home-")
+    os.environ["CIRIS_HOME"] = _OWN_TEST_HOME
+
+    def _remove_own_test_home(path: str = _OWN_TEST_HOME, owner: int = os.getpid()) -> None:
+        if os.getpid() == owner:  # the workers inherit the variable, and only the run's first process made the folder
+            _shutil_home.rmtree(path, ignore_errors=True)
+
+    _atexit_home.register(_remove_own_test_home)
+os.environ["CIRIS_HOME"] = os.path.abspath(os.environ["CIRIS_HOME"])
+os.environ["CIRIS_DATA_DIR"] = os.path.join(os.environ["CIRIS_HOME"], "data")
+os.environ["XDG_DATA_HOME"] = os.path.join(os.environ["CIRIS_HOME"], "xdg-data")
+os.environ.pop("CIRIS_KEY_PATH", None)
+os.environ.setdefault("CIRIS_TPM_PLUGIN", "/nonexistent/libciris_tpm_plugin.so")
 
 # PERFORMANCE: Use tmpfs for all temp files to reduce disk I/O during tests
 # /dev/shm is a RAM-based tmpfs available on most Linux systems
@@ -360,6 +392,7 @@ from tests.fixtures.database import _release_persist_engine, clean_db, test_db  
 from tests.fixtures.dead_worker import pytest_testnodedown  # noqa: E402, F401
 from tests.fixtures.llm_mode import mock_llm_mode, real_llm_mode  # noqa: E402, F401
 from tests.fixtures.mocks import MockRuntime  # noqa: E402
+from tests.fixtures.open_services import open_answers  # noqa: E402, F401
 from tests.fixtures.persist_engine import persist_engine  # noqa: E402, F401
 from tests.fixtures.runtime_control import (  # noqa: E402
     mock_api_runtime_control_service,

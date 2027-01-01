@@ -76,7 +76,7 @@ repos:
       # install (see tools/update_ciris_verify.py for the canonical pattern).
       # Intentionally tracked larger files (allowlisted because there is no
       # better distribution channel today):
-      #   - ciris_engine/data/geo/cities.db (~6 MB) — geo typeahead, shipped in pip wheel
+      #   - ciris_engine/data/geo/cities.dat (~13 MB) — the towns and their names in every language, shipped in pip wheel
       #   - apps/android/wheels/*.whl (~2 MB each) — Android-specific pydantic_core
       #     builds, not available from PyPI
       # If you genuinely need to commit a file larger than 250 KB, justify it
@@ -94,7 +94,7 @@ repos:
         # link to the discussion in the PR description.
         exclude: |
           (?x)^(
-              ciris_engine/data/geo/cities\.db
+              ciris_engine/data/geo/cities\.dat
             | apps/android/wheels/.*\.whl
           )$
 

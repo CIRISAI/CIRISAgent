@@ -10,8 +10,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, List, Optional, Protocol, runtime_checkable
 
-import aiohttp
-
+from ciris_engine.logic.utils.safe_fetch import NotFetched, fetch_file
 from ciris_engine.schemas.runtime.models import ImageContent
 from ciris_engine.schemas.services.llm import (
     ContentBlock,
@@ -27,6 +26,9 @@ logger = logging.getLogger(__name__)
 
 # Maximum image size (20MB default)
 DEFAULT_MAX_IMAGE_SIZE = 20 * 1024 * 1024
+
+# A picture of that size over a slow line
+_DOWNLOAD_SECONDS = 60.0
 
 # Default media type for images
 DEFAULT_IMAGE_MEDIA_TYPE = "image/jpeg"
@@ -104,38 +106,7 @@ class BaseVisionHelper(ABC):
             logger.warning(f"Attachment {attachment.filename} is not an image: {content_type}")
             return None
 
-        # SSRF guard (#941). attachment.url is attacker-controlled: it arrives
-        # on an INBOUND message and is fetched during observation, upstream of
-        # every gate #938 can impose.
-        from ciris_engine.logic.utils.url_guard import validate_url_for_ssrf  # noqa: PLC0415
-
-        is_valid, _ = validate_url_for_ssrf(attachment.url)
-        if not is_valid:
-            logger.warning(f"[SSRF] base_vision: refused to fetch attachment {attachment.filename}")
-            return None
-
-        try:
-            # Download the image
-            async with aiohttp.ClientSession() as session:
-                async with session.get(attachment.url) as response:
-                    if response.status != 200:
-                        logger.error(f"Failed to download image {attachment.filename}: HTTP {response.status}")
-                        return None
-
-                    image_data = await response.read()
-                    base64_data = base64.b64encode(image_data).decode("utf-8")
-
-            return ImageContent(
-                source_type="base64",
-                data=base64_data,
-                media_type=content_type,
-                filename=attachment.filename,
-                size_bytes=len(image_data),
-            )
-
-        except Exception as e:
-            logger.exception(f"Error converting attachment {attachment.filename}: {e}")
-            return None
+        return await self.url_to_image_content(attachment.url, content_type, attachment.filename)
 
     async def url_to_image_content(
         self,
@@ -156,43 +127,19 @@ class BaseVisionHelper(ABC):
         Returns:
             ImageContent object or None if conversion failed
         """
-        # SSRF guard (#941) — same reasoning as the attachment path above.
-        from ciris_engine.logic.utils.url_guard import validate_url_for_ssrf  # noqa: PLC0415
-
-        is_valid, _ = validate_url_for_ssrf(url)
-        if not is_valid:
-            logger.warning("[SSRF] base_vision: refused to fetch image URL")
-            return None
-
+        name = filename or url.split("/")[-1] or "image"
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(url) as response:
-                    if response.status != 200:
-                        logger.error(f"Failed to download image from {url}: HTTP {response.status}")
-                        return None
-
-                    image_data = await response.read()
-
-                    # Check size after download
-                    if len(image_data) > self.max_image_size:
-                        logger.warning(
-                            f"Image from {url} too large: {len(image_data)} bytes (max {self.max_image_size} bytes)"
-                        )
-                        return None
-
-                    base64_data = base64.b64encode(image_data).decode("utf-8")
-
-            return ImageContent(
-                source_type="base64",
-                data=base64_data,
-                media_type=media_type,
-                filename=filename or url.split("/")[-1] or "image",
-                size_bytes=len(image_data),
-            )
-
-        except Exception as e:
-            logger.exception(f"Error downloading image from {url}: {e}")
+            image_data = await fetch_file(url, most_bytes=self.max_image_size, timeout=_DOWNLOAD_SECONDS)
+        except NotFetched as why:
+            logger.warning("The picture %s could not be read: %s", name, why)
             return None
+        return ImageContent(
+            source_type="base64",
+            data=base64.b64encode(image_data).decode("utf-8"),
+            media_type=media_type,
+            filename=name,
+            size_bytes=len(image_data),
+        )
 
     def bytes_to_image_content(
         self,

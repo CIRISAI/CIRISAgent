@@ -143,6 +143,7 @@ class ScheduledTask(BaseModel):
     # A task a person planned: at its hour it becomes a task of its own in their chat
     channel_id: Optional[str] = Field(None, description="Chat the result goes to; None for a timer of the engine")
     user_id: Optional[str] = Field(None, description="Who planned it")
+    timezone: Optional[str] = Field(None, description="Whose clock schedule_cron goes by; the machine's when None")
 
     # Self-deferral tracking
     deferral_count: int = Field(default=0, description="Times agent has self-deferred")
@@ -174,6 +175,7 @@ class ScheduledTaskInfo(BaseModel):
     deferral_count: int = Field(default=0, description="Times agent has self-deferred")
     trigger_prompt: Optional[str] = Field(None, description="What the agent will be told when it is due")
     user_id: Optional[str] = Field(None, description="Who planned it; None for a timer of the engine")
+    timezone: Optional[str] = Field(None, description="Whose clock schedule_cron goes by; the machine's when None")
 
     model_config = ConfigDict(extra="forbid", defer_build=True)
 

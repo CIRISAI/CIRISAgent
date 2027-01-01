@@ -492,10 +492,7 @@ def _proof_jobs() -> List[Dict[str, object]]:
         + [f"Test (shard {i}/8)" for i in range(1, 9)]
         + ["Staged QA (all_1)", "Staged QA (all_2)"]
         + [
-            "Build Wheel (macOS ARM64)",
-            "Build Wheel (Linux x64)",
-            "Build Wheel (Windows x64)",
-            "Build Wheel (Headless)",
+            "Build Wheel",
         ]
         + [
             f"Desktop Payload / Desktop Payload ({t})"
@@ -654,7 +651,6 @@ BUILD_GATES = {
     "staged-qa": "product",
     "build-wheel": "product",
     "build-desktop-payload": "product",
-    "build-wheel-headless": "product",
     "build": "image",
 }
 TAG_ONLY = "startsWith(github.ref, 'refs/tags/v')"
@@ -751,8 +747,8 @@ def test_proof_job_counts_match_the_workflows() -> None:
     payload = _load("desktop-payload.yml")["jobs"]["payload"]
     assert build["test-postgres"]["name"] == "Test (persist backend = postgres)"
     assert build["staged-qa"]["name"].startswith("Staged QA (")
-    assert build["build-wheel"]["name"].startswith("Build Wheel (")
-    assert build["build-wheel-headless"]["name"].startswith("Build Wheel (")
+    assert build["build-wheel"]["name"] == "Build Wheel"
+    assert "strategy" not in build["build-wheel"]
     assert f'{build["build-desktop-payload"]["name"]} / {payload["name"]}'.startswith(
         "Desktop Payload / Desktop Payload ("
     )
@@ -760,7 +756,7 @@ def test_proof_job_counts_match_the_workflows() -> None:
     assert cs.PROOF_JOBS == {
         "Test (persist backend = postgres)": 1,
         "Staged QA (": len(build["staged-qa"]["strategy"]["matrix"]["subset"]),
-        "Build Wheel (": len(build["build-wheel"]["strategy"]["matrix"]["include"]) + 1,
+        "Build Wheel": 1,
         "Desktop Payload / Desktop Payload (": len(payload["strategy"]["matrix"]["include"]),
     }
     # Every job the proof lets a main push skip is one the proof checked.
@@ -769,7 +765,6 @@ def test_proof_job_counts_match_the_workflows() -> None:
         "test-postgres",
         "staged-qa",
         "build-wheel",
-        "build-wheel-headless",
         "build-desktop-payload",
     }
 

@@ -7,6 +7,7 @@ so it can be loaded dynamically via RuntimeAdapterManager.load_adapter().
 
 import asyncio
 import logging
+import os
 from typing import Any, List, Optional
 
 from ciris_engine.logic.adapters.base import Service
@@ -15,7 +16,7 @@ from ciris_engine.schemas.adapters import AdapterServiceRegistration
 from ciris_engine.schemas.runtime.adapter_management import AdapterConfig, RuntimeAdapterStatus
 from ciris_engine.schemas.runtime.enums import ServiceType
 
-from .service import WeatherToolService
+from .service import ALERTS, CURRENT, FORECAST, WeatherToolService
 
 logger = logging.getLogger(__name__)
 
@@ -28,14 +29,15 @@ class WeatherAdapter(Service):
     required for dynamic adapter loading via RuntimeAdapterManager.
     """
 
+    adapter_type = "weather"
+
     def __init__(self, runtime: Any, context: Optional[Any] = None, **kwargs: Any) -> None:
         """Initialize Weather adapter."""
         super().__init__(config=kwargs.get("adapter_config"))
         self.runtime = runtime
         self.context = context
 
-        # Create the underlying weather tool service
-        # It reads config from environment variables set by WeatherConfigurableAdapter.apply_config()
+        # It reads the units from the environment (WeatherConfigurableAdapter.apply_config)
         self.weather_service = WeatherToolService()
 
         # Track adapter state
@@ -55,9 +57,9 @@ class WeatherAdapter(Service):
                 provider=self.weather_service,
                 priority=Priority.NORMAL,
                 capabilities=[
-                    "weather:current",
-                    "weather:forecast",
-                    "weather:alerts",
+                    CURRENT,
+                    FORECAST,
+                    ALERTS,
                     "domain:weather",
                 ],
             )
@@ -79,10 +81,8 @@ class WeatherAdapter(Service):
 
         if self._lifecycle_task and not self._lifecycle_task.done():
             self._lifecycle_task.cancel()
-            try:
-                await self._lifecycle_task
-            except asyncio.CancelledError:
-                pass
+            # Its own cancellation comes back as a result. If it is this stop that is cancelled, that is raised on.
+            await asyncio.gather(self._lifecycle_task, return_exceptions=True)
 
         # Stop the weather service
         await self.weather_service.stop()
@@ -110,10 +110,7 @@ class WeatherAdapter(Service):
         return AdapterConfig(
             adapter_type="weather",
             enabled=self._running,
-            settings={
-                "noaa_user_agent": self.weather_service.user_agent,
-                "has_owm_key": bool(self.weather_service.owm_api_key),
-            },
+            settings={"units": os.environ.get("CIRIS_WEATHER_UNITS") or "local"},
         )
 
     def get_status(self) -> RuntimeAdapterStatus:

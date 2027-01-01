@@ -15,7 +15,7 @@ from ciris_engine.schemas.adapters import AdapterServiceRegistration
 from ciris_engine.schemas.runtime.adapter_management import AdapterConfig, RuntimeAdapterStatus
 from ciris_engine.schemas.runtime.enums import ServiceType
 
-from .service import NavigationToolService
+from .service import GEOCODE, NEARBY, REVERSE_GEOCODE, ROUTE, NavigationToolService, asks
 
 logger = logging.getLogger(__name__)
 
@@ -28,14 +28,14 @@ class NavigationAdapter(Service):
     required for dynamic adapter loading via RuntimeAdapterManager.
     """
 
+    adapter_type = "navigation"
+
     def __init__(self, runtime: Any, context: Optional[Any] = None, **kwargs: Any) -> None:
         """Initialize Navigation adapter."""
         super().__init__(config=kwargs.get("adapter_config"))
         self.runtime = runtime
         self.context = context
 
-        # Create the underlying navigation tool service
-        # It reads config from environment variables set by NavigationConfigurableAdapter.apply_config()
         self.navigation_service = NavigationToolService()
 
         # Track adapter state
@@ -55,9 +55,10 @@ class NavigationAdapter(Service):
                 provider=self.navigation_service,
                 priority=Priority.NORMAL,
                 capabilities=[
-                    "navigation:geocode",
-                    "navigation:reverse_geocode",
-                    "navigation:route",
+                    GEOCODE,
+                    REVERSE_GEOCODE,
+                    ROUTE,
+                    NEARBY,
                     "domain:navigation",
                 ],
             )
@@ -79,10 +80,8 @@ class NavigationAdapter(Service):
 
         if self._lifecycle_task and not self._lifecycle_task.done():
             self._lifecycle_task.cancel()
-            try:
-                await self._lifecycle_task
-            except asyncio.CancelledError:
-                pass
+            # Its own cancellation comes back as a result. If it is this stop that is cancelled, that is raised on.
+            await asyncio.gather(self._lifecycle_task, return_exceptions=True)
 
         await self.navigation_service.stop()
         logger.info("Navigation adapter stopped")
@@ -108,11 +107,7 @@ class NavigationAdapter(Service):
         return AdapterConfig(
             adapter_type="navigation",
             enabled=self._running,
-            settings={
-                "user_agent": self.navigation_service.user_agent,
-                "base_url": self.navigation_service.base_url,
-                "routing_url": self.navigation_service.routing_url,
-            },
+            settings={"asks": ", ".join(asks())},
         )
 
     def get_status(self) -> RuntimeAdapterStatus:

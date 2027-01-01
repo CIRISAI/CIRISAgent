@@ -133,3 +133,18 @@ def test_each_wheel_is_weighed_where_it_is_built() -> None:
     steps = [str(step.get("run", "")) for step in build["jobs"]["build-wheel"]["steps"]]
     made = next(i for i, run in enumerate(steps) if "-m build --wheel" in run)
     assert any("tools/release/pypi_room.py dist/*.whl" in run for run in steps[made:])
+
+
+@pytest.mark.parametrize(
+    "jar,client,same",
+    [
+        ("CIRIS-linux-x64-1.8.2.jar", "0.8.2", True),
+        ("CIRIS-windows-x64-1.5.208.jar", "0.5.208+preview.g7058419", True),
+        ("CIRIS-linux-x64-1.8.2.jar", "0.8.3", False),
+        ("CIRIS-linux-x64-1.18.2.jar", "0.8.2", False),
+        ("CIRIS-linux-x64-1.8.20.jar", "0.8.2", False),
+    ],
+)
+def test_the_app_of_another_client_is_told_apart(jar: str, client: str, same: bool) -> None:
+    """The installers' build asks this of the app that ciris-client has put there."""
+    assert vendor.is_app_of(jar, client) is same

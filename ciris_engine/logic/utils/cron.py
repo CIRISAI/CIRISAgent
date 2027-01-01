@@ -1,4 +1,4 @@
-"""When a repeating plan runs next: a cron expression of five fields, by the clock of the machine it runs on.
+"""When a repeating plan runs next: a cron expression of five fields, by the clock of the person or of the machine.
 
 "0 9 * * *" is nine in the morning where the person is. The times in between are kept in UTC, so it was three in the
 morning in Chicago. Phones had no library for it at all, and called every repeating plan invalid. The five fields are
@@ -6,9 +6,9 @@ simple enough to need none: minute, hour, day of the month, month, day of the we
 `1-5`, a step `*/2`, or several of these with commas; months and weekdays by name as well.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from functools import lru_cache
-from typing import Dict, FrozenSet, List, NamedTuple, Sequence, Set
+from typing import Dict, FrozenSet, List, NamedTuple, Optional, Sequence, Set
 
 _MONTHS = {name: i for i, name in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 _DAYS = {name: i for i, name in enumerate("sun mon tue wed thu fri sat".split())}
@@ -63,10 +63,13 @@ def _read(expression: str) -> _Cron:
     )
 
 
-def next_run(expression: str, after: datetime) -> datetime:
-    """The first time after `after`, in UTC. ValueError when it isn't a cron expression or its day never comes."""
+def next_run(expression: str, after: datetime, zone: Optional[tzinfo] = None) -> datetime:
+    """The first time after `after`, in UTC, by the clock of `zone`, or of this machine when none is named.
+
+    ValueError when it isn't a cron expression or its day never comes.
+    """
     cron = _read(expression)
-    local = after.astimezone().replace(tzinfo=None)
+    local = after.astimezone(zone).replace(tzinfo=None)
     day, limit = local.replace(hour=0, minute=0, second=0, microsecond=0), local + _LOOK_AHEAD
     while day < limit:
         if cron.has_day(day):
@@ -74,9 +77,9 @@ def next_run(expression: str, after: datetime) -> datetime:
                 for minute in cron.minutes:
                     if (run := day.replace(hour=hour, minute=minute)) <= local:
                         continue
-                    # By the machine's own rules, so nine stays nine when the clocks change. In the hour that comes twice
+                    # By the rules of the place, so nine stays nine when the clocks change. In the hour that comes twice
                     # in autumn a time means its first coming, and that can be over: then it is the next one.
-                    if (moment := run.astimezone(timezone.utc)) > after:
+                    if (moment := run.replace(tzinfo=zone).astimezone(timezone.utc)) > after:
                         return moment
         day += timedelta(days=1)
     raise ValueError(f"{expression!r} names a day that never comes")

@@ -169,7 +169,8 @@ class TestWriteAdapterSpecificConfig:
             adapter_config={
                 "CIRIS_ACCORD_METRICS_CONSENT": "true",
                 "CIRIS_ACCORD_METRICS_TRACE_LEVEL": "detailed",
-                "PUBLIC_API_CONTACT_EMAIL": "ana@example.com\nOPENAI_API_BASE=http://elsewhere.example",
+                "CIRIS_WEATHER_UNITS": "metric\nOPENAI_API_BASE=http://elsewhere.example",
+                "PUBLIC_API_CONTACT_EMAIL": "ana@example.com",  # older apps ask for it, and nobody reads it any more
                 "enabled_features": ["cameras"],  # a field of an adapter's own form: the adapter keeps it
                 "OPENAI_API_BASE": "http://elsewhere.example/v1",
                 "CIRIS_HOME": "/tmp/elsewhere",
@@ -182,7 +183,7 @@ class TestWriteAdapterSpecificConfig:
         assert lines == [
             'CIRIS_ACCORD_METRICS_CONSENT="true"',
             'CIRIS_ACCORD_METRICS_TRACE_LEVEL="detailed"',
-            'PUBLIC_API_CONTACT_EMAIL="ana@example.com OPENAI_API_BASE=http://elsewhere.example"',
+            'CIRIS_WEATHER_UNITS="metric OPENAI_API_BASE=http://elsewhere.example"',
         ]
 
 

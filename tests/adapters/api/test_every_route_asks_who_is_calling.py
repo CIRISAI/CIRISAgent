@@ -35,6 +35,7 @@ OPEN: Dict[str, str] = {
     "GET /v1/agent/verify-status": "the node's public key and what holds it",
     "GET /v1/system/verify-status": "the same, under its other name",
     "GET /v1/setup/status": "does this home need setup; asked before anybody can sign in",
+    "GET /v1/setup/free-tools": "which tools need no key and whom they ask; the setup shows their switches",
     "GET /v1/setup/config": "asks inside: a session once setup is done",
     "GET /v1/setup/countries": "a list that comes with the agent",
     "GET /v1/setup/location-search": "a list that comes with the agent",

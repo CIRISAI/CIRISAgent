@@ -277,7 +277,7 @@ class TestAPIToolServiceResults:
         # Mock the _curl method
         mock_result = {"status_code": 200, "headers": {}, "body": {"data": "test"}, "url": "http://example.com"}
 
-        with patch.object(api_tool_service, "_curl", return_value=mock_result):
+        with patch.dict(api_tool_service._tools, curl=AsyncMock(return_value=mock_result)):
             # Execute tool
             result = await api_tool_service.execute_tool(tool_name="curl", parameters={"url": "http://example.com"})
 

@@ -25,9 +25,6 @@ SETTINGS_OF_ADAPTERS = frozenset(
         "CIRIS_A2A_TIMEOUT",
         "CIRIS_ACCORD_METRICS_CONSENT",
         "CIRIS_ACCORD_METRICS_TRACE_LEVEL",
-        "CIRIS_NOAA_USER_AGENT",
-        "CIRIS_OPENWEATHERMAP_API_KEY",
-        "CIRIS_OSM_USER_AGENT",
         "CIRIS_REDDIT_CLIENT_ID",
         "CIRIS_REDDIT_CLIENT_SECRET",
         "CIRIS_REDDIT_PASSWORD",
@@ -37,9 +34,8 @@ SETTINGS_OF_ADAPTERS = frozenset(
         "CIRIS_SAMPLE_TOKEN",
         "CIRIS_SAMPLE_URL",
         "CIRIS_SQL_EXTERNAL_DATA_CONFIG",
-        "CIRIS_WEATHER_DEFAULT_LOCATION",
+        "CIRIS_WEATHER_SOURCE",
         "CIRIS_WEATHER_UNITS",
-        "CIRIS_WEATHER_UPDATE_INTERVAL",
         "DISCORD_BOT_TOKEN",
         "DISCORD_CHANNEL_ID",
         "DISCORD_CHANNEL_IDS",
@@ -55,16 +51,18 @@ SETTINGS_OF_ADAPTERS = frozenset(
         "HOME_ASSISTANT_TOKEN",
         "HOME_ASSISTANT_URL",
         "NOTION_API_KEY",
-        "PUBLIC_API_CONTACT_EMAIL",  # weather and navigation read it; the wizard asks for it itself
         "SHERPA_ONNX_MODEL_DIR",
         "SHERPA_ONNX_RUNTIME_DIR",
         "TRELLO_API_KEY",
         "TRELLO_TOKEN",
         "WA_USER_IDS",  # Discord's: which of its users are Wise Authorities there
-        "WEATHER_API_KEY",
         "WEBRTC_CAMERA_URLS",
     }
 )
+
+
+#: What older apps still ask for and nobody reads any more: an address of the person's isn't kept for nothing.
+_NO_LONGER_USED = frozenset({"CIRIS_NOAA_USER_AGENT", "CIRIS_OSM_USER_AGENT", "PUBLIC_API_CONTACT_EMAIL"})
 
 
 def settings_from_form(form: Mapping[str, Any]) -> Dict[str, str]:
@@ -76,7 +74,7 @@ def settings_from_form(form: Mapping[str, Any]) -> Dict[str, str]:
     for field, value in form.items():
         name = SETTING_BY_FIELD.get(field, field)
         if name not in SETTINGS_OF_ADAPTERS:
-            level = logging.WARNING if name.isupper() else logging.DEBUG
+            level = logging.WARNING if name.isupper() and name not in _NO_LONGER_USED else logging.DEBUG
             logger.log(level, "[SETUP] %r is not an adapter's setting: not written to .env", str(name)[:64])
         elif value is not None:
             settings[name] = ("true" if value else "false") if isinstance(value, bool) else str(value)

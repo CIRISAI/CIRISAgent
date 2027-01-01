@@ -22,6 +22,9 @@ import zipfile
 from pathlib import Path
 from typing import Dict, List
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.dev.ios_bundle import put, refused_by_the_app  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 
 #: Folder in the bundle -> where it comes from.
@@ -77,9 +80,9 @@ def write(bundle: Path, root: Path) -> None:
         for entry in old.infolist():
             if not _is_left_over(entry.filename, ours):
                 path = ours.pop(entry.filename, None)
-                z.writestr(entry, path.read_bytes() if path else old.read(entry))
+                put(z, entry, path.read_bytes() if path else old.read(entry))
         for name, path in sorted(ours.items()):
-            z.writestr(name, path.read_bytes())
+            put(z, name, path.read_bytes())
     new.replace(bundle)
 
 
@@ -87,7 +90,7 @@ def main() -> int:
     bundle = ROOT / "apps" / "ios" / "Resources.zip"
     if "--write" in sys.argv[1:]:
         write(bundle, ROOT)
-    found = differences(bundle, ROOT)
+    found = differences(bundle, ROOT) + refused_by_the_app(bundle)
     for line in found[:40]:
         print(f"::error::iPhone bundle: {line}")
     if found:

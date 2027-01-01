@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """The agent's build for CIRISHarness: the manifest's `build.agent` (ciris-harness.json) runs this.
 
-    python3 tools/dev/harness_build.py wheel       # the agent wheel, the desktop jar inside, in dist/
+    python3 tools/dev/harness_build.py wheel       # the agent wheel, in dist/
     python3 tools/dev/harness_build.py android     # the debug APK (the android leg's build line, on its runner)
 
-WHEEL is what build.yml does for a desktop wheel, as one argv (the harness's build job runs `build.agent.cmd` without
-a shell, at the checkout's root, and takes the one file `dist/*.whl` leaves):
-
-  1. the pinned `ciris-client` PLATFORM wheel downloaded (`requirements.txt` `ciris-client==`), and the CIRIS Desktop
-     uber-jar lifted out of it into ciris_engine/desktop_app/ by tools/dev/vendor_desktop_jar.py, BEFORE the wheel
-     is built (that is what setup.py packages, and what tags the wheel for this platform);
-  2. the agent wheel built (`python -m build --wheel --outdir dist`). The platform leg's host installs it
-     (tools/qa_runner/harness_adapters.py `install`, from HARNESS_AGENT_WHEEL): the wheel, not the checkout,
-     because `pip install .` exercises a source tree no user receives.
+WHEEL is what build.yml does, as one argv (the harness's build job runs `build.agent.cmd` without a shell, at the
+checkout's root, and takes the one file `dist/*.whl` leaves): `python -m build --wheel --outdir dist`. The platform leg's
+host installs it (tools/qa_runner/harness_adapters.py `install`, from HARNESS_AGENT_WHEEL): the wheel, not the checkout,
+because `pip install .` exercises a source tree no user receives. The desktop app comes with the `ciris-client` that this
+wheel pins, as it does for a user: no copy of it is put into the wheel.
 
 THE VERSIONS THE RUN RESOLVED. The harness's `resolve` job writes every component's identity into
 $HARNESS_COMPONENTS. A client preview or a server candidate is put under the build by tools/dev/harness_candidates.py,
@@ -45,7 +41,6 @@ else:  # run by path, as the harness does: this script's directory is on sys.pat
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIREMENTS = ROOT / "requirements.txt"
-DESKTOP_APP = ROOT / "ciris_engine" / "desktop_app"
 APPS = ROOT / "apps"
 APK_DIR = APPS / "android" / "build" / "outputs" / "apk" / "debug"
 NOT_YET = 3
@@ -86,19 +81,15 @@ def _build_wheel(dist: Path) -> str:
     py = sys.executable
     client_version = pinned("ciris-client")
     run([py, "-m", "pip", "install", "--quiet", "--upgrade", "pip", "build"])
-    with tempfile.TemporaryDirectory(prefix="harness-clientwheel-") as tmp:
-        run([py, "-m", "pip", "download", f"ciris-client=={client_version}", "--no-deps", "-d", tmp])
-        run([py, str(ROOT / "tools" / "dev" / "vendor_desktop_jar.py"), tmp, str(DESKTOP_APP), client_version])
-    jars = sorted(DESKTOP_APP.glob("CIRIS-*.jar"))
-    if not jars:
-        raise BuildFailed(f"no CIRIS-*.jar in {DESKTOP_APP} after vendoring")
     if dist.exists():
         shutil.rmtree(dist)
     run([py, "-m", "build", "--wheel", "--outdir", str(dist)])
     wheels = sorted(dist.glob("ciris_agent-*.whl"))
     if len(wheels) != 1:
         raise BuildFailed(f"the build left {len(wheels)} agent wheels in {dist}: {[w.name for w in wheels]}")
-    return f"{wheels[0].name}, with {jars[-1].name} (ciris-client {client_version})"
+    if not wheels[0].name.endswith("-py3-none-any.whl"):
+        raise BuildFailed(f"{wheels[0].name} is for one system: a CIRIS-*.jar lies in ciris_engine/desktop_app/")
+    return f"{wheels[0].name}, the desktop app from ciris-client {client_version}"
 
 
 def build_android() -> str:

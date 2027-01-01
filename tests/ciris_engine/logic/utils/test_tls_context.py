@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import ast
 import asyncio
-import datetime
 import ssl
 import threading
 from pathlib import Path
@@ -27,6 +26,7 @@ import pytest
 
 from ciris_engine.logic.utils import tls_context
 from ciris_engine.logic.utils.tls_context import prepare_in_background, shared_ssl_context
+from tests.fixtures.certificates import self_signed
 
 REPO = Path(__file__).resolve().parents[4]
 PACKAGES = ("ciris_engine", "ciris_adapters")
@@ -232,39 +232,11 @@ def test_a_trust_variable_set_later_still_takes_effect(tmp_path: Path, monkeypat
     assert len(_roots(shared_ssl_context())) > 50
 
 
-def _self_signed(tmp_path: Path) -> Tuple[Path, Path]:
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import NameOID
-
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
-    now = datetime.datetime.now(datetime.timezone.utc)
-    cert = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(minutes=5))
-        .not_valid_after(now + datetime.timedelta(hours=1))
-        .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False)
-        .sign(key, hashes.SHA256())
-    )
-    cert_path, key_path = tmp_path / "cert.pem", tmp_path / "key.pem"
-    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-    key_path.write_bytes(
-        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    )
-    return cert_path, key_path
-
-
 def test_a_server_with_an_untrusted_certificate_is_refused(tmp_path: Path) -> None:
     """Verification is on: a real handshake with a certificate no root signed fails."""
     import socket
 
-    cert_path, key_path = _self_signed(tmp_path)
+    cert_path, key_path = self_signed(tmp_path)
     server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server_context.load_cert_chain(str(cert_path), str(key_path))
     listener = socket.create_server(("127.0.0.1", 0))

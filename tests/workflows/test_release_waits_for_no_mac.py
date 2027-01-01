@@ -52,11 +52,17 @@ def test_a_mac_on_the_way_is_found() -> None:
     assert macs_before(jobs, "test") == []
 
 
-def test_every_wheel_of_a_leg_is_checked_and_kept_by_its_platform() -> None:
-    """Two legs run on Linux: named by the machine, one wheel would take the other's place."""
-    job = yaml.safe_load(BUILD.read_text(encoding="utf-8"))["jobs"]["build-wheel"]
-    legs = job["strategy"]["matrix"]["include"]
-    assert len({leg["tag"] for leg in legs}) == len(legs)
-    steps = {step.get("name"): step for step in job["steps"]}
-    assert steps["Upload wheel artifact"]["with"]["name"] == "wheel-${{ matrix.tag }}"
-    assert "matrix.tag" in steps["Check wheel contents"]["run"]
+def test_the_release_uploads_the_one_wheel_that_was_checked() -> None:
+    """One for every system: a second one for a single system would be taken instead of it there, whatever is in it."""
+    jobs = yaml.safe_load(BUILD.read_text(encoding="utf-8"))["jobs"]
+    made = {step.get("name"): step for step in jobs["build-wheel"]["steps"]}
+    used = {step.get("name"): step for step in jobs["publish-wheels"]["steps"]}
+    assert "strategy" not in jobs["build-wheel"]
+    assert "build-wheel" in jobs["publish-wheels"]["needs"]
+    assert "py3-none-any.whl" in made["It is for every system, without a copy of the desktop app"]["run"]
+    kept = made["Upload wheel artifact"]["with"]["name"]
+    assert used["Download the wheel"]["with"] == {"name": kept, "path": "dist/"}
+    others = [
+        job for job, body in jobs.items() for step in body.get("steps", []) if step.get("with", {}).get("name") == kept
+    ]
+    assert sorted(others) == ["build-wheel", "publish-wheels"]

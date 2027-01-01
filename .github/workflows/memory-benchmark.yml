@@ -25,6 +25,8 @@ on:
       - 'main.py'
       - 'requirements.txt'
       - 'tools/memory_benchmark.py'
+      - 'tools/dev/follow_log.py'
+      - 'tools/dev/machine_speed.py'
       - '.github/workflows/memory-benchmark.yml'
 
 # 2.8.11 Tier 3 CI hardening: cancel superseded runs on the same ref.
@@ -144,7 +146,9 @@ jobs:
           echo "Python: $(python3 --version)" >> $GITHUB_STEP_SUMMARY
           echo "OS: $(uname -a)" >> $GITHUB_STEP_SUMMARY
           echo "RAM: $(free -h | grep Mem | awk '{print $2}')" >> $GITHUB_STEP_SUMMARY
-          echo "CPU: $(nproc) cores" >> $GITHUB_STEP_SUMMARY
+          # Which processor, and how fast it is at three fixed pieces of work: the hosted runners differ, and the
+          # 1000-message stage has a time limit (tools/dev/machine_speed.py). In the log as well as in the summary.
+          python3 tools/dev/machine_speed.py | tee -a $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Cold Start Benchmark
@@ -226,10 +230,11 @@ jobs:
           # The agent's session log rotates at 20 MB, which a burst fills in
           # minutes; keep every per-round and admission line of this stage in
           # its own file (uploaded with the logs) so the whole run can be read.
+          # (`tail -F | grep` stood here and wrote nothing on these runners; tools/dev/follow_log.py says more.)
           mkdir -p logs
-          ( tail -F -n 0 logs/latest.log 2>/dev/null \
-              | grep --line-buffered -E "Work round [0-9]+: completed|Admission: |Resource [a-z_]+ pressure|Resource pressure: " \
-              > logs/rounds-1000msg.log ) &
+          python3 -u tools/dev/follow_log.py logs/latest.log \
+            --match "Work round [0-9]+: completed|Admission: |Resource [a-z_]+ pressure|Resource pressure: " \
+            > logs/rounds-1000msg.log &
           ROUNDS_PID=$!
           set +e
           python3 -u tools/memory_benchmark.py --messages 1000 --adapter api --idle-seconds 30 \
@@ -237,10 +242,11 @@ jobs:
             --composition --composition-json composition.json | tee 1000msg.log
           rc=${PIPESTATUS[0]}
           set -e
-          pkill -P "$ROUNDS_PID" 2>/dev/null || true
           kill "$ROUNDS_PID" 2>/dev/null || true
           # Let the recorder write its file before the upload step runs.
           wait || true
+          # An empty file here went unnoticed for as long as nobody needed it.
+          [ -s logs/rounds-1000msg.log ] || echo "::error::logs/rounds-1000msg.log is empty: the work rounds of this run were not kept"
           if [ -f 1000msg.log ]; then
             echo '```' >> $GITHUB_STEP_SUMMARY
             # The composition report lands between the idle line and the results

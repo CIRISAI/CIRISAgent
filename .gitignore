@@ -10,8 +10,7 @@ __pycache__/
 *.pyo
 *.pyd
 *.db
-# Exception: cities.db is needed for location typeahead in pip installs
-!ciris_engine/data/geo/cities.db
+# The list of towns is ciris_engine/data/geo/cities.dat: not a .db, so that no rule here or in the staging leaves it out
 *.sqlite
 *.log
 logs/
@@ -264,6 +263,8 @@ apps/ios/app_packages_native_sim/
 # Pre-built binaries of another repo's source: 15 MB (.aar) + 108 MB
 # (.xcframework) per bump would blow the repo-size audit within a few releases.
 apps/android/libs/*.aar
+# The publisher's settings for Google's push service (apps/android/build.gradle)
+apps/android/google-services.json
 apps/ios/Frameworks/*.xcframework/
 apps/ios/Frameworks/*.zip
 

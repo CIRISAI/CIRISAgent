@@ -1,365 +1,217 @@
 """
-Navigation tool service using OpenStreetMap Nominatim and OSRM APIs.
+Places, ways and what is near, on the open map of the world (OpenStreetMap), without a key or an account.
 
-This adapter provides navigation and geographic tool capabilities.
+Where a town lies is looked up on this device. Addresses are asked for at Photon, ways by car, bicycle and on foot at the
+Valhalla of the German OpenStreetMap association, trains and buses at Transitous. All of them are run by volunteers for
+everybody; what they ask in return stands in ``open_services.py``, and another address can be named there.
 
-LIABILITY: This is informational only, not professional navigation advice.
+How far it is in a straight line this device works out itself, so "how far is it" has an answer without a network.
 """
 
-import asyncio
+import json
 import logging
-import os
-import time
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from uuid import uuid4
 
-import aiohttp
-
-from ciris_engine.logic.utils.location_utils import get_user_location
+from ciris_engine.logic.utils.localization import get_preferred_language
+from ciris_engine.logic.utils.open_services import Answer, NotAnswered, address_of, ask, credit_of
+from ciris_engine.logic.utils.place_search import (
+    PlaceNotFound,
+    find_place,
+    find_places,
+    photon_language,
+    place_of_photon,
+    what_is_at,
+)
+from ciris_engine.logic.utils.places import Place, direction, distance_km, far, home, says_miles
 from ciris_engine.schemas.adapters.tools import (
     ToolDMAGuidance,
-    ToolDocumentation,
     ToolExecutionResult,
     ToolExecutionStatus,
-    ToolGotcha,
     ToolInfo,
     ToolParameterSchema,
-    UsageExample,
 )
 from ciris_engine.schemas.services.core import ServiceCapabilities
 
 logger = logging.getLogger(__name__)
 
+#: The tools by their names, as the assistant calls them.
+GEOCODE, REVERSE_GEOCODE, ROUTE = "navigation:geocode", "navigation:reverse_geocode", "navigation:route"
+NEARBY, MY_LOCATION = "navigation:nearby", "navigation:my_location"
+_BY = ("car", "bicycle", "foot", "transit")
+_COSTING = {"car": "auto", "bicycle": "bicycle", "foot": "pedestrian"}
+_OSRM = {
+    "car": "routed-car/route/v1/driving",
+    "bicycle": "routed-bike/route/v1/driving",
+    "foot": "routed-foot/route/v1/driving",
+}
+
+#: The languages Valhalla tells the way in.
+_VALHALLA_SPEAKS = {
+    "de": "de-DE", "en": "en-US", "es": "es-ES", "fr": "fr-FR", "hi": "hi-IN", "it": "it-IT", "ja": "ja-JP", "ko": "ko-KR",
+    "pt": "pt-BR", "ru": "ru-RU", "tr": "tr-TR", "uk": "uk-UA", "vi": "vi-VN", "zh": "zh-CN",
+}  # fmt: skip
+
+#: What people look for nearby, as the map calls it.
+_NEARBY = {
+    "supermarket": "shop:supermarket", "bakery": "shop:bakery", "pharmacy": "amenity:pharmacy", "restaurant": "amenity:restaurant",
+    "cafe": "amenity:cafe", "bar": "amenity:bar", "fast_food": "amenity:fast_food", "atm": "amenity:atm", "bank": "amenity:bank",
+    "post_office": "amenity:post_office", "fuel": "amenity:fuel", "charging_station": "amenity:charging_station",
+    "parking": "amenity:parking", "toilets": "amenity:toilets", "drinking_water": "amenity:drinking_water",
+    "library": "amenity:library", "school": "amenity:school", "police": "amenity:police", "playground": "leisure:playground",
+    "park": "leisure:park", "hotel": "tourism:hotel", "museum": "tourism:museum", "cinema": "amenity:cinema",
+    "bus_stop": "highway:bus_stop", "train_station": "railway:station", "hairdresser": "shop:hairdresser",
+    "bicycle_shop": "shop:bicycle", "hardware_store": "shop:doityourself", "hospital": "amenity:hospital",
+}  # fmt: skip
+
+_MOST_STEPS = 25
+_OUR_LIST = "GeoNames, CC BY 4.0, on this device"
+
 
 class NavigationToolService:
-    """
-    Navigation tool service using OpenStreetMap.
-
-    Provides tools for:
-    - Geocoding (address to coordinates)
-    - Reverse geocoding (coordinates to address)
-    - Route calculation (point A to B)
-
-    SAFE DOMAIN: Navigation and geographic information only.
-    """
+    """The open map of the world, as tools."""
 
     def __init__(self) -> None:
-        """Initialize the navigation tool service."""
-        # OpenStreetMap Nominatim doesn't require API key but has usage limits
-        # We should respect their usage policy: max 1 request per second
-        self.base_url = "https://nominatim.openstreetmap.org"
-        self.routing_url = "https://router.project-osrm.org"  # OSRM for routing
-
-        # User agent is required by OSM policy
-        # Use PUBLIC_API_CONTACT_EMAIL from wizard, fall back to legacy env var
-        contact_email = os.getenv("PUBLIC_API_CONTACT_EMAIL", "")
-        if contact_email:
-            self.user_agent = f"CIRIS/2.3 ({contact_email})"
-        else:
-            self.user_agent = os.getenv("CIRIS_OSM_USER_AGENT", "CIRIS/1.0 (contact@ciris.ai)")
-
-        # Rate limiting
-        self._last_request_time: float = 0.0
-        self._min_request_interval = 1.0  # 1 second between requests
-
-        # User location from setup (for route_from_me functionality)
-        self._user_lat: Optional[float] = None
-        self._user_lon: Optional[float] = None
-        self._user_location_string: Optional[str] = None
-
-        user_location = get_user_location()
-        if user_location.has_coordinates():
-            self._user_lat = user_location.latitude
-            self._user_lon = user_location.longitude
-            self._user_location_string = user_location.location_string
-            logger.info(
-                f"User location available: {user_location.location_string} " f"({self._user_lat}, {self._user_lon})"
-            )
-
-        # Tool definitions
+        self._running = False
+        self._home: Optional[Place] = home()
         self._tools: Dict[str, ToolInfo] = self._define_tools()
 
-        logger.info(f"NavigationToolService initialized with user agent: {self.user_agent}")
+    # ========== What the assistant is told of the tools ==========
 
     def _define_tools(self) -> Dict[str, ToolInfo]:
-        """Define available tools."""
-        tools: Dict[str, ToolInfo] = {
-            "navigation:geocode": ToolInfo(
-                name="navigation:geocode",
-                description="Convert an address or place name to geographic coordinates (latitude/longitude)",
+        lives = f" The person lives in {self._home.full_name}." if self._home else ""
+        start = (
+            "Left out, it is where the person lives."
+            if self._home
+            else "Needed: the person hasn't said where they live."
+        )
+        tools = [
+            ToolInfo(
+                name=GEOCODE,
+                description=f"Find a place, an address or a landmark: where it is, and how far away.{lives}",
                 parameters=ToolParameterSchema(
                     type="object",
                     properties={
-                        "location": {
-                            "type": "string",
-                            "description": "Address or place name to geocode (e.g., 'San Francisco City Hall')",
-                        }
+                        "location": {"type": "string", "description": "Name or address, with the town if known"}
                     },
                     required=["location"],
                 ),
                 category="navigation",
-                cost=0.0,
-                when_to_use="When you need to find the coordinates of a location by name or address",
-                documentation=ToolDocumentation(
-                    quick_start="Pass an address or place name to get latitude/longitude coordinates. "
-                    "Use these coordinates with weather tools or for route planning.",
-                    detailed_instructions="""
-## Location Format
-
-Accepts various formats:
-- Full address: "123 Main St, San Francisco, CA 94105"
-- Place name: "Eiffel Tower"
-- City name: "Tokyo, Japan"
-- Landmark: "Central Park, New York"
-
-## Response Fields
-
-- latitude/longitude: Coordinates in decimal degrees
-- display_name: Full formatted address
-- type: Location type (city, building, etc.)
-- importance: Relevance score (0-1)
-
-## Rate Limiting
-
-This tool uses OpenStreetMap Nominatim which has a 1 request/second limit.
-Multiple rapid requests will be automatically throttled.
-""",
-                    examples=[
-                        UsageExample(
-                            title="Address lookup",
-                            code='{"location": "1600 Pennsylvania Avenue, Washington DC"}',
-                        ),
-                        UsageExample(
-                            title="Landmark lookup",
-                            code='{"location": "Golden Gate Bridge, San Francisco"}',
-                        ),
-                    ],
-                    gotchas=[
-                        ToolGotcha(
-                            title="Rate limited",
-                            description="OpenStreetMap allows max 1 request per second. "
-                            "Sequential geocoding requests will be delayed automatically.",
-                            severity="info",
-                        ),
-                        ToolGotcha(
-                            title="Ambiguous locations",
-                            description="Common place names may return unexpected results. "
-                            "Be specific (include city/country) for accurate results.",
-                            severity="warning",
-                        ),
-                    ],
-                ),
-                dma_guidance=ToolDMAGuidance(
-                    followup_actions=["weather:current if user wants weather at this location"],
-                ),
+                when_to_use="Where is X, which of several places of that name is meant",
             ),
-            "navigation:reverse_geocode": ToolInfo(
-                name="navigation:reverse_geocode",
-                description="Convert geographic coordinates to an address or place name",
+            ToolInfo(
+                name=REVERSE_GEOCODE,
+                description="What is at a point on the map: the address, or the nearest town",
                 parameters=ToolParameterSchema(
                     type="object",
                     properties={
-                        "latitude": {
-                            "type": "number",
-                            "description": "Latitude coordinate",
-                        },
-                        "longitude": {
-                            "type": "number",
-                            "description": "Longitude coordinate",
-                        },
+                        "latitude": {"type": "number", "description": "Degrees north"},
+                        "longitude": {"type": "number", "description": "Degrees east"},
                     },
                     required=["latitude", "longitude"],
                 ),
                 category="navigation",
-                cost=0.0,
-                when_to_use="When you have coordinates and need to find the address or place name",
+                when_to_use="Somebody gives coordinates",
             ),
-            "navigation:route": ToolInfo(
-                name="navigation:route",
-                description="Calculate driving route between two locations with distance and duration",
+            ToolInfo(
+                name=ROUTE,
+                description=f"The way from one place to another: how far, how long, and the directions.{lives}",
                 parameters=ToolParameterSchema(
                     type="object",
                     properties={
-                        "start": {
+                        "end": {"type": "string", "description": "Where to"},
+                        "start": {"type": "string", "description": f"Where from. {start}"},
+                        "by": {
                             "type": "string",
-                            "description": "Starting location (address or place name)",
+                            "enum": list(_BY),
+                            "description": "car (when left out), bicycle, foot, or transit for train and bus with their times",
                         },
-                        "end": {
+                        "leave_at": {
                             "type": "string",
-                            "description": "Destination location (address or place name)",
+                            "description": "Only for transit: local time YYYY-MM-DDTHH:MM. Now, when left out",
+                        },
+                        "directions": {
+                            "type": "boolean",
+                            "description": "True for every turn, not only distance and time",
                         },
                     },
-                    required=["start", "end"],
+                    required=["end"] if self._home else ["start", "end"],
                 ),
                 category="navigation",
-                cost=0.0,
-                when_to_use="When you need to calculate distance and travel time between two locations",
+                when_to_use="How far is it, how long does it take, how do I get there, when does the next train go",
+                dma_guidance=ToolDMAGuidance(
+                    ethical_considerations="Times are without traffic jams. Say so when it matters."
+                ),
             ),
-        }
-
-        # Add user location tools if user location is available from setup
-        if self._user_lat is not None and self._user_lon is not None:
-            tools["navigation:my_location"] = ToolInfo(
-                name="navigation:my_location",
-                description=(
-                    f"Get the user's configured location coordinates ({self._user_location_string}). "
-                    "Returns latitude/longitude for use with other tools."
-                ),
-                parameters=ToolParameterSchema(
-                    type="object",
-                    properties={},
-                    required=[],
-                ),
-                category="navigation",
-                cost=0.0,
-                when_to_use="When you need to reference the user's home location for navigation or weather",
-                context_enrichment=True,
-                context_enrichment_params={"_cache_ttl": 3600.0},  # Cache for 1 hour (location rarely changes)
-            )
-
-            tools["navigation:route_from_me"] = ToolInfo(
-                name="navigation:route_from_me",
-                description=(
-                    f"Calculate driving route FROM user's location ({self._user_location_string}) "
-                    "to a destination. Only requires destination - start is your location."
-                ),
+            ToolInfo(
+                name=NEARBY,
+                description=f"What there is near a place: shops, pharmacies, cafés, cash machines, stops and more.{lives}",
                 parameters=ToolParameterSchema(
                     type="object",
                     properties={
-                        "destination": {
+                        "what": {
                             "type": "string",
-                            "description": "Destination address or place name",
+                            "description": f"One of: {', '.join(_NEARBY)}. Or a name, such as that of a chain",
+                        },
+                        "near": {"type": "string", "description": f"Near which place. {start}"},
+                        "within_km": {
+                            "type": "number",
+                            "description": "How far around, in kilometres. 3 when left out",
                         },
                     },
-                    required=["destination"],
+                    required=["what"] if self._home else ["what", "near"],
                 ),
                 category="navigation",
-                cost=0.0,
-                when_to_use="When the user asks 'how far is X' or 'how do I get to X' without specifying a start",
-                documentation=ToolDocumentation(
-                    quick_start=(
-                        f"Routes from your location ({self._user_location_string}). "
-                        "Just provide the destination - no need to specify start."
-                    ),
-                    examples=[
-                        UsageExample(
-                            title="Route to destination",
-                            code='{"destination": "San Francisco Airport"}',
-                        ),
-                    ],
-                ),
+                when_to_use="Where is the nearest X, is there an X around here",
+            ),
+        ]
+        if self._home is not None:
+            tools.append(
+                ToolInfo(
+                    name=MY_LOCATION,
+                    description=f"Where the person lives ({self._home.full_name}), with coordinates and time zone",
+                    parameters=ToolParameterSchema(type="object", properties={}, required=[]),
+                    category="navigation",
+                    when_to_use="Something depends on where the person is at home",
+                    context_enrichment=True,
+                    context_enrichment_params={"_cache_ttl": 3600.0},
+                )
             )
+        return {tool.name: tool for tool in tools}
 
-        return tools
-
-    def get_capabilities(self) -> ServiceCapabilities:
-        """Return service capabilities."""
-        return ServiceCapabilities(
-            service_name="navigation",
-            actions=list(self._tools.keys()),
-            version="1.0.0",
-            dependencies=[],
-            metadata={
-                "capabilities": [
-                    "navigation:geocode",
-                    "navigation:reverse_geocode",
-                    "navigation:route",
-                    "domain:navigation",
-                ]
-            },
-        )
-
-    async def start(self) -> None:
-        """Start the service."""
-        logger.info("NavigationToolService started")
-
-    async def stop(self) -> None:
-        """Stop the service."""
-        logger.info("NavigationToolService stopped")
+    def refresh_location(self) -> bool:
+        """The person has moved, or has said for the first time where they live. True when that changed anything."""
+        before, self._home = self._home, home()
+        if before == self._home:
+            return False
+        self._tools = self._define_tools()
+        return True
 
     # ========== Tool Service Protocol Methods ==========
 
-    async def execute_tool(self, tool_name: str, parameters: Dict[str, Any]) -> ToolExecutionResult:
-        """Execute a navigation tool."""
-        correlation_id = str(uuid4())
+    async def start(self) -> None:
+        self._running = True
+        logger.info("Navigation tools ready: %s", ", ".join(self._tools))
 
-        if tool_name not in self._tools:
-            return ToolExecutionResult(
-                tool_name=tool_name,
-                status=ToolExecutionStatus.NOT_FOUND,
-                success=False,
-                error=f"Unknown tool: {tool_name}",
-                correlation_id=correlation_id,
-            )
+    async def stop(self) -> None:  # NOSONAR - the tool service's interface is async
+        self._running = False
 
-        try:
-            if tool_name == "navigation:geocode":
-                return await self._execute_geocode(parameters, correlation_id)
-            elif tool_name == "navigation:reverse_geocode":
-                return await self._execute_reverse_geocode(parameters, correlation_id)
-            elif tool_name == "navigation:route":
-                return await self._execute_route(parameters, correlation_id)
-            elif tool_name == "navigation:my_location":
-                return await self._execute_my_location(correlation_id)
-            elif tool_name == "navigation:route_from_me":
-                return await self._execute_route_from_me(parameters, correlation_id)
-            else:
-                return ToolExecutionResult(
-                    tool_name=tool_name,
-                    status=ToolExecutionStatus.NOT_FOUND,
-                    success=False,
-                    error=f"Tool not implemented: {tool_name}",
-                    correlation_id=correlation_id,
-                )
-        except Exception as e:
-            logger.error(f"Tool execution error: {e}", exc_info=True)
-            return ToolExecutionResult(
-                tool_name=tool_name,
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error=str(e),
-                correlation_id=correlation_id,
-            )
+    async def is_healthy(self) -> bool:
+        """Started, and not stopped. That a service outside doesn't answer is no fault of the agent's: the tools say it."""
+        return self._running
 
-    async def list_tools(self) -> List[str]:
-        """List available tools."""
-        return list(self._tools.keys())
-
-    async def get_tool_schema(self, tool_name: str) -> Optional[ToolParameterSchema]:
-        """Get parameter schema for a tool."""
-        tool = self._tools.get(tool_name)
-        return tool.parameters if tool else None
-
-    async def get_available_tools(self) -> List[str]:
-        """Get list of available tools."""
-        return list(self._tools.keys())
-
-    async def get_tool_info(self, tool_name: str) -> Optional[ToolInfo]:
-        """Get detailed tool information."""
-        return self._tools.get(tool_name)
-
-    async def get_all_tool_info(self) -> List[ToolInfo]:
-        """Get info for all tools."""
-        return list(self._tools.values())
-
-    async def validate_parameters(self, tool_name: str, parameters: Dict[str, Any]) -> bool:
-        """Validate parameters for a tool."""
-        tool = self._tools.get(tool_name)
-        if not tool:
-            return False
-
-        # Check required parameters
-        for required in tool.parameters.required:
-            if required not in parameters:
-                return False
-        return True
-
-    async def get_tool_result(self, correlation_id: str, timeout: float = 30.0) -> Optional[ToolExecutionResult]:
-        """Get result by correlation ID (tools execute synchronously so this returns None)."""
-        return None
+    def get_capabilities(self) -> ServiceCapabilities:
+        capabilities = [GEOCODE, REVERSE_GEOCODE, ROUTE, "domain:navigation"]
+        return ServiceCapabilities(
+            service_name="navigation",
+            actions=list(self._tools),
+            version="2.0.0",
+            dependencies=[],
+            metadata={"capabilities": capabilities},
+        )
 
     def get_service_metadata(self) -> Dict[str, Any]:
-        """Get service metadata."""
         return {
             "data_source": True,
             "data_source_type": "rest",
@@ -368,352 +220,292 @@ Multiple rapid requests will be automatically throttled.
             "connector_id": "openstreetmap",
         }
 
-    # ========== Internal Methods ==========
+    async def list_tools(self) -> List[str]:
+        return list(self._tools)
 
-    async def _rate_limit(self) -> None:
-        """Enforce rate limiting for OSM API."""
-        current_time = time.time()
-        elapsed = current_time - self._last_request_time
-        if elapsed < self._min_request_interval:
-            await asyncio.sleep(self._min_request_interval - elapsed)
-        self._last_request_time = time.time()
+    async def get_available_tools(self) -> List[str]:
+        return list(self._tools)
 
-    async def _geocode(self, location: str) -> Optional[Dict[str, Any]]:
-        """Convert location name to coordinates."""
-        await self._rate_limit()
+    async def get_tool_schema(self, tool_name: str) -> Optional[ToolParameterSchema]:
+        tool = self._tools.get(tool_name)
+        return tool.parameters if tool else None
 
-        headers = {"User-Agent": self.user_agent}
-        params: Dict[str, Any] = {"q": location, "format": "json", "limit": 1}
+    async def get_tool_info(self, tool_name: str) -> Optional[ToolInfo]:
+        return self._tools.get(tool_name)
 
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    f"{self.base_url}/search",
-                    headers=headers,
-                    params=params,
-                    timeout=aiohttp.ClientTimeout(total=10),
-                ) as response:
-                    if response.status == 200:
-                        data = await response.json()
-                        if data:
-                            return {
-                                "latitude": float(data[0]["lat"]),
-                                "longitude": float(data[0]["lon"]),
-                                "display_name": data[0]["display_name"],
-                                "type": data[0].get("type", "unknown"),
-                            }
-        except Exception as e:
-            logger.warning(f"Geocoding failed for {location}: {e}")
+    async def get_all_tool_info(self) -> List[ToolInfo]:
+        return list(self._tools.values())
 
+    async def validate_parameters(self, tool_name: str, parameters: Dict[str, Any]) -> bool:
+        tool = self._tools.get(tool_name)
+        return tool is not None and all(name in parameters for name in tool.parameters.required)
+
+    async def get_tool_result(self, correlation_id: str, timeout: float = 30.0) -> Optional[ToolExecutionResult]:
         return None
 
-    async def _reverse_geocode(self, lat: float, lon: float) -> Optional[Dict[str, Any]]:
-        """Convert coordinates to address."""
-        await self._rate_limit()
-
-        headers = {"User-Agent": self.user_agent}
-        params: Dict[str, Any] = {"lat": lat, "lon": lon, "format": "json"}
-
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    f"{self.base_url}/reverse",
-                    headers=headers,
-                    params=params,
-                    timeout=aiohttp.ClientTimeout(total=10),
-                ) as response:
-                    if response.status == 200:
-                        data = await response.json()
-                        return {
-                            "display_name": data.get("display_name", "Unknown"),
-                            "address": data.get("address", {}),
-                            "type": data.get("type", "unknown"),
-                        }
-        except Exception as e:
-            logger.warning(f"Reverse geocoding failed for {lat}, {lon}: {e}")
-
-        return None
-
-    async def _get_route(self, start_coords: Dict[str, Any], end_coords: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Get route between two coordinates using OSRM."""
-        url = (
-            f"{self.routing_url}/route/v1/driving/"
-            f"{start_coords['longitude']},{start_coords['latitude']};"
-            f"{end_coords['longitude']},{end_coords['latitude']}"
-            f"?overview=false&steps=false"
-        )
-
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    url,
-                    headers={"User-Agent": self.user_agent},
-                    timeout=aiohttp.ClientTimeout(total=10),
-                ) as response:
-                    if response.status == 200:
-                        data = await response.json()
-                        if data.get("code") == "Ok" and data.get("routes"):
-                            route = data["routes"][0]
-                            return {
-                                "distance_km": round(route["distance"] / 1000, 1),
-                                "distance_miles": round(route["distance"] / 1609.34, 1),
-                                "duration_minutes": round(route["duration"] / 60, 0),
-                                "duration_hours": round(route["duration"] / 3600, 2),
-                            }
-        except Exception as e:
-            logger.warning(f"Routing failed: {e}")
-
-        return None
-
-    # ========== Tool Implementations ==========
-
-    async def _execute_my_location(self, correlation_id: str) -> ToolExecutionResult:
-        """Execute my_location tool - returns user's configured location."""
-        if self._user_lat is None or self._user_lon is None:
-            return ToolExecutionResult(
-                tool_name="navigation:my_location",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="No user location available. Set location during setup to use this feature.",
-                correlation_id=correlation_id,
-            )
-
+    async def execute_tool(self, tool_name: str, parameters: Dict[str, Any]) -> ToolExecutionResult:
+        tools: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
+            GEOCODE: self._find,
+            REVERSE_GEOCODE: self._name,
+            ROUTE: self._route,
+            NEARBY: self._nearby,
+            MY_LOCATION: self._my_location,
+        }
+        status, data, error = ToolExecutionStatus.COMPLETED, None, None
+        if tool_name not in tools:
+            status, error = ToolExecutionStatus.NOT_FOUND, f"Unknown tool: {tool_name}"
+        else:
+            try:
+                data = await tools[tool_name](parameters)
+            except (NotAnswered, PlaceNotFound) as refusal:
+                status, error = ToolExecutionStatus.FAILED, str(refusal)
         return ToolExecutionResult(
-            tool_name="navigation:my_location",
-            status=ToolExecutionStatus.COMPLETED,
-            success=True,
-            data={
-                "location": self._user_location_string,
-                "latitude": self._user_lat,
-                "longitude": self._user_lon,
-                "source": "user_setup",
-            },
-            correlation_id=correlation_id,
+            tool_name=tool_name,
+            status=status,
+            success=status == ToolExecutionStatus.COMPLETED,
+            data=data,
+            error=error,
+            correlation_id=str(uuid4()),
         )
 
-    async def _execute_route_from_me(self, parameters: Dict[str, Any], correlation_id: str) -> ToolExecutionResult:
-        """Execute route_from_me tool - routes from user's location to destination."""
-        if self._user_lat is None or self._user_lon is None:
-            return ToolExecutionResult(
-                tool_name="navigation:route_from_me",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="No user location available. Set location during setup to use this feature.",
-                correlation_id=correlation_id,
-            )
+    # ========== The tools ==========
 
-        destination = parameters.get("destination")
-        if not destination:
-            return ToolExecutionResult(
-                tool_name="navigation:route_from_me",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="Missing required parameter: destination",
-                correlation_id=correlation_id,
-            )
+    def _told(self, place: Place, of: Optional[Place] = None) -> Dict[str, Any]:
+        """A place as the assistant is told it, with its distance from ``of``."""
+        told: Dict[str, Any] = {"name": place.full_name, "kind": place.kind}
+        if of is not None and (of.latitude, of.longitude) != (place.latitude, place.longitude):
+            told["away"] = f"{far(distance_km(of, place), self._miles(of))} {direction(of, place)}, in a straight line"
+        return {**told, "latitude": round(place.latitude, 5), "longitude": round(place.longitude, 5)}
 
-        # Use the regular route execution but with user location as start
-        # First, geocode the destination
-        dest_result = await self._geocode(destination)
-        if not dest_result:
-            return ToolExecutionResult(
-                tool_name="navigation:route_from_me",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error=f"Could not find destination: {destination}",
-                correlation_id=correlation_id,
-            )
+    def _miles(self, place: Optional[Place]) -> bool:
+        return says_miles(self._home or place)
 
-        # Calculate route from user's coordinates to destination
-        route = await self._get_route(
-            {"latitude": self._user_lat, "longitude": self._user_lon},
-            {"latitude": dest_result["latitude"], "longitude": dest_result["longitude"]},
-        )
+    async def _find(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        text = " ".join(str(parameters.get("location") or parameters.get("place") or "").split())
+        if not text:
+            raise PlaceNotFound("Which place is meant? Name one in 'location'.")
+        found = await find_places(text, self._home, limit=5)
+        first = self._told(found[0], self._home)
+        told: Dict[str, Any] = {"asked_for": text, **first, "time_zone": found[0].timezone}
+        if len(found) > 1:
+            told["others_of_that_name"] = [self._told(place, self._home) for place in found[1:]]
+        return {
+            **told,
+            "source": _OUR_LIST if found[0].kind == "town" else credit_of("photon"),
+        }
 
-        if route:
-            return ToolExecutionResult(
-                tool_name="navigation:route_from_me",
-                status=ToolExecutionStatus.COMPLETED,
-                success=True,
-                data={
-                    "start": self._user_location_string,
-                    "start_coordinates": {"latitude": self._user_lat, "longitude": self._user_lon},
-                    "destination": destination,
-                    "destination_coordinates": {
-                        "latitude": dest_result["latitude"],
-                        "longitude": dest_result["longitude"],
-                    },
-                    "distance_km": route["distance_km"],
-                    "distance_miles": route["distance_miles"],
-                    "duration_minutes": route["duration_minutes"],
-                    "duration_formatted": route["duration_formatted"],
-                },
-                correlation_id=correlation_id,
-            )
-        else:
-            return ToolExecutionResult(
-                tool_name="navigation:route_from_me",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error=f"Could not calculate route to {destination}",
-                correlation_id=correlation_id,
-            )
+    async def _name(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        points = await find_place(None, parameters.get("latitude"), parameters.get("longitude"))
+        if not points:
+            raise PlaceNotFound("'latitude' and 'longitude' are needed.")
+        place, there = await what_is_at(points[0].latitude, points[0].longitude)
+        told = self._told(place, self._home)
+        if there:
+            told["what_is_there"] = there
+        return {**told, "source": credit_of("photon") if there or place.kind != "town" else _OUR_LIST}
 
-    async def _execute_geocode(self, parameters: Dict[str, Any], correlation_id: str) -> ToolExecutionResult:
-        """Execute geocode tool."""
-        location = parameters.get("location")
-        if not location:
-            return ToolExecutionResult(
-                tool_name="navigation:geocode",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="Missing required parameter: location",
-                correlation_id=correlation_id,
-            )
+    async def _my_location(self, _: Dict[str, Any]) -> Dict[str, Any]:  # NOSONAR - called like the tools that ask
+        if self._home is None:
+            raise PlaceNotFound("The person hasn't said where they live.")
+        return {**self._told(self._home), "time_zone": self._home.timezone}
 
-        result = await self._geocode(location)
-        if result:
-            return ToolExecutionResult(
-                tool_name="navigation:geocode",
-                status=ToolExecutionStatus.COMPLETED,
-                success=True,
-                data={
-                    "location": location,
-                    "latitude": result["latitude"],
-                    "longitude": result["longitude"],
-                    "display_name": result["display_name"],
-                    "type": result["type"],
-                },
-                correlation_id=correlation_id,
-            )
-        else:
-            return ToolExecutionResult(
-                tool_name="navigation:geocode",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error=f"Could not find location: {location}",
-                correlation_id=correlation_id,
-            )
-
-    async def _execute_reverse_geocode(self, parameters: Dict[str, Any], correlation_id: str) -> ToolExecutionResult:
-        """Execute reverse geocode tool."""
-        lat = parameters.get("latitude")
-        lon = parameters.get("longitude")
-
-        if lat is None or lon is None:
-            return ToolExecutionResult(
-                tool_name="navigation:reverse_geocode",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="Missing required parameters: latitude and longitude",
-                correlation_id=correlation_id,
-            )
-
+    async def _nearby(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        what = " ".join(str(parameters.get("what") or "").split())
+        middle = next(iter(await find_place(parameters.get("near"), near=self._home)), None)
+        if not what or middle is None:
+            raise PlaceNotFound("What is looked for, and near which place?")
         try:
-            lat_float = float(lat)
-            lon_float = float(lon)
-        except (ValueError, TypeError):
-            return ToolExecutionResult(
-                tool_name="navigation:reverse_geocode",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="Invalid coordinate values",
-                correlation_id=correlation_id,
-            )
-
-        result = await self._reverse_geocode(lat_float, lon_float)
-        if result:
-            return ToolExecutionResult(
-                tool_name="navigation:reverse_geocode",
-                status=ToolExecutionStatus.COMPLETED,
-                success=True,
-                data={
-                    "latitude": lat_float,
-                    "longitude": lon_float,
-                    "display_name": result["display_name"],
-                    "address": result["address"],
-                    "type": result["type"],
-                },
-                correlation_id=correlation_id,
-            )
+            around = max(0.2, min(float(parameters.get("within_km") or 3), 50.0))
+        except (TypeError, ValueError):
+            around = 3.0
+        tag = _NEARBY.get(what.lower().replace(" ", "_").replace("é", "e"))
+        where: Dict[str, Any] = {
+            "lat": round(middle.latitude, 4),
+            "lon": round(middle.longitude, 4),
+            "lang": photon_language(),
+        }
+        if tag:
+            answer = await ask("photon", "/reverse", {**where, "radius": around, "limit": 10, "osm_tag": tag})
         else:
-            return ToolExecutionResult(
-                tool_name="navigation:reverse_geocode",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error=f"Could not reverse geocode coordinates: {lat}, {lon}",
-                correlation_id=correlation_id,
+            answer = await ask(
+                "photon", "/api/", {**where, "q": what, "limit": 15, "zoom": 14, "location_bias_scale": 0.1}
             )
+        found = [place_of_photon(feature) for feature in _objects(answer.json_object().get("features"))]
+        found = sorted((p for p in found if distance_km(middle, p) <= around), key=lambda p: distance_km(middle, p))
+        told: Dict[str, Any] = {
+            "near": middle.full_name,
+            "looked_for": what,
+            "within": far(around, self._miles(middle)),
+        }
+        told["found"] = [
+            {
+                "name": place.name,
+                "kind": place.kind,
+                "away": f"{far(distance_km(middle, place), self._miles(middle))} {direction(middle, place)}",
+            }
+            for place in found[:8]
+        ]
+        if not found:
+            told["result"] = "The map has none there. That it isn't on the map doesn't prove that there is none."
+        return {**told, "note": "The map doesn't say whether it is open now.", "source": credit_of("photon")}
 
-    async def _execute_route(self, parameters: Dict[str, Any], correlation_id: str) -> ToolExecutionResult:
-        """Execute route calculation tool."""
-        start = parameters.get("start")
-        end = parameters.get("end")
+    async def _route(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        to = parameters.get("end") or parameters.get("destination")
+        if not to:
+            raise PlaceNotFound("Where to? Name it in 'end'.")
+        starts = await find_place(parameters.get("start"), near=self._home)
+        if not starts:
+            raise PlaceNotFound("Where from? The person hasn't said where they live, so name it in 'start'.")
+        start = starts[0]
+        ends = await find_place(to, near=start)
+        end, by = ends[0], str(parameters.get("by") or "car").lower()
+        if by not in _BY:
+            raise PlaceNotFound(f"'by' is one of {', '.join(_BY)}.")
+        miles = self._miles(start)
+        told: Dict[str, Any] = {"from": start.full_name, "to": end.full_name, "by": by}
+        if len(ends) > 1 and ends[1].name == end.name:
+            told["others_of_that_name"] = [place.full_name for place in ends[1:]]
+        try:
+            if by == "transit":
+                return {**told, **await _transit(start, end, parameters.get("leave_at"))}
+            return {**told, **await _way(start, end, by, miles, bool(parameters.get("directions")))}
+        except NotAnswered as refusal:
+            told["in_a_straight_line"] = f"{far(distance_km(start, end), miles)} {direction(start, end)}"
+            told["note"] = f"No way could be worked out: {refusal}. The straight line was worked out on this device."
+            return told
 
-        if not start or not end:
-            return ToolExecutionResult(
-                tool_name="navigation:route",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="Missing required parameters: start and end",
-                correlation_id=correlation_id,
-            )
 
-        # Geocode both locations
-        start_coords = await self._geocode(start)
-        if not start_coords:
-            return ToolExecutionResult(
-                tool_name="navigation:route",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error=f"Could not find start location: {start}",
-                correlation_id=correlation_id,
-            )
+def _objects(value: Any) -> List[Dict[str, Any]]:
+    return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
 
-        end_coords = await self._geocode(end)
-        if not end_coords:
-            return ToolExecutionResult(
-                tool_name="navigation:route",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error=f"Could not find end location: {end}",
-                correlation_id=correlation_id,
-            )
 
-        # Calculate route
-        route = await self._get_route(start_coords, end_coords)
-        if route:
-            return ToolExecutionResult(
-                tool_name="navigation:route",
-                status=ToolExecutionStatus.COMPLETED,
-                success=True,
-                data={
-                    "start": {
-                        "query": start,
-                        "resolved": start_coords["display_name"],
-                        "latitude": start_coords["latitude"],
-                        "longitude": start_coords["longitude"],
-                    },
-                    "end": {
-                        "query": end,
-                        "resolved": end_coords["display_name"],
-                        "latitude": end_coords["latitude"],
-                        "longitude": end_coords["longitude"],
-                    },
-                    "distance_km": route["distance_km"],
-                    "distance_miles": route["distance_miles"],
-                    "duration_minutes": route["duration_minutes"],
-                    "duration_hours": route["duration_hours"],
-                    "source": "OpenStreetMap/OSRM",
-                    "disclaimer": "Travel times are estimates. Always follow traffic laws and check current conditions.",
-                },
-                correlation_id=correlation_id,
-            )
-        else:
-            return ToolExecutionResult(
-                tool_name="navigation:route",
-                status=ToolExecutionStatus.FAILED,
-                success=False,
-                error="Could not calculate route between locations",
-                correlation_id=correlation_id,
-            )
+def _lasts(seconds: float) -> str:
+    """ "2 h 15 min"."""
+    minutes = max(1, round(seconds / 60))
+    return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
+
+
+class _NoWay(NotAnswered):
+    """Somebody was asked, and there is none: another answer than nobody having answered."""
+
+
+async def _way(start: Place, end: Place, by: str, miles: bool, every_turn: bool) -> Dict[str, Any]:
+    try:
+        return await _valhalla(start, end, by, miles, every_turn)
+    except (KeyError, ValueError, TypeError, IndexError) as error:
+        logger.warning("Valhalla sent something that can't be read: %s", type(error).__name__)
+        return await _osrm(start, end, by, miles)
+    except NotAnswered as first:
+        try:
+            return await _osrm(start, end, by, miles)
+        except _NoWay:
+            raise
+        except NotAnswered:
+            raise first from None
+
+
+async def _valhalla(start: Place, end: Place, by: str, miles: bool, every_turn: bool) -> Dict[str, Any]:
+    question = {
+        "locations": [{"lat": round(p.latitude, 5), "lon": round(p.longitude, 5)} for p in (start, end)],
+        "costing": _COSTING[by],
+        "units": "miles" if miles else "kilometers",
+        "language": _VALHALLA_SPEAKS.get(get_preferred_language(), "en-US"),
+    }
+    if not every_turn:
+        question["directions_type"] = "none"
+    answer = await ask("valhalla", "/route", {"json": json.dumps(question, separators=(",", ":"))}, timeout=20)
+    trip: Dict[str, Any] = answer.json_object()["trip"]  # type: ignore[assignment]
+    summary = trip["summary"]
+    told: Dict[str, Any] = {"distance": _length(summary["length"], miles), "takes": _lasts(summary["time"])}
+    if every_turn:
+        steps = [step for leg in trip["legs"] for step in leg.get("maneuvers", [])]
+        told["directions"] = [_step(step, miles) for step in steps[:_MOST_STEPS]]
+        if len(steps) > _MOST_STEPS:
+            told["more_steps"] = len(steps) - _MOST_STEPS
+    return {**told, "note": "Without traffic jams or closed roads.", "source": credit_of("valhalla")}
+
+
+def _length(length: float, miles: bool) -> str:
+    return far(length * 1.609344 if miles else length, miles)
+
+
+def _step(step: Dict[str, Any], miles: bool) -> str:
+    length = float(step.get("length") or 0)
+    return f"{step['instruction']} ({_length(length, miles)})" if length > 0.01 else str(step["instruction"])
+
+
+async def _osrm(start: Place, end: Place, by: str, miles: bool) -> Dict[str, Any]:
+    points = ";".join(f"{p.longitude:.5f},{p.latitude:.5f}" for p in (start, end))
+    answer = await ask("osrm", f"/{_OSRM[by]}/{points}", {"overview": "false"}, timeout=20)
+    routes = _objects(answer.json_object().get("routes"))
+    if not routes:
+        raise _NoWay("osrm", "knows no way between these two")
+    # Where there is no street it goes on from the nearest one, and that can be on the other side of an ocean.
+    if any(float(point.get("distance") or 0) > 5000 for point in _objects(answer.json_object().get("waypoints"))):
+        raise _NoWay("osrm", "knows no way between these two")
+    told = {"distance": far(routes[0]["distance"] / 1000, miles), "takes": _lasts(routes[0]["duration"])}
+    return {**told, "note": "Without traffic jams or closed roads.", "source": credit_of("osrm")}
+
+
+async def _transit(start: Place, end: Place, leave_at: Any) -> Dict[str, Any]:
+    params: Dict[str, Any] = {
+        "fromPlace": f"{start.latitude:.5f},{start.longitude:.5f}",
+        "toPlace": f"{end.latitude:.5f},{end.longitude:.5f}",
+        "numItineraries": 3,
+    }
+    leave = datetime.now(timezone.utc)
+    if leave_at:
+        try:
+            leave = datetime.fromisoformat(str(leave_at).replace("Z", "+00:00"))
+        except ValueError:
+            raise PlaceNotFound("'leave_at' is a time like 2026-12-31T18:30.") from None
+        leave = leave if leave.tzinfo else leave.replace(tzinfo=start.zone())
+    params["time"] = f"{leave.astimezone(timezone.utc):%Y-%m-%dT%H:%M:00Z}"
+    answer: Answer = await ask("transitous", "/api/v5/plan", params, timeout=30)
+    trips = [_trip(trip, start, end) for trip in _objects(answer.json_object().get("itineraries"))[:3]]
+    if not trips:
+        raise NotAnswered("transitous", "knows no connection between these two at that time")
+    return {
+        "connections": trips,
+        "note": "Local times. 'live' means with the delays known now.",
+        "source": credit_of("transitous"),
+    }
+
+
+def _trip(trip: Dict[str, Any], start: Place, end: Place) -> Dict[str, Any]:
+    legs = _objects(trip.get("legs"))
+    return {
+        "leaves": _clock(trip["startTime"], start),
+        "arrives": _clock(trip["endTime"], end),
+        "takes": _lasts(trip["duration"]),
+        "changes": trip.get("transfers", 0),
+        "legs": [
+            _leg(leg, start) for leg in legs if leg.get("mode") != "WALK" or float(leg.get("duration") or 0) >= 120
+        ],
+    }
+
+
+def _clock(time: str, place: Place) -> str:
+    at = datetime.fromisoformat(time.replace("Z", "+00:00")).astimezone(place.zone())
+    later = (at.date() - datetime.now(place.zone()).date()) >= timedelta(days=1)
+    return f"{at:%Y-%m-%d %H:%M}" if later else f"{at:%H:%M}"
+
+
+def _leg(leg: Dict[str, Any], start: Place) -> str:
+    names = {"START": "the start", "END": "the destination"}
+    from_, to = (names.get(leg[k]["name"], leg[k]["name"]) for k in ("from", "to"))
+    if leg.get("mode") == "WALK":
+        return f"Walk from {from_} to {to}, {_lasts(leg['duration'])}"
+    line = " ".join(filter(None, (str(leg.get("mode", "")).replace("_", " ").lower(), leg.get("routeShortName"))))
+    live = ", live" if leg.get("realTime") else ""
+    heading = f" towards {leg['headsign']}" if leg.get("headsign") else ""
+    return f"{_clock(leg['startTime'], start)} {line}{heading} from {from_} to {to}, there {_clock(leg['endTime'], start)}{live}"
+
+
+def asks() -> List[str]:
+    """Whom the navigation tools ask, for the switch in the setup."""
+    names = {"photon": "Photon", "valhalla": "FOSSGIS", "transitous": "Transitous"}
+    return [title for service, title in names.items() if address_of(service)]
+
+
+__all__: Tuple[str, ...] = ("NavigationToolService", "asks")

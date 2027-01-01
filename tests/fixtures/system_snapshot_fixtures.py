@@ -167,7 +167,7 @@ def mock_service_registry():
     # Surface the system-snapshot helpers as Mocks so callers can
     # `.return_value = ...` them without having to know we're using the
     # centralized class underneath.
-    registry.get_provider_info = Mock(return_value={"handlers": {}, "global_services": {}})
+    registry.get_provider_info = Mock(return_value={"services": {}})
     registry.get_circuit_breaker_states = Mock(return_value={})
     return registry
 

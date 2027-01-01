@@ -539,7 +539,8 @@ ciris-agent --adapter discord     # Discord bot mode
 4. On exit, shuts down server gracefully
 
 **Desktop JAR location:**
-- Production: `ciris_engine/desktop_app/CIRIS-*.jar` (bundled in pip package)
+- Production: inside the installed `ciris-client` (`ciris_client.artifact_path("desktop-uber-jar")`); our own wheel has no copy since 3.1.6
+- A test of another build: `ciris_engine/desktop_app/CIRIS-*.jar` (`tools/dev/vendor_desktop_jar.py`); the newest of both runs
 - Development: `client/desktopApp/build/compose/jars/CIRIS-*.jar`
 
 ### Mobile QA Runner (ALWAYS USE THIS)

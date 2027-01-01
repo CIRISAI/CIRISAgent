@@ -1,5 +1,8 @@
 """Tests for config_migration.py module."""
 
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -105,3 +108,74 @@ class TestConfigMigration:
         call_kwargs = config_service.set_config.call_args.kwargs
         assert call_kwargs["key"] == "cognitive_state_behaviors"
         assert call_kwargs["updated_by"] == "system_bootstrap"
+
+
+SHIPPED = Path(__file__).parents[4] / "ciris_engine" / "ciris_templates"
+
+
+async def _as_stored(name: str) -> Any:
+    """What a new home of this agent has stored: its template's word, or the stand-in where the template says nothing."""
+    from ciris_engine.logic.runtime.config_migration import (
+        get_cognitive_behaviors_from_template,
+        no_template_cognitive_behaviors,
+    )
+    from ciris_engine.logic.utils.profile_loader import load_template
+
+    template = await load_template(SHIPPED / f"{name}.yaml")
+    runtime = SimpleNamespace(identity_manager=SimpleNamespace(agent_template=template))
+    return get_cognitive_behaviors_from_template(runtime) or no_template_cognitive_behaviors()
+
+
+class TestTheWakeupIsAnOptionOfWhoeverRunsTheAgent:
+    """Eric, 2026-12-31: "The wakeup should be an option turned on by the manager for our research agents"."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", sorted(file.stem for file in SHIPPED.glob("*.yaml")))
+    async def test_only_echo_wakes_up_by_itself_and_every_agent_when_asked(
+        self, name: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from ciris_engine.logic.runtime.config_migration import WAKEUP_OPTION, with_the_wakeup_turned_on
+
+        stored = await _as_stored(name)
+        monkeypatch.delenv(WAKEUP_OPTION, raising=False)
+        by_itself = with_the_wakeup_turned_on(stored)
+        monkeypatch.setenv(WAKEUP_OPTION, "true")
+        asked = with_the_wakeup_turned_on(stored)
+
+        assert by_itself is not None
+        assert by_itself.wakeup.enabled is (name == "echo")
+        assert asked is not None
+        assert asked.wakeup.enabled
+
+    @pytest.mark.parametrize(
+        "value, on", [("1", True), (" On ", True), ("yes", True), ("false", False), ("", False), ("perhaps", False)]
+    )
+    def test_it_changes_the_wakeup_and_nothing_else(
+        self, value: str, on: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from ciris_engine.logic.runtime.config_migration import (
+            WAKEUP_OPTION,
+            no_template_cognitive_behaviors,
+            with_the_wakeup_turned_on,
+        )
+
+        stored = no_template_cognitive_behaviors()
+        monkeypatch.setenv(WAKEUP_OPTION, value)
+        behaviors = with_the_wakeup_turned_on(stored)
+
+        assert behaviors is not None
+        assert behaviors.wakeup.enabled is on
+        assert not stored.wakeup.enabled, "what is stored stays as it is"
+        assert behaviors.model_copy(update={"wakeup": stored.wakeup}) == stored
+
+    @pytest.mark.asyncio
+    async def test_it_leaves_no_wakeup_out(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """That is a template's to say, with its reason (FSD/COGNITIVE_STATE_BEHAVIORS.md)."""
+        from ciris_engine.logic.runtime.config_migration import WAKEUP_OPTION, with_the_wakeup_turned_on
+
+        echo = await _as_stored("echo")
+        monkeypatch.setenv(WAKEUP_OPTION, "false")
+
+        assert with_the_wakeup_turned_on(echo) is echo
+        assert echo.wakeup.enabled
+        assert with_the_wakeup_turned_on(None) is None

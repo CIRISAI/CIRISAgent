@@ -105,10 +105,14 @@ class BaseScheduledService(BaseService):
 
             # Wait for next interval
             try:
-                await asyncio.sleep(self._run_interval)
+                await self._wait_for_next_run()
             except asyncio.CancelledError:
                 self._logger.debug(f"{self.service_name}: Sleep cancelled, exiting loop")
                 raise  # Re-raise to properly exit the task
+
+    async def _wait_for_next_run(self) -> None:
+        """The pause between two runs. A service that knows of something sooner may end it sooner."""
+        await asyncio.sleep(self._run_interval)
 
     @abstractmethod
     async def _run_scheduled_task(self) -> None:

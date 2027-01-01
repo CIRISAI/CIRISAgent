@@ -303,7 +303,8 @@ class ToolHandler(BaseActionHandler):
                     f"Tool '{params.name}' executed successfully. Result: {hidden(tool_result.data or 'No result data')}",
                 )
             else:
-                self.logger.error(f"[TOOL_HANDLER] Tool '{params.name}' FAILED: {hidden(tool_result.error)}")
+                # No fault of ours: a page that isn't there, a place nobody knows. The agent is told and goes on.
+                self.logger.warning(f"[TOOL_HANDLER] Tool '{params.name}' failed: {hidden(tool_result.error)}")
                 # The bus's own status for a call that did not succeed (unauthorized, not_found, timeout,
                 # failed): a closed value the action record may show the consciences (#1398).
                 status_value = getattr(tool_result.status, "value", str(tool_result.status))

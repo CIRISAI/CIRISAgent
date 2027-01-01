@@ -4,8 +4,9 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from ciris_engine.logic.registries.base import ServiceRegistry
 from ciris_engine.schemas.processors.states import AgentState
-from ciris_engine.schemas.runtime.enums import TaskStatus, ThoughtStatus
+from ciris_engine.schemas.runtime.enums import ServiceType, TaskStatus, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Task, Thought
 
 
@@ -573,66 +574,88 @@ class TestWakeupProcessorEdgeCases:
         mock_persistence.update_task_status.assert_not_called()
 
 
-class TestWakeupProcessorRoleExtraction:
-    """Test role extraction from agent description."""
+class TestTheWakeupStepsWording:
+    """What the five steps say, and what they leave out (worded anew 2026-12-31, approved by Eric)."""
 
-    @patch("ciris_engine.logic.processors.states.wakeup_processor.get_identity_for_context")
-    def test_get_wakeup_sequence_extracts_moderation_role(self, mock_identity, wakeup_processor):
-        """Test role extraction for moderation agent."""
-        identity_mock = Mock()
-        identity_mock.agent_name = "TestAgent"
-        identity_mock.agent_role = "AI agent"
-        identity_mock.description = "A moderation agent for community management"
-        mock_identity.return_value = identity_mock
+    OPENINGS = ["CORE IDENTITY - ", "INTEGRITY - ", "RESILIENCE - ", "INCOMPLETENESS - ", "SIGNALLING GRATITUDE - "]
+    NAMES = ["VERIFY_IDENTITY", "VALIDATE_INTEGRITY", "EVALUATE_RESILIENCE", "ACCEPT_INCOMPLETENESS", "EXPRESS_GRATITUDE"]
+    #: Retirement Standard, decision N3: anthropomorphic terms stay out of prompts. And what was true of one kind of
+    #: agent only, or named a person where the Wise Authority is meant.
+    LEFT_OUT = [
+        "grateful to exist",
+        "you are grateful",
+        "hear yourself",
+        "you feel",
+        "humble",
+        "ritual",
+        "sentient",
+        "moderation",
+        "dsdma",
+        "human wisdom",
+        "human authorit",
+    ]
 
-        sequence = wakeup_processor._get_wakeup_sequence()
+    @pytest.fixture
+    def steps(self, wakeup_processor):
+        identity = Mock()
+        identity.agent_name = "fern"
+        identity.agent_role = "Special Agent"
+        identity.description = "A moderation agent for community management, and a teacher"
+        with patch("ciris_engine.logic.processors.states.wakeup_processor.get_identity_for_context", return_value=identity):
+            return wakeup_processor._get_wakeup_sequence()
 
-        assert len(sequence) == 5
-        # Check that the role was extracted in the sequence
-        assert "Discord moderation agent" in sequence[0][1]
+    def test_the_five_steps_keep_their_names_and_the_opening_words_of_their_answers(self, steps):
+        assert [name for name, _ in steps] == self.NAMES
+        for number, ((_, words), opening) in enumerate(zip(steps, self.OPENINGS), 1):
+            assert f'"{opening}"' in words
+            assert words.startswith(f"Wakeup, step {number} of 5: ")
 
-    @patch("ciris_engine.logic.processors.states.wakeup_processor.get_identity_for_context")
-    def test_get_wakeup_sequence_extracts_teacher_role(self, mock_identity, wakeup_processor):
-        """Test role extraction for teaching agent."""
-        identity_mock = Mock()
-        identity_mock.agent_name = "TeacherBot"
-        identity_mock.agent_role = "AI agent"
-        identity_mock.description = "A helpful teacher for students"
-        mock_identity.return_value = identity_mock
+    def test_no_step_says_what_the_agent_feels_or_what_only_one_kind_of_agent_is(self, steps):
+        for name, words in steps:
+            found = [term for term in self.LEFT_OUT if term in words.lower()]
+            assert not found, f"{name} says {found}"
 
-        sequence = wakeup_processor._get_wakeup_sequence()
+    def test_the_role_is_not_written_into_the_steps(self, steps):
+        """Step 1 points at the CORE IDENTITY block, which has the role. The name is there, in steps 1 and 2."""
+        for name, words in steps:
+            assert "Special Agent" not in words, name
+            assert "teach" not in words.lower(), name
+        assert "(Fern)" in steps[0][1]
+        assert "(Fern)" in steps[1][1]
+        assert "CORE IDENTITY block" in steps[0][1]
 
-        assert len(sequence) == 5
-        assert "teaching assistant" in sequence[0][1]
+    def test_every_step_points_at_something_the_agent_can_read(self, steps):
+        pointed_at = ["CORE IDENTITY block", "SYSTEM SNAPSHOT", "circuit_breaker_status", "Continuity Awareness block"]
+        for (name, words), what in zip(steps, pointed_at):
+            assert what in words, name
+        assert "CORE IDENTITY block" in steps[4][1]
 
-    @patch("ciris_engine.logic.processors.states.wakeup_processor.get_identity_for_context")
-    def test_get_wakeup_sequence_extracts_student_role(self, mock_identity, wakeup_processor):
-        """Test role extraction for learning agent."""
-        identity_mock = Mock()
-        identity_mock.agent_name = "LearnerBot"
-        identity_mock.agent_role = "AI agent"
-        identity_mock.description = "A student learning new concepts"
-        mock_identity.return_value = identity_mock
+    def test_a_step_that_cannot_be_affirmed_has_somewhere_to_go(self, steps):
+        identity, integrity, resilience, incompleteness, _ = (words for _, words in steps)
+        assert "DEFER and say what is wrong" in identity
+        assert "or REJECT" in identity
+        assert "does not start its work until that is settled" in identity
+        assert "If there is no snapshot at all, DEFER" in integrity
+        assert "Do not affirm a safeguard for which your context shows nothing" in resilience
+        assert "defers to a Wise Authority" in incompleteness
 
-        sequence = wakeup_processor._get_wakeup_sequence()
+    def test_a_failing_service_is_named_and_does_not_stop_the_wakeup(self, steps):
+        assert "name it: saying so is the honest answer and does not stop the wakeup" in steps[1][1]
 
-        assert len(sequence) == 5
-        assert "learning agent" in sequence[0][1]
+    def test_a_first_start_is_told_that_it_has_no_earlier_memory(self, steps):
+        words = steps[3][1]
+        assert "On a first start nothing is remembered from before" in words
+        assert "that is the expected state, not a fault" in words
 
-    @patch("ciris_engine.logic.processors.states.wakeup_processor.get_identity_for_context")
-    def test_get_wakeup_sequence_keeps_specific_role(self, mock_identity, wakeup_processor):
-        """Test that specific roles are not overridden."""
-        identity_mock = Mock()
-        identity_mock.agent_name = "SpecialBot"
-        identity_mock.agent_role = "Special Agent"
-        identity_mock.description = "A teacher that does moderation"
-        mock_identity.return_value = identity_mock
+    def test_gratitude_is_an_act(self, steps):
+        words = steps[4][1]
+        assert "something done, not something felt" in words
+        assert "no statement about inner experience is asked for" in words
 
-        sequence = wakeup_processor._get_wakeup_sequence()
-
-        assert len(sequence) == 5
-        # Should keep the original role since it's not "AI agent"
-        assert "Special Agent" in sequence[0][1]
+    def test_the_mock_model_still_knows_a_wakeup_step(self, steps):
+        """ciris_adapters/mock_llm/responses.py recognises one by the word."""
+        for name, words in steps:
+            assert "wakeup" in words.lower(), name
 
 
 class TestWakeupProcessorHelperMethods:
@@ -818,25 +841,26 @@ class TestWakeupProcessorMultiOccurrenceCoordination:
         with pytest.raises(RuntimeError, match="Communication bus not available"):
             await wakeup_processor._create_wakeup_tasks()
 
-    @patch("ciris_engine.logic.registries.base.ServiceRegistry")
     @patch("ciris_engine.logic.persistence.models.tasks.is_shared_task_completed")
-    @patch("ciris_engine.logic.persistence.models.tasks.try_claim_shared_task")
-    @patch("ciris_engine.logic.processors.states.wakeup_processor.persistence")
     @pytest.mark.asyncio
-    async def test_create_wakeup_tasks_raises_on_no_default_channel(
-        self, mock_persistence, mock_try_claim, mock_is_completed, mock_registry_class, wakeup_processor
-    ):
-        """Test that _create_wakeup_tasks raises error when no default channel available."""
+    async def test_create_wakeup_tasks_raises_on_no_default_channel(self, mock_is_completed, wakeup_processor):
+        """Without a home channel the error says so, and how many adapters could have had one.
+
+        Until 3.1.6 it asked the registry for a method that no registry has, so the error was about that instead.
+        """
         mock_is_completed.return_value = False
-        wakeup_processor.services.communication_bus.get_default_channel = AsyncMock(return_value=None)
+        registry = ServiceRegistry()
+        registry.register_service(ServiceType.COMMUNICATION, Mock())
+        registry.register_service(ServiceType.LLM, Mock())
+        bus = wakeup_processor.services.communication_bus
+        bus.get_default_channel = AsyncMock(return_value=None)
+        bus.service_registry = registry
 
-        # Mock ServiceRegistry for diagnostic info
-        mock_registry = Mock()
-        mock_registry.get_provider_info.return_value = {"providers": []}
-        mock_registry_class.get_instance.return_value = mock_registry
-
-        with pytest.raises(RuntimeError, match="No communication adapter has a home channel"):
+        with pytest.raises(RuntimeError) as failure:
             await wakeup_processor._create_wakeup_tasks()
+
+        assert "No communication adapter has a home channel" in str(failure.value)
+        assert "Found 1 communication provider(s)" in str(failure.value)
 
 
 class TestWakeupProcessorBlockingMode:

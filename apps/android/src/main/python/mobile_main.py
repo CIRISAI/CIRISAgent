@@ -1323,6 +1323,24 @@ def node_enter_background(deadline_secs: float = 5.0) -> str:
     return sleep_node(float(deadline_secs), "host:android").model_dump_json()
 
 
+def node_live_calls() -> str:
+    """Whether a call is live, asked at the moment the app is left. In the words `node_enter_background` uses."""
+    from ciris_engine.logic.utils.node_lifecycle import SKIPPED_CALL_LIVE, live_call_counts
+    from ciris_engine.schemas.runtime.node_lifecycle import NodeLifecycleAction, NodeLifecycleResult
+
+    calls = live_call_counts()
+    return NodeLifecycleResult(
+        action=NodeLifecycleAction.BACKGROUND,
+        trigger="host:android",
+        called=False,
+        ok=False,
+        duration_ms=0,
+        skipped=SKIPPED_CALL_LIVE if calls.total else None,
+        calls_joined=calls.joined,
+        calls_ringing=calls.ringing,
+    ).model_dump_json()
+
+
 def node_enter_foreground() -> str:
     """The app is in use again: wake the node, if it was put to sleep. Same thread, same rules."""
     from ciris_engine.logic.utils.node_lifecycle import wake_node

@@ -25,14 +25,13 @@
 #   - after the 30 s callback grace: the NODE's own "LIFECYCLE background" line
 #     (ciris-server logs it inside enter_background; nothing in the app shell
 #     can write it);
-#   - WHILE THE NODE IS ASLEEP: the foreground service STILL running, as a
-#     foreground service, and the same pid still answering on :8080 a minute
-#     later (Eric, 2026-12-13, "Keep service, quiet"). The service used to be
-#     stopped once the node slept; on a phone the process was then a cached
-#     one, which Android froze (every connect to :8080 timed out)
-#     and killed two minutes after that, so reopening the app was a cold start;
-#   - after the return: the node's "LIFECYCLE foreground" line, the foreground
-#     service running, and :8080/v1/system/health and :4243 answering;
+#   - AT NO TIME a notice, with the app on the screen or away, and the service
+#     no foreground service once it is known that no call is live (Eric,
+#     2027-01-01). The check for a notice is tried on one the script posts;
+#   - WHILE THE NODE IS ASLEEP: the same pid. Android may stop the service and
+#     freeze the process then, so nothing is asked of :8080;
+#   - after the return: the node's "LIFECYCLE foreground" line, the service
+#     running, and :8080/v1/system/health and :4243 answering;
 #   - NOT a restart: the same pid with the same kernel start time, no new agent
 #     log file, and no new once-per-boot line ("File logging initialized
 #     successfully", CIRISRuntime._initialize_infrastructure) in the agent logs;
@@ -113,8 +112,11 @@ boots() { agent_logs | grep -c -- "$BOOT_MARKER"; }
 # The process's identity: its pid and the kernel's start time for it (/proc/<pid>/stat field 22).
 started() { adb exec-out run-as "$PKG" cat "/proc/$1/stat" 2>/dev/null | sed 's/^.*) //' | awk '{print $20}'; }
 service_up() { adb shell dumpsys activity services "$PKG" | grep -q "$SVC"; }
-# The system's own record of the service says it is a foreground one (that is what keeps the process).
+# The system's own record of the service says it is a foreground one.
 service_foreground() { adb shell dumpsys activity services "$PKG" | grep -q "isForeground=true"; }
+# The notice of the service (NOTIFICATION_ID in PythonRuntimeService.kt), as Android has it posted.
+notices_of() { adb shell dumpsys notification --noredact 2>/dev/null | grep "NotificationRecord(" | grep "pkg=$1 "; }
+notice_up() { notices_of "$PKG" | grep -q "id=1001 "; }
 answers() { curl -fsS -m 5 -o /dev/null "$1" 2>/dev/null; }
 # How many MainActivity records the system holds for the app (each record is one screen in the task).
 main_activities() {
@@ -152,7 +154,8 @@ for _ in $(seq 1 200); do
 done
 [ "$up" = 1 ] || fail2 "the agent (:8080) and the node (:4243) never answered (no positive observation; scenario did not run)"
 service_up || fail2 "the runtime service is not running before the background"
-service_foreground || fail2 "the runtime service is not a foreground service before the background (no 'isForeground=true' in its record), so 'still a foreground service while asleep' could not be told"
+service_foreground && fail2 "the runtime service is a foreground service with the app on the screen, so its notice stands there while the app is in use"
+notice_up && fail2 "the service's notice is there with the app on the screen"
 pid_before=$(adb shell pidof "$PKG" | tr -d '\r')
 start_before=$(started "$pid_before")
 [ -n "$pid_before" ] && [ -n "$start_before" ] || fail2 "could not read the app's pid and start time (pid '$pid_before', start '$start_before')"
@@ -164,36 +167,37 @@ screens_before=$(main_activities)
 [ "$screens_before" = 1 ] || fail2 "$screens_before MainActivity record(s) before the background, expected 1 (the one-screen check could not be made)"
 say "up: pid $pid_before (start $start_before), $boots_before boot line(s), logs: $files_before"
 
+# The check for a notice has to be able to see one, or "no notice" says nothing.
+adb shell cmd notification post ciris-check "seen" >/dev/null 2>&1
+sleep 2
+notices_of com.android.shell | grep -q "ciris-check" || fail2 "a notice this script posted is not in the system's list, so 'no notice' could not be told"
 say "background the app (HOME); the node must sleep after ${GRACE_S}s"
 adb shell input keyevent KEYCODE_HOME
 t0=$(date +%s)
 slept=0
 for _ in $(seq 1 45); do   # grace 30 s + the 5 s sleep deadline + slack: 90 s
   if [ "$(count 'LIFECYCLE background')" -ge 1 ]; then slept=1; break; fi
+  notice_up && fail2 "a notice $(( $(date +%s) - t0 ))s after the app was left, and no call is live"
   sleep 2
 done
 waited=$(( $(date +%s) - t0 ))
 [ "$slept" = 1 ] || fail2 "no 'LIFECYCLE background' line from the node ${waited}s after the app was backgrounded: enter_background was not called"
 [ "$waited" -ge $(( GRACE_S - 5 )) ] || fail2 "the node slept ${waited}s after the background, before the ${GRACE_S}s callback grace was over"
 say "the node slept ${waited}s after the background: $(all_logs | grep -m1 'LIFECYCLE background' | cut -c1-200)"
-# Asleep, the service STAYS: it is what keeps the process, and so the resume. Watched for ASLEEP_HOLD_S, which
-# is a choice: how long Android took to freeze the phone's process after its service was stopped is not known here.
-ASLEEP_HOLD_S=60
+# Asleep: the same process, no notice. Long enough for Android to stop the service (about a minute after the app was
+# left) and to freeze the process (seen after two), so that the return is made from there.
+ASLEEP_HOLD_S=180
 t_asleep=$(date +%s)
 while :; do
   held=$(( $(date +%s) - t_asleep ))
-  service_up || fail2 "the foreground service was stopped ${held}s after the node slept: the process is now a cached one, which Android freezes and kills, and the return would be a cold start"
-  service_foreground || fail2 "${held}s after the node slept the service is no longer a foreground service (no 'isForeground=true' in its record)"
+  notice_up && fail2 "a notice ${held}s after the node slept, and no call is live"
+  service_foreground && fail2 "${held}s after the node slept the service is a foreground service, and no call is live"
   [ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$pid_before" ] || fail2 "the process did not survive ${held}s of sleep (pid $pid_before is gone)"
   [ "$held" -ge "$ASLEEP_HOLD_S" ] && break
   sleep 5
 done
-answers http://127.0.0.1:8080/v1/system/health \
-  || fail2 "${held}s after the node slept the agent (:8080) does not answer, though the service is up and the pid is the same: the process is frozen"
 [ "$(count 'LIFECYCLE foreground')" = 0 ] || fail2 "a LIFECYCLE foreground line while the app was still in the background"
-say "asleep for ${held}s: the foreground service is still running, pid $pid_before still answers on :8080"
-say "the node's read API (:4243) while it is asleep (information only): $(answers http://127.0.0.1:4243/v1/setup/status && echo answers || echo 'does not answer')"
-say "the notification (information only): $(adb shell dumpsys notification --noredact 2>/dev/null | grep -m1 -o 'android.text=[^)]*)' || echo 'not read')"
+say "asleep for ${held}s: pid $pid_before is there, no notice; the service $(service_up && echo 'still runs' || echo 'was stopped by Android'), :8080 $(answers http://127.0.0.1:8080/v1/system/health && echo answers || echo 'does not answer (frozen)')"
 
 say "bring the app back as a person does (the launcher's intent); the node must wake and nothing may restart"
 launcher_return || fail2 "could not bring the app back with the launcher's intent"
@@ -209,6 +213,8 @@ for _ in $(seq 1 15); do
   if answers http://127.0.0.1:8080/v1/system/health && answers http://127.0.0.1:4243/v1/setup/status && service_up; then whole=1; break; fi
   sleep 2
 done
+service_foreground && fail2 "after the return the service is still a foreground service"
+notice_up && fail2 "after the return the service's notice is still there"
 [ "$whole" = 1 ] || fail2 "30 s after the return: :8080 health $(answers http://127.0.0.1:8080/v1/system/health && echo ok || echo NO), :4243 $(answers http://127.0.0.1:4243/v1/setup/status && echo ok || echo NO), service $(service_up && echo up || echo DOWN)"
 pid_after=$(adb shell pidof "$PKG" | tr -d '\r')
 start_after=$(started "$pid_after")
@@ -227,4 +233,4 @@ if adb logcat -b crash -d 2>/dev/null | grep -q "Process: $PKG"; then
 fi
 all_logs > "$OUT/scenario2-logs.txt" 2>&1
 adb shell setprop debug.ciris.sleep_in_background '""' >/dev/null 2>&1 || true
-say "PASS: slept ${waited}s after the background, the foreground service stayed up for the ${held}s it was asleep, woke on the launcher's return, same process (pid $pid_after), one MainActivity (first start: $FIRST_START), no second start"
+say "PASS: slept ${waited}s after the background, no notice in the ${held}s it was asleep, woke on the launcher's return, same process (pid $pid_after), one MainActivity (first start: $FIRST_START), no second start"

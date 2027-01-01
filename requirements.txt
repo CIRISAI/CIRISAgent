@@ -12,13 +12,7 @@ jsonref>=1.0.0,<2.0.0  # Required by google-genai for schema resolution
 instructor>=1.17.0,<2.0.0  # 1.17 floor (#1383): tested with openai 2.x; Gemini helpers live in instructor.v2 (see llm_service/service.py). instructor 1.18+ allows jiter<0.19 so Python 3.15 installs from wheels.
 PyYAML>=6.0.1,<7.0.0
 
-# Database — 2.9.0 Phase 5 bootstrap teardown removed psycopg2-binary
-# and aiosqlite. The agent ships zero raw SQL libraries: all Postgres +
-# SQLite access routes through ciris-persist (sqlx) and the stdlib
-# `sqlite3` module only services the static list of towns (cities.dat) (see
-# adapters/api/routes/setup/location.py) and the SQLite bootstrap
-# upgrade-path inside ciris_engine/logic/persistence/db/. No new
-# callers — persist's Engine substrate is the only writer.
+# The agent keeps everything in Persist's store and opens no database itself (tests/dev/test_no_sql_in_the_agent.py).
 SQLAlchemy>=2.0.0,<3.0.0  # only for the adapter external_data_sql (other people's databases); nothing else imports it
 
 # Async and HTTP

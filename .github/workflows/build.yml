@@ -1384,9 +1384,8 @@ jobs:
           echo "### Images:" >> $GITHUB_STEP_SUMMARY
           echo "- ciris-agent" >> $GITHUB_STEP_SUMMARY
 
-  # A release registers no build here. Its row is signed with the pipeline key, which only register-builds.yml can use,
-  # from main and with the owner's approval; that runs after the tag (`versions: X.Y.Z`). Nothing below waits for it:
-  # the registry is a data point, not a gate (Eric, 2026-12-20).
+  # Nothing here waits for the registration (`register`, at the end of this file): the registry is a data point, not a
+  # gate (Eric, 2026-12-20).
   deploy:
     name: Notify CIRISManager of Update
     needs: [release-gate, build]
@@ -1666,3 +1665,121 @@ jobs:
           version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"
           for f in openapi/*.json; do cp "$f" "CIRIS-${version}-openapi.json"; installers+=("CIRIS-${version}-openapi.json"); done
           gh release upload "$GITHUB_REF_NAME" dist-payload/* "${installers[@]}" --clobber -R "$GITHUB_REPOSITORY"
+
+  # Every install asks the registry nodes for the hashes of its own files. The tag's run puts them there by itself, once
+  # PyPI has the package: no trial before it and no approval (Eric, 2027-01-01). What people looked at until then, these
+  # jobs look at: the tree is held against the package, file by file; every node is asked before any is written to; and a
+  # fresh install has to find every file as it was registered. Nothing of the release waits for them. A node that is away
+  # turns the run red, and "Re-run failed jobs" finishes the registration.
+  register-tree:
+    name: Stage the Tree to Register
+    needs: [release-gate, publish-wheels]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: The tree as installs carry it, held against the package on PyPI
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"
+          server=$(sed -nE 's/^ciris-server==([0-9.]+).*/\1/p' requirements.txt)
+          python3 tools/release/register_builds.py --version "$version" --server "$server" --only-ask
+          python3 -m tools.dev.stage_runtime "$RUNNER_TEMP/tree" --quiet
+          # PyPI can be a few minutes behind its own upload.
+          for try in $(seq 20); do
+            pip download --quiet --no-deps --no-cache-dir -d "$RUNNER_TEMP/package" "ciris-agent==$version" && break
+            sleep 30
+          done
+          python3 tools/release/register_builds.py --version "$version" --tree "$RUNNER_TEMP/tree" --same-as "$RUNNER_TEMP"/package/*.whl | tee -a "$GITHUB_STEP_SUMMARY"
+          tar -C "$RUNNER_TEMP/tree" -cf "$RUNNER_TEMP/tree.tar" .  # a tar: the artifact would drop dot files
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tree-to-register
+          path: ${{ runner.temp }}/tree.tar
+          if-no-files-found: error
+          retention-days: 30  # as long as GitHub lets a failed job run again
+
+  register:
+    name: Register the Build
+    needs: [release-gate, register-tree]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The pipeline key is in this environment only, and release tags are all it admits.
+    environment: build-registry
+    concurrency:
+      group: register-builds
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      # The script comes from main and not from the tag: when the trust root has moved on, the new one is named there, and
+      # running this job again finishes a registration that stopped at the old one. The tree is data; nothing of it runs.
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # What is signed carries this tool's version, and the same files signed with another lose their version on every
+      # node. So it is named in the tag's own file: a registration that is finished later takes the same one.
+      - run: pip install "ciris-verify==25.2.0"
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: tree-to-register
+          path: ${{ runner.temp }}
+
+      - name: Unpack the tree
+        run: |
+          # The `data` filter refuses absolute paths, `..`, devices, and links that leave the tree.
+          python3 -I - <<'PY'
+          import os, tarfile
+          from pathlib import Path
+          base = Path(os.environ["RUNNER_TEMP"])
+          with tarfile.open(base / "tree.tar") as t:
+              t.extractall(base / "tree", filter="data")
+          PY
+
+      - name: Sign it, ask every node, register, read back
+        env:
+          ED: ${{ secrets.CIRIS_PIPELINE_ED25519_SEED }}
+          ML: ${{ secrets.CIRIS_PIPELINE_MLDSA_SEED }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [ -n "$ED" ] && [ -n "$ML" ] || { echo "::error::the pipeline key's secrets are not set"; exit 1; }
+          keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT
+          printf '%s' "$ED" | base64 -d > "$keys/ed"; printf '%s' "$ML" | base64 -d > "$keys/ml"
+          export CIRIS_PIPELINE_ED25519_SEED_FILE="$keys/ed" CIRIS_PIPELINE_MLDSA_SEED_FILE="$keys/ml"
+          version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"
+          # Nobody watches at this hour. A try that stopped halfway is finished by the next: it makes the same row again.
+          for try in 1 2 3; do
+            [ "$try" = 1 ] || { echo "::warning::not registered yet; once more in five minutes"; sleep 300; }
+            if python3 tools/release/register_builds.py --version "$version" --tree "$RUNNER_TEMP/tree" --send; then exit 0; fi
+          done
+          exit 1
+
+  registered-install:
+    name: Registered Install
+    needs: [release-gate, register]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
+    uses: ./.github/workflows/registered-install.yml
+    with:
+      version: ${{ needs.release-gate.outputs.version }}
+    permissions:
+      contents: read

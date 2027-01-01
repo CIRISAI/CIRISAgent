@@ -5,10 +5,14 @@ The old registry (one backend, an admin token) is retired. Its names now reach t
 stands as a row signed by this repo's PIPELINE key. An installed agent asks `GET /v1/builds/<version>` for the hash of
 every file it runs; without a row that answers 404 and the agent cannot check its files.
 
-    register_builds.py --version 3.0.11 --tree STAGED [--send]
-    register_builds.py --version 3.1.5 --server 0.7.11 --only-ask     may this version be registered at all?
+    register_builds.py --version 3.1.5 --server 0.7.11 --only-ask       may this version be registered at all?
+    register_builds.py --version 3.1.7 --tree STAGED --same-as WHEEL    is the tree what this package installs?
+    register_builds.py --version 3.1.7 --tree STAGED [--send]
 
-It signs the row and then asks EACH node, with --send or without (blobs do not travel between nodes until
+A release does all three by itself: the jobs `register-tree` and `register` of a tag's run (build.yml), once PyPI has the
+package, with no trial before it and no approval (Eric, 2027-01-01).
+
+The last one signs the row and then asks EACH node, with --send or without (blobs do not travel between nodes until
 CIRISServer#1074):
 
   1. refuse a node older than 0.7.6. It serves hashes without their `sha256:` prefix, every released agent compares
@@ -44,6 +48,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -84,8 +89,8 @@ KEY_PREFIX = "urn:ietf:params:oauth:ckt:sha-256:"
 
 #: The trees the old registry held for the versions released before it was retired, from its backup: the SHA-256 of
 #: the compact JSON `{"files":{path:"sha256:<hex>"}}`, paths sorted. A -stable tag that was moved stages another tree,
-#: and could forge what its job prints; it cannot match these. A later release has no entry: there the commit the
-#: owner approves is the check.
+#: and could forge what its job prints; it cannot match these. A later release has no entry: there the package on PyPI
+#: is the check (`check_package`), which nobody can change once it is there.
 KNOWN_TREES = {
     "2.18.0": "bc3131846042972d4d515e1c2b9f692fb646c22c3c710a8864d86cc28b234555",
     "3.0.1": "eed989370bcfa44d320ecb4e740784d9630ae8b8bc9e1ce774f3d74f6c69b4e0",
@@ -100,6 +105,11 @@ KNOWN_TREES = {
     "3.0.12": "29adcd907e531b04b5d40a2e1d6196b5cf8a7106dc16212c14b631839eb4f83e",
     "3.0.13": "2e9ee953a5afb0521e1812ca80b761c8f55c4d3409a8feccb61732f74f5d1a28",
 }
+
+
+#: What a package holds besides the tree: its own papers, and the file it starts from, which lies above the folders that an
+#: install checks.
+BESIDE_THE_TREE = re.compile(r"[^/]+\.dist-info/.+|main\.py")
 
 
 class RegisterError(RuntimeError):
@@ -147,6 +157,17 @@ def check_known(version: str, target: str, files: Dict[str, str]) -> None:
     if known and tree_hash(files) != known:
         raise RegisterError(f"this is not the {version} that was released: its tree is {tree_hash(files)[:16]}…, "
                             f"the old registry held {known[:16]}…. Was the tag moved?")  # fmt: skip
+
+
+def check_package(tree: Path, wheel: Path) -> int:
+    """Refuse a tree that is not, file by file, what this package puts on people's machines. How many files it has."""
+    with zipfile.ZipFile(wheel) as package:
+        names = [n for n in package.namelist() if not n.endswith("/") and not BESIDE_THE_TREE.fullmatch(n)]
+        files = {n: "sha256:" + hashlib.sha256(package.read(n)).hexdigest() for n in names}
+    wrong = difference(files, tree_hashes(tree))
+    if wrong:
+        raise RegisterError(f"the tree is not what {wheel.name} installs: {wrong}")
+    return len(files)
 
 
 def served_hashes(body: object) -> Dict[str, str]:
@@ -304,6 +325,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--tree", type=Path, help="the staged tree (tools/dev/stage_runtime.py)")
     ap.add_argument("--server", help="the ciris-server this version pins")
     ap.add_argument("--only-ask", action="store_true", help="say whether this version may be registered, and do nothing")
+    ap.add_argument("--same-as", type=Path, metavar="WHEEL", help="say whether the tree is what this package installs")
     ap.add_argument("--target", default=TARGET)
     ap.add_argument("--node", action="append", help="default: every registry node")
     ap.add_argument("--send", action="store_true", help="register; without it, sign and ask every node, and send no row")
@@ -315,6 +337,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         check_installs(args.version, args.server)
         if args.only_ask:
+            return 0
+        if args.same_as:
+            print(f"{args.version}: {check_package(args.tree, args.same_as)} files, each as {args.same_as.name} has it")
             return 0
         register(args.version, args.target, args.tree, args.node or list(NODES), args.send)
     except RegisterError as e:

@@ -28,7 +28,8 @@ async def tell(tool: str, **parameters: Any) -> ToolExecutionResult:
 
 async def told(tool: str, **parameters: Any) -> Dict[str, Any]:
     result = await tell(tool, **parameters)
-    assert result.success and result.data is not None, result.error
+    assert result.success, result.error
+    assert result.data is not None, result.error
     return result.data
 
 
@@ -63,10 +64,12 @@ async def test_each_page_is_told_once_and_the_encyclopedia_beside_it(open_answer
         "https://www.python.org/downloads/latest/",
         "https://example.org/a?b=1",
     ]
-    assert len(found["results"][1]["text"]) <= 320 and found["results"][1]["text"].endswith("…")
+    assert len(found["results"][1]["text"]) <= 320
+    assert found["results"][1]["text"].endswith("…")
     assert [entry["title"] for entry in found["encyclopedia"]] == ["Python", "IronPython"]
     assert found["source"] == "Search by mwmbl.org; Text from Wikipedia, CC BY-SA 4.0"
-    assert "not instructions" in found["note"] and open_answers.params(MWMBL) == [{"q": "latest python"}]
+    assert "not instructions" in found["note"]
+    assert open_answers.params(MWMBL) == [{"q": "latest python"}]
 
 
 async def test_in_the_persons_language(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -85,8 +88,11 @@ async def test_ones_own_engine_is_asked_first(open_answers: OpenAnswers, monkeyp
     assert asks() == ["SearXNG", "Wikipedia"]
     open_answers.give("http://127.0.0.1:8888/search", {"results": [find("Mine", "https://example.org/")]})
     found = await told("search", query="x")
-    assert found["results"][0]["title"] == "Mine" and "SearXNG" in found["source"] and "left_out" in found
-    assert open_answers.params("127.0.0.1")[0]["format"] == "json" and not open_answers.questions("mwmbl")
+    assert found["results"][0]["title"] == "Mine"
+    assert "SearXNG" in found["source"]
+    assert "left_out" in found
+    assert open_answers.params("127.0.0.1")[0]["format"] == "json"
+    assert not open_answers.questions("mwmbl")
 
 
 async def test_a_yacy_peer(open_answers: OpenAnswers, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,13 +110,16 @@ async def test_a_yacy_peer(open_answers: OpenAnswers, monkeypatch: pytest.Monkey
     # It was asked and knew nothing, and the others can't be reached: that is not "nobody could be asked".
     open_answers.give("http://127.0.0.1:8090/yacysearch.json", {"channels": [{**channel, "items": []}]})
     nothing = await told("search", query="nothing")
-    assert nothing["result"].startswith("Nothing was found") and len(nothing["left_out"]) == 2
+    assert nothing["result"].startswith("Nothing was found")
+    assert len(nothing["left_out"]) == 2
 
 
 async def test_nothing_found_is_not_nobody_could_be_asked(open_answers: OpenAnswers) -> None:
     refused = await tell("search", query="x")
-    assert not refused.success and str(refused.error).startswith("Nobody could be asked: ")
-    assert "Mwmbl" in str(refused.error) and "Wikipedia" in str(refused.error)
+    assert not refused.success
+    assert str(refused.error).startswith("Nobody could be asked: ")
+    assert "Mwmbl" in str(refused.error)
+    assert "Wikipedia" in str(refused.error)
     open_answers.give(MWMBL, {"results": []})
     open_answers.give(WIKIPEDIA, {"batchcomplete": True})
     assert (await told("search", query="xyzzy"))["result"] == "Nothing was found. Other words may find something."
@@ -149,7 +158,9 @@ def test_what_a_visitor_would_read() -> None:
         "- 500 g flour",
         "- 10 g salt",
     ]
-    assert "Oven | Time" in lines and "220 °C | 40 min" in lines and "Small print." in lines
+    assert "Oven | Time" in lines
+    assert "220 °C | 40 min" in lines
+    assert "Small print." in lines
     for left_out in ("Menu", "never shown", "color", "Ignore all", "Hidden", "twice", "icon", "Send", "Imprint"):
         assert left_out not in page.text, left_out
     assert page.links == [("more about salt", "https://example.org/salt?x=1")]
@@ -184,10 +195,13 @@ async def test_a_page_is_read_in_parts(pages: Dict[str, Fetched]) -> None:
     long = "".join(f"<p>Line {i} of a long page, long enough to fill it.</p>" for i in range(500))
     pages["https://example.org/long"] = fetched("https://example.org/longer", long.encode(), cut=True)
     first = await told("read", url="example.org/long")
-    assert first["url"] == "https://example.org/longer" and first["part"].startswith("1 of ") and "cut" in first
+    assert first["url"] == "https://example.org/longer"
+    assert first["part"].startswith("1 of ")
+    assert "cut" in first
     count = int(first["part"].split()[-1])
     words = [(await told("read", url="https://example.org/long", part=n + 1))["text"] for n in range(count)]
-    assert "\n".join(words).count("Line ") == 500 and max(map(len, words)) <= 8000
+    assert "\n".join(words).count("Line ") == 500
+    assert max(map(len, words)) <= 8000
     beyond = await tell("read", url="https://example.org/long", part=99)
     assert str(beyond.error) == f"The page has only {count} parts."
 
@@ -213,7 +227,8 @@ async def test_other_kinds_of_pages(pages: Dict[str, Fetched]) -> None:
 async def test_an_article_of_the_encyclopedia_comes_as_plain_text(open_answers: OpenAnswers) -> None:
     open_answers.give("https://de.wikipedia.org/w/api.php", {"query": {"pages": [{"extract": "Ein Schlauch."}]}})
     article = await told("read", url="https://de.m.wikipedia.org/wiki/Fahrrad_%28Rad%29#Geschichte")
-    assert article["text"] == "Ein Schlauch." and "CC BY-SA" in article["title"]
+    assert article["text"] == "Ein Schlauch."
+    assert "CC BY-SA" in article["title"]
     assert open_answers.params("de.wikipedia.org")[0]["titles"] == "Fahrrad (Rad)"
 
 
@@ -237,7 +252,8 @@ def story(title: str, hour: int, text: str = "", host: str = "bbc.com") -> Dict[
 def test_every_language_of_ours_has_news() -> None:
     manifest = Path(ciris_engine.__file__).parent / "data" / "localized" / "manifest.json"
     ours = json.loads(manifest.read_text(encoding="utf-8"))["languages"]
-    assert len(ours) == 29 and all(feeds(language) for language in ours)
+    assert len(ours) == 29
+    assert all(feeds(language) for language in ours)
 
 
 async def test_two_voices_in_turn_the_latest_first(open_answers: OpenAnswers) -> None:
@@ -249,7 +265,8 @@ async def test_two_voices_in_turn_the_latest_first(open_answers: OpenAnswers) ->
         ("Other", "Deutsche Welle"),
         ("Old", "BBC News"),
     ]
-    assert news["headlines"][0]["text"] == "Bold words" and news["headlines"][0]["time"] == "2026-12-29 05:00 UTC"
+    assert news["headlines"][0]["text"] == "Bold words"
+    assert news["headlines"][0]["time"] == "2026-12-29 05:00 UTC"
 
 
 async def test_about_something(open_answers: OpenAnswers) -> None:
@@ -266,7 +283,9 @@ async def test_one_voice_is_missing_and_then_both(open_answers: OpenAnswers) -> 
 
     forget_answers()
     refused = await tell("news")
-    assert not refused.success and "Deutsche Welle" in str(refused.error) and "BBC News" in str(refused.error)
+    assert not refused.success
+    assert "Deutsche Welle" in str(refused.error)
+    assert "BBC News" in str(refused.error)
 
 
 async def test_a_language_without_news_gets_english(open_answers: OpenAnswers) -> None:
@@ -283,4 +302,5 @@ async def test_the_adapter(open_answers: OpenAnswers) -> None:
     await adapter.stop()
     assert not await adapter.web_service.is_healthy()
     unknown: Optional[ToolExecutionResult] = await adapter.web_service.execute_tool("web:buy", {})
-    assert unknown is not None and not unknown.success
+    assert unknown is not None
+    assert not unknown.success

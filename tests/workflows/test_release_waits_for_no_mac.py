@@ -57,7 +57,8 @@ def test_the_release_uploads_the_one_wheel_that_was_checked() -> None:
     jobs = yaml.safe_load(BUILD.read_text(encoding="utf-8"))["jobs"]
     made = {step.get("name"): step for step in jobs["build-wheel"]["steps"]}
     used = {step.get("name"): step for step in jobs["publish-wheels"]["steps"]}
-    assert "strategy" not in jobs["build-wheel"] and "build-wheel" in jobs["publish-wheels"]["needs"]
+    assert "strategy" not in jobs["build-wheel"]
+    assert "build-wheel" in jobs["publish-wheels"]["needs"]
     assert "py3-none-any.whl" in made["It is for every system, without a copy of the desktop app"]["run"]
     kept = made["Upload wheel artifact"]["with"]["name"]
     assert used["Download the wheel"]["with"] == {"name": kept, "path": "dist/"}

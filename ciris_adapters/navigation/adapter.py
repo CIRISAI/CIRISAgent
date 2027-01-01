@@ -15,7 +15,7 @@ from ciris_engine.schemas.adapters import AdapterServiceRegistration
 from ciris_engine.schemas.runtime.adapter_management import AdapterConfig, RuntimeAdapterStatus
 from ciris_engine.schemas.runtime.enums import ServiceType
 
-from .service import NavigationToolService, asks
+from .service import GEOCODE, NEARBY, REVERSE_GEOCODE, ROUTE, NavigationToolService, asks
 
 logger = logging.getLogger(__name__)
 
@@ -55,10 +55,10 @@ class NavigationAdapter(Service):
                 provider=self.navigation_service,
                 priority=Priority.NORMAL,
                 capabilities=[
-                    "navigation:geocode",
-                    "navigation:reverse_geocode",
-                    "navigation:route",
-                    "navigation:nearby",
+                    GEOCODE,
+                    REVERSE_GEOCODE,
+                    ROUTE,
+                    NEARBY,
                     "domain:navigation",
                 ],
             )
@@ -80,10 +80,8 @@ class NavigationAdapter(Service):
 
         if self._lifecycle_task and not self._lifecycle_task.done():
             self._lifecycle_task.cancel()
-            try:
-                await self._lifecycle_task
-            except asyncio.CancelledError:
-                pass
+            # Its own cancellation comes back as a result. If it is this stop that is cancelled, that is raised on.
+            await asyncio.gather(self._lifecycle_task, return_exceptions=True)
 
         await self.navigation_service.stop()
         logger.info("Navigation adapter stopped")

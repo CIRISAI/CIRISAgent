@@ -363,7 +363,7 @@ async def ask(
     *,
     language: str = "en",
     accept: str = "application/json",
-    timeout: float = 15.0,
+    timeout: float = 15.0,  # NOSONAR - the time limit of the request itself, handed to the HTTP client
 ) -> Answer:
     """Ask a service, or hand out what it said before while that is good.
 
@@ -410,22 +410,23 @@ def _client(timeout: float) -> httpx.AsyncClient:
     return httpx.AsyncClient(verify=shared_ssl_context(), timeout=timeout, follow_redirects=True)
 
 
-async def _fetch(about: OpenService, url: str, before: Optional[Answer], accept: str, timeout: float) -> Answer:
+async def _fetch(  # NOSONAR - the time limit of the request itself, handed to the HTTP client
+    about: OpenService, url: str, before: Optional[Answer], accept: str, timeout: float
+) -> Answer:
     headers = {"User-Agent": user_agent(), "Accept": accept}
     if before is not None and before.last_modified:
         headers["If-Modified-Since"] = before.last_modified
     if before is not None and before.etag:
         headers["If-None-Match"] = before.etag
     try:
-        async with _client(timeout) as client:
-            async with client.stream("GET", url, headers=headers) as response:
-                if response.status_code == 304 and before is not None:
-                    body = before.body
-                elif response.status_code != 200:
-                    raise _refused(about, response)
-                else:
-                    body = await _read(about, response)
-                said = response.headers
+        async with _client(timeout) as client, client.stream("GET", url, headers=headers) as response:
+            if response.status_code == 304 and before is not None:
+                body = before.body
+            elif response.status_code != 200:
+                raise _refused(about, response)
+            else:
+                body = await _read(about, response)
+            said = response.headers
     except httpx.TimeoutException:
         raise _unreachable(about, "didn't answer in time") from None
     except httpx.HTTPError as error:

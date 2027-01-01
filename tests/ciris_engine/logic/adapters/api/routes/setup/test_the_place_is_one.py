@@ -154,8 +154,10 @@ async def test_a_new_place_is_the_place_everywhere(home: Home) -> None:
     believed = await home.believed()
     assert all("Singapore" in place and "Munich" not in place for place in believed), believed
     noted = _note_of(f"preferences/{OWNER}")
-    assert noted is not None and noted["preferred_language"] == "de", "the rest of the note stays"
-    assert noted["location"] == "Singapore, Singapore" and noted["location_region"] is None
+    assert noted is not None, "the rest of the note stays"
+    assert noted["preferred_language"] == "de", "the rest of the note stays"
+    assert noted["location"] == "Singapore, Singapore"
+    assert noted["location_region"] is None
     assert (noted["location_latitude"], noted["timezone"]) == (1.2897, "Asia/Singapore")
     assert list(helpers.get_enrichment_cache().get_all_entries()) == ["home_assistant:ha_list_entities"]
 
@@ -168,9 +170,12 @@ async def test_it_can_be_taken_back(home: Home) -> None:
     assert await home.believed() == ["", "", "", "", ""]
     assert home.says("GET")["configured"] is False
     settings = dotenv_values(home.env)
-    assert settings["CIRIS_CONFIGURED"] == "true" and not any(settings.get(key) for key in SETTINGS)
+    assert settings["CIRIS_CONFIGURED"] == "true"
+    assert not any(settings.get(key) for key in SETTINGS)
     noted = _note_of(f"preferences/{OWNER}")
-    assert noted is not None and noted.pop("preferred_language") == "de" and not any(noted.values()), noted
+    assert noted is not None, noted
+    assert noted.pop("preferred_language") == "de", noted
+    assert not any(noted.values()), noted
     assert list(helpers.get_enrichment_cache().get_all_entries()) == ["home_assistant:ha_list_entities"]
 
     assert home.says("DELETE")["success"] is True, "that there is none is no error"
@@ -190,7 +195,8 @@ async def test_what_the_person_has_said_in_their_own_settings_goes_with_it(home:
     home.says("DELETE")
     assert (await home.believed())[-1] == ""
     known = _note_of(f"user/{OWNER}")
-    assert known is not None and known["user_preferred_name"] == "Ana"
+    assert known is not None
+    assert known["user_preferred_name"] == "Ana"
 
 
 @pytest.mark.asyncio
@@ -200,7 +206,8 @@ async def test_taking_back_what_was_never_said_makes_no_note(home: Home, monkeyp
 
     monkeypatch.setattr(node_ownership, "is_node_owner", not_the_owner)
     assert home.says("DELETE", who=ADMIN)["success"] is True
-    assert _note_of(f"preferences/{ADMIN}") is None and _note_of(f"user/{ADMIN}") is None
+    assert _note_of(f"preferences/{ADMIN}") is None
+    assert _note_of(f"user/{ADMIN}") is None
 
 
 @pytest.mark.asyncio
@@ -235,7 +242,8 @@ async def test_a_no_leaves_everything_as_it_was(
     with monkeypatch.context() as broken:
         broken.setattr(graph, "_write_node", full)
         said = home.says(method, place=place)
-    assert said["success"] is False and "full" not in said["message"]
+    assert said["success"] is False
+    assert "full" not in said["message"]
     assert home.env.read_text(encoding="utf-8") == before
     assert all("Munich" in where for where in await home.believed())
     assert home.says(method, place=place)["success"] is True

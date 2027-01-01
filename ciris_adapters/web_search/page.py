@@ -22,8 +22,9 @@ _NEW_LINE = frozenset(
     "p div section article main header h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table tr blockquote pre figure figcaption".split()
 )
 _HEADING = {f"h{n}": "#" * n + " " for n in range(1, 7)}
-_HIDDEN = re.compile(
-    r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])", re.I
+_HIDDEN = (
+    re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I),
+    re.compile(r"(?:font-size|opacity)\s*:\s*0(?![.\d])", re.I),
 )
 
 
@@ -56,20 +57,36 @@ class _Reader(HTMLParser):
         if tag in _NEVER_CLOSED:
             return False
         hidden = "hidden" in attributes or (attributes.get("aria-hidden") or "").lower() == "true"
-        return tag in _LEFT_OUT or hidden or bool(_HIDDEN.search(attributes.get("style") or ""))
+        style = attributes.get("style") or ""
+        return tag in _LEFT_OUT or hidden or any(way.search(style) for way in _HIDDEN)
+
+    def _still_left_out(self, tag: str) -> bool:
+        """Inside something that is left out. Not any more when the next of its kind closes it."""
+        if self._out is None:
+            return False
+        if tag != self._out:
+            return True
+        if tag not in _CLOSED_BY_THE_NEXT:
+            self._depth += 1
+            return True
+        self._out = None
+        return False
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
         attributes = dict(attrs)
-        if self._out is not None:
-            if tag != self._out:
-                return
-            if tag not in _CLOSED_BY_THE_NEXT:
-                self._depth += 1
-                return
-            self._out = None
+        if self._still_left_out(tag):
+            return
         if self._starts_leaving_out(tag, attributes):
             self._out, self._depth = tag, 1
             return
+        self._opens(tag, attributes)
+        if tag in _NEW_LINE:
+            self._add("\n" + _HEADING.get(tag, "- " if tag == "li" else ""))
+        elif tag in ("td", "th"):
+            self._add(" | ")
+
+    def _opens(self, tag: str, attributes: Dict[str, Optional[str]]) -> None:
+        """What a tag that is read begins."""
         if tag == "meta":
             self._meta(attributes)
         elif tag == "title":
@@ -84,10 +101,6 @@ class _Reader(HTMLParser):
             self.said.setdefault("time", attributes["datetime"] or "")
         elif tag == "a" and attributes.get("href"):
             self._link = (urljoin(self.base, attributes["href"] or ""), [])
-        if tag in _NEW_LINE:
-            self._add("\n" + _HEADING.get(tag, "- " if tag == "li" else ""))
-        elif tag in ("td", "th"):
-            self._add(" | ")
 
     def handle_endtag(self, tag: str) -> None:
         if self._out is not None:

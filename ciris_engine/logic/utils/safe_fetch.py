@@ -11,7 +11,7 @@ import asyncio
 import ipaddress
 import logging
 import socket
-from typing import List, Union
+from typing import List
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
@@ -46,7 +46,7 @@ class Fetched(BaseModel):
 
 def is_public(address: str) -> bool:
     """Whether an IP address is one of the open internet, not of this device, its network or its provider's."""
-    ip: Union[ipaddress.IPv4Address, ipaddress.IPv6Address] = ipaddress.ip_address(address.split("%")[0])
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(address.split("%")[0])
     if isinstance(ip, ipaddress.IPv6Address):
         inner = ip.ipv4_mapped or ip.sixtofour or (ip.teredo[1] if ip.teredo else None)
         if ip in _IPV4_IN_IPV6:
@@ -106,7 +106,12 @@ def _why(status: int) -> str:
 
 
 async def fetch(
-    url: str, *, accept: str = "*/*", language: str = "en", most_bytes: int = 3_000_000, timeout: float = 20.0
+    url: str,
+    *,
+    accept: str = "*/*",
+    language: str = "en",
+    most_bytes: int = 3_000_000,
+    timeout: float = 20.0,  # NOSONAR - the time limit of the request itself, handed to the HTTP client
 ) -> Fetched:
     """Read one page. Raises ``NotFetched`` with the reason."""
     headers = {"User-Agent": user_agent(), "Accept": accept, "Accept-Language": f"{language}, en;q=0.6"}

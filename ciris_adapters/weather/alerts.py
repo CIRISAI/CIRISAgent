@@ -13,7 +13,7 @@ import logging
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from pydantic import BaseModel, Field
 
@@ -33,7 +33,7 @@ _CAP = "{urn:oasis:names:tc:emergency:cap:1.2}"
 _THEIRS = {"GB": "uk"}
 
 
-class Warning_(BaseModel):
+class OfficialWarning(BaseModel):
     """One warning, in the words of the service that gave it."""
 
     event: str
@@ -50,8 +50,8 @@ class Warnings(BaseModel):
     """What could be found out for a place."""
 
     looked: bool = Field(..., description="False: nobody could be asked, and nothing follows from that")
-    here: List[Warning_] = Field(default_factory=list)
-    maybe_here: List[Warning_] = Field(
+    here: List[OfficialWarning] = Field(default_factory=list)
+    maybe_here: List[OfficialWarning] = Field(
         default_factory=list, description="They name the region or a district close by, and draw no borders"
     )
     elsewhere: List[str] = Field(default_factory=list, description="Others in force in the country, with their areas")
@@ -90,7 +90,7 @@ async def _of_the_us(place: Place) -> Warnings:
     for feature in features:
         told: Dict[str, Any] = feature["properties"]
         here.append(
-            Warning_(
+            OfficialWarning(
                 event=told.get("event") or "",
                 severity=told.get("severity") or "",
                 area=_short(told.get("areaDesc"), 200),
@@ -166,7 +166,9 @@ def _in_short(items: Sequence[Dict[str, Any]]) -> List[str]:
     for event, where in list(areas.items())[:8]:
         named = [_short(area, 60) for area in dict.fromkeys(where) if area][:3]
         more = len(where) - len(named)
-        rest = f"{more} {'more ' if named else ''}area{'s' if more > 1 else ''}" if more else ""
+        rest = ""
+        if more:
+            rest = f"{more} {'more ' if named else ''}area{'s' if more > 1 else ''}"
         told.append(f"{event}: {' and '.join(filter(None, (', '.join(named), rest)))}")
     return told
 
@@ -189,8 +191,8 @@ async def _services_of(country: str) -> Optional[Tuple[str, str]]:
 
 
 class _Sorted(BaseModel):
-    here: List[Warning_] = Field(default_factory=list)
-    maybe_here: List[Warning_] = Field(default_factory=list)
+    here: List[OfficialWarning] = Field(default_factory=list)
+    maybe_here: List[OfficialWarning] = Field(default_factory=list)
     elsewhere: List[Dict[str, Any]] = Field(default_factory=list)
     not_placed: int = Field(0, description="They don't say where, or were too many to open")
 
@@ -217,16 +219,21 @@ async def _sort_by_place(items: Sequence[Dict[str, Any]], place: Place) -> _Sort
     alerts = await asyncio.gather(*(opened(item) for item in first))
     found = _Sorted(not_placed=len(items) - len(first))
     for item, alert in zip(first, alerts):
-        inside = _is_inside(alert, place) if alert is not None else None
-        if inside or (inside is None and _names(item, place.name)):
-            found.here.append(_told(item, alert))
-        elif inside is None and (_names(item, place.region) or _is_close(str(item.get("areaDesc") or ""), place)):
-            found.maybe_here.append(_told(item, alert))
-        elif inside is False or item.get("areaDesc"):
-            found.elsewhere.append(item)
-        else:
-            found.not_placed += 1
+        _sort_one(found, item, alert, place)
     return found
+
+
+def _sort_one(found: _Sorted, item: Dict[str, Any], alert: Optional[ET.Element], place: Place) -> None:
+    """One warning: here, maybe here, elsewhere, or nobody says where."""
+    inside = _is_inside(alert, place) if alert is not None else None
+    if inside or (inside is None and _names(item, place.name)):
+        found.here.append(_told(item, alert))
+    elif inside is None and (_names(item, place.region) or _is_close(str(item.get("areaDesc") or ""), place)):
+        found.maybe_here.append(_told(item, alert))
+    elif inside is False or item.get("areaDesc"):
+        found.elsewhere.append(item)
+    else:
+        found.not_placed += 1
 
 
 def _names(item: Dict[str, Any], name: str) -> bool:
@@ -247,20 +254,36 @@ def _is_inside(alert: ET.Element, place: Place) -> Optional[bool]:
     """Whether the place lies in the areas that are drawn; None where none is."""
     drawn = False
     for area in alert.iter(f"{_CAP}area"):
-        for shape in area.findall(f"{_CAP}polygon"):
-            points = [tuple(map(float, pair.split(","))) for pair in (shape.text or "").split() if pair.count(",") == 1]
-            if len(points) > 2:
-                drawn = True
-                if _in_polygon(place.latitude, place.longitude, points):  # type: ignore[arg-type]
-                    return True
-        for shape in area.findall(f"{_CAP}circle"):
-            match = re.match(r"\s*([-\d.]+),([-\d.]+)\s+([\d.]+)", shape.text or "")
-            if match and float(match.group(3)) > 0:
-                drawn = True
-                middle = Place(name="", latitude=float(match.group(1)), longitude=float(match.group(2)))
-                if distance_km(middle, place) <= float(match.group(3)):
-                    return True
+        for holds in _shapes_hold(area, place):
+            if holds:
+                return True
+            drawn = drawn or holds is False
     return False if drawn else None
+
+
+def _shapes_hold(area: ET.Element, place: Place) -> Iterator[Optional[bool]]:
+    """For each shape drawn in the area, the polygons first: whether the place lies in it. One at a time, as asked."""
+    for shape in area.findall(f"{_CAP}polygon"):
+        yield _in_drawn_polygon(shape.text or "", place)
+    for shape in area.findall(f"{_CAP}circle"):
+        yield _in_drawn_circle(shape.text or "", place)
+
+
+def _in_drawn_polygon(drawn: str, place: Place) -> Optional[bool]:
+    """Whether the place lies in this polygon; None where the text draws none."""
+    points = [tuple(map(float, pair.split(","))) for pair in drawn.split() if pair.count(",") == 1]
+    if len(points) <= 2:
+        return None
+    return _in_polygon(place.latitude, place.longitude, points)  # type: ignore[arg-type]
+
+
+def _in_drawn_circle(drawn: str, place: Place) -> Optional[bool]:
+    """Whether the place lies in this circle; None where the text draws none."""
+    match = re.match(r"\s*([-\d.]+),([-\d.]+)\s+([\d.]+)", drawn)
+    if not match or float(match.group(3)) <= 0:
+        return None
+    middle = Place(name="", latitude=float(match.group(1)), longitude=float(match.group(2)))
+    return distance_km(middle, place) <= float(match.group(3))
 
 
 def _in_polygon(latitude: float, longitude: float, points: Sequence[Tuple[float, float]]) -> bool:
@@ -271,29 +294,44 @@ def _in_polygon(latitude: float, longitude: float, points: Sequence[Tuple[float,
     return inside
 
 
-def _told(item: Dict[str, Any], alert: Optional[ET.Element]) -> Warning_:
+def _speaks(info: ET.Element) -> int:
+    """The person's language first, then English, then whatever there is."""
+    language = (info.findtext(f"{_CAP}language") or "").lower()[:2]
+    return [get_preferred_language()[:2], "en", language].index(language)
+
+
+def _listed(item: Dict[str, Any]) -> OfficialWarning:
+    """What the list itself says of a warning, for where its own file says nothing or was not opened."""
+    return OfficialWarning(
+        event=str(item.get("event") or ""),
+        severity=_SEVERITY.get(int(item.get("s") or 0), ""),
+        area=_short(str(item.get("areaDesc") or ""), 200),
+        headline=_short(str(item.get("headline") or ""), 200),
+        starts=f"{item.get('effective') or ''} UTC",
+        ends=f"{item['expires']} UTC" if item.get("expires") else "",
+    )
+
+
+def _told(item: Dict[str, Any], alert: Optional[ET.Element]) -> OfficialWarning:
     told = alert.findall(f"{_CAP}info") if alert is not None else []
-
-    def speaks(info: ET.Element) -> int:
-        """The person's language first, then English, then whatever there is."""
-        language = (info.findtext(f"{_CAP}language") or "").lower()[:2]
-        return [get_preferred_language()[:2], "en", language].index(language)
-
-    info = min(told, key=speaks, default=None)
+    info = min(told, key=_speaks, default=None)
+    listed = _listed(item)
+    if info is None:
+        return listed
 
     def said(tag: str) -> str:
-        return (info.findtext(f"{_CAP}{tag}") or "") if info is not None else ""
+        return info.findtext(f"{_CAP}{tag}") or ""
 
-    return Warning_(
-        event=said("event") or str(item.get("event") or ""),
-        severity=said("severity") or _SEVERITY.get(int(item.get("s") or 0), ""),
-        area=_short(str(item.get("areaDesc") or ""), 200),
+    return OfficialWarning(
+        event=said("event") or listed.event,
+        severity=said("severity") or listed.severity,
+        area=listed.area,
         headline=_short(said("headline") or str(item.get("headline") or ""), 200),
-        starts=said("onset") or said("effective") or f"{item.get('effective') or ''} UTC",
-        ends=said("expires") or (f"{item['expires']} UTC" if item.get("expires") else ""),
+        starts=said("onset") or said("effective") or listed.starts,
+        ends=said("expires") or listed.ends,
         text=_short(said("description"), 700),
         what_to_do=_short(said("instruction")),
     )
 
 
-__all__ = ["Warning_", "Warnings", "warnings_for"]
+__all__ = ["OfficialWarning", "Warnings", "warnings_for"]

@@ -23,7 +23,8 @@ async def tell(tool: str, service: Optional[NavigationToolService] = None, **par
 
 async def told(tool: str, **parameters: Any) -> Dict[str, Any]:
     result = await tell(tool, **parameters)
-    assert result.success and result.data is not None, result.error
+    assert result.success, result.error
+    assert result.data is not None, result.error
     return result.data
 
 
@@ -46,28 +47,36 @@ def way(length: float, seconds: float, steps: Optional[List[Dict[str, Any]]] = N
 
 async def test_where_a_town_is_needs_no_network(berlin: OpenAnswers) -> None:
     munich = await told("geocode", location="Munich")
-    assert munich["name"] == "Munich, Bavaria, Germany" and munich["time_zone"] == "Europe/Berlin"
-    assert munich["away"] == "505 km south, in a straight line" and "GeoNames" in munich["source"]
+    assert munich["name"] == "Munich, Bavaria, Germany"
+    assert munich["time_zone"] == "Europe/Berlin"
+    assert munich["away"] == "505 km south, in a straight line"
+    assert "GeoNames" in munich["source"]
     springfields = await told("geocode", location="Springfield")
-    assert len(springfields["others_of_that_name"]) == 4 and not berlin.asked
+    assert len(springfields["others_of_that_name"]) == 4
+    assert not berlin.asked
 
 
 async def test_what_is_at_a_point(berlin: OpenAnswers) -> None:
     berlin.give(PHOTON, {"features": [shop("Bezirksapotheke", 52.5187, 13.4080)]})
     there = await told("reverse_geocode", latitude=52.5187, longitude=13.4080)
-    assert there["name"] == "Rathausstraße 5, Berlin, Germany" and there["what_is_there"] == ["Bezirksapotheke"]
+    assert there["name"] == "Rathausstraße 5, Berlin, Germany"
+    assert there["what_is_there"] == ["Bezirksapotheke"]
     assert "OpenStreetMap" in there["source"]
     refused = await tell("reverse_geocode", latitude="x")
-    assert not refused.success and "'latitude' and 'longitude'" in str(refused.error)
+    assert not refused.success
+    assert "'latitude' and 'longitude'" in str(refused.error)
 
 
 async def test_the_way_from_home(berlin: OpenAnswers) -> None:
     berlin.give(VALHALLA, way(36.9, 2820))
     there = await told("route", end="Potsdam")
     assert (there["distance"], there["takes"], there["by"]) == ("37 km", "47 min", "car")
-    assert there["from"].startswith("Berlin") and "directions" not in there
+    assert there["from"].startswith("Berlin")
+    assert "directions" not in there
     asked = json.loads(berlin.params(VALHALLA)[0]["json"])
-    assert asked["costing"] == "auto" and asked["directions_type"] == "none" and asked["units"] == "kilometers"
+    assert asked["costing"] == "auto"
+    assert asked["directions_type"] == "none"
+    assert asked["units"] == "kilometers"
 
 
 async def test_directions_in_miles_where_people_speak_of_miles(
@@ -98,13 +107,15 @@ async def test_no_way_over_an_ocean(berlin: OpenAnswers) -> None:
         {"routes": [{"distance": 2829480, "duration": 104922}], "waypoints": [{"distance": 20}, {"distance": 4e6}]},
     )
     there = await told("route", end="New York")
-    assert "distance" not in there and there["in_a_straight_line"] == "6385 km north-west"
+    assert "distance" not in there
+    assert there["in_a_straight_line"] == "6385 km north-west"
     assert "knows no way between these two" in there["note"]
 
 
 async def test_how_far_it_is_without_a_network(berlin: OpenAnswers) -> None:
     there = await told("route", end="Hamburg")
-    assert there["in_a_straight_line"] == "255 km north-west" and "can't be reached" in there["note"]
+    assert there["in_a_straight_line"] == "255 km north-west"
+    assert "can't be reached" in there["note"]
 
 
 async def test_trains_and_buses_in_local_time(berlin: OpenAnswers) -> None:
@@ -142,7 +153,9 @@ async def test_trains_and_buses_in_local_time(berlin: OpenAnswers) -> None:
     from ciris_engine.logic.utils.places import find_towns
 
     local = leave.astimezone(find_towns("Berlin")[0].zone())
-    assert one["takes"] == "2 h 12 min" and one["changes"] == 0 and len(one["legs"]) == 2
+    assert one["takes"] == "2 h 12 min"
+    assert one["changes"] == 0
+    assert len(one["legs"]) == 2
     assert one["legs"][1].startswith(
         f"{local:%Y-%m-%d %H:%M} highspeed rail ICE 802 towards Hamburg-Altona from Berlin Hbf"
     )
@@ -154,7 +167,8 @@ async def test_trains_and_buses_in_local_time(berlin: OpenAnswers) -> None:
 
 async def test_a_time_nobody_can_read(berlin: OpenAnswers) -> None:
     result = await tell("route", end="Hamburg", by="transit", leave_at="tomorrow")
-    assert not result.success and "2026-12-31T18:30" in str(result.error)
+    assert not result.success
+    assert "2026-12-31T18:30" in str(result.error)
 
 
 async def test_what_is_near_with_the_nearest_first(berlin: OpenAnswers) -> None:
@@ -162,15 +176,19 @@ async def test_what_is_near_with_the_nearest_first(berlin: OpenAnswers) -> None:
     berlin.give(PHOTON, {"features": [far_away, shop("Second", 52.53, 13.41053), shop("First", 52.525, 13.41053)]})
     near = await told("nearby", what="Pharmacy")
     assert [place["name"].split(",")[0] for place in near["found"]] == ["First", "Second"]
-    assert near["found"][0]["away"] == "70 m north" and near["within"] == "3.0 km"
+    assert near["found"][0]["away"] == "70 m north"
+    assert near["within"] == "3.0 km"
     asked = berlin.params(PHOTON)[0]
-    assert asked["osm_tag"] == "amenity:pharmacy" and "q" not in asked
+    assert asked["osm_tag"] == "amenity:pharmacy"
+    assert "q" not in asked
 
 
 async def test_a_chain_is_looked_for_by_its_name(berlin: OpenAnswers) -> None:
     berlin.give(PHOTON, {"features": []})
     near = await told("nearby", what="IKEA", within_km=500)
-    assert near["found"] == [] and "doesn't prove" in near["result"] and near["within"] == "50 km"
+    assert near["found"] == []
+    assert "doesn't prove" in near["result"]
+    assert near["within"] == "50 km"
     assert berlin.params(PHOTON)[0]["q"] == "IKEA"
 
 
@@ -184,7 +202,8 @@ async def test_what_is_missing_is_said(open_answers: OpenAnswers) -> None:
         ("route", {"start": "Berlin", "end": "Hamburg", "by": "plane"}, "'by' is one of car, bicycle, foot, transit"),
     ):
         result = await tell(tool, **parameters)
-        assert not result.success and said in str(result.error), tool
+        assert not result.success, tool
+        assert said in str(result.error), tool
 
 
 async def test_what_the_assistant_is_told_follows_where_the_person_lives(
@@ -192,15 +211,20 @@ async def test_what_the_assistant_is_told_follows_where_the_person_lives(
 ) -> None:
     service = NavigationToolService()
     route = await service.get_tool_info("navigation:route")
-    assert route is not None and route.parameters.required == ["start", "end"]
+    assert route is not None
+    assert route.parameters.required == ["start", "end"]
     assert not await service.validate_parameters("navigation:route", {"end": "Hamburg"})
     monkeypatch.setenv("CIRIS_USER_CITY", "Berlin")
     assert service.refresh_location()
     route = await service.get_tool_info("navigation:route")
-    assert route is not None and route.parameters.required == ["end"] and "Berlin" in route.description
+    assert route is not None
+    assert route.parameters.required == ["end"]
+    assert "Berlin" in route.description
     assert await service.validate_parameters("navigation:route", {"end": "Hamburg"})
     here = (await tell("my_location", service)).data
-    assert here is not None and here["name"].startswith("Berlin") and here["time_zone"] == "Europe/Berlin"
+    assert here is not None
+    assert here["name"].startswith("Berlin")
+    assert here["time_zone"] == "Europe/Berlin"
 
 
 async def test_the_adapter(open_answers: OpenAnswers) -> None:

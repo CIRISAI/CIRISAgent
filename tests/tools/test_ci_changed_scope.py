@@ -747,7 +747,8 @@ def test_proof_job_counts_match_the_workflows() -> None:
     payload = _load("desktop-payload.yml")["jobs"]["payload"]
     assert build["test-postgres"]["name"] == "Test (persist backend = postgres)"
     assert build["staged-qa"]["name"].startswith("Staged QA (")
-    assert build["build-wheel"]["name"] == "Build Wheel" and "strategy" not in build["build-wheel"]
+    assert build["build-wheel"]["name"] == "Build Wheel"
+    assert "strategy" not in build["build-wheel"]
     assert f'{build["build-desktop-payload"]["name"]} / {payload["name"]}'.startswith(
         "Desktop Payload / Desktop Payload ("
     )

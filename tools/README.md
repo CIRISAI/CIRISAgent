@@ -47,7 +47,6 @@ tools/
 ### Operations
 - **Deploy**: `./tools/ops/deploy.sh` - Deploy to production
 - **Monitor**: `./tools/ops/monitor_deployment.sh` - Monitor deployment
-- **Reset Admin**: `python tools/ops/reset_admin_password.py` - Reset admin password
 
 ### Analysis
 - **Telemetry**: `python tools/api_telemetry_tool.py` - Analyze telemetry (kept at root for frequency)

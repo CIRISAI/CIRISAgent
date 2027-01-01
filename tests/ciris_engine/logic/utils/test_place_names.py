@@ -58,13 +58,16 @@ def test_two_names_stay_two(one: str, other: str) -> None:
 def test_only_letters_and_one_space_between_words() -> None:
     assert as_compared("  San   José (Costa Rica) / CR ") == "san jose costa rica cr"
     assert as_compared("خرم‌آباد") == as_compared("خرماباد")  # the joiner nobody sees
-    assert as_compared("?!") == "" and as_compared("") == ""
+    assert as_compared("?!") == ""
+    assert as_compared("") == ""
     assert plain(" Zürich ") == "zurich"
 
 
 def test_what_the_index_is_asked() -> None:
-    assert beginning("new") == "00006e00006500" "0077" and beginning("york") == beginning("yoruba")[:12] + "000072"
-    assert beginning("a") == "000061" and beginning("北京市")[:6] == "005317"
+    assert beginning("new") == "00006e00006500" "0077"
+    assert beginning("york") == beginning("yoruba")[:12] + "000072"
+    assert beginning("a") == "000061"
+    assert beginning("北京市")[:6] == "005317"
     # A whole word is asked for as it is, an unfinished one by how it begins; each word once.
     assert with_such_words("new yo") == '"00006e000065000077" "00007900006f"*'
     assert with_such_words("san san") == '"00007300006100006e"'

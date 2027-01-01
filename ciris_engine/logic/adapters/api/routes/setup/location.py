@@ -368,7 +368,8 @@ async def _keep(
             await asyncio.to_thread(_note, await _whose_place(caller), noted)
         set_env_values(env_path, settings)
     except Exception as error:
-        logger.error("[LOCATION] The place could not be kept: %s", type(error).__name__)
+        # The kind of error only: its text may name the place.
+        logger.error("[LOCATION] The place could not be kept: %s", type(error).__name__)  # NOSONAR - see above
         return f"The place could not be kept ({type(error).__name__}). Please try again."
     _apply_env_updates(settings)
     _tell_the_tools(request)

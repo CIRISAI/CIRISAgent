@@ -62,7 +62,8 @@ def test_a_copy_of_ours_runs_only_if_it_is_not_older(
 ) -> None:
     site = installed(own=own, client=client)
     found = desktop_launcher.find_desktop_jar()
-    assert found is not None and found.relative_to(site).parts[0] == runs
+    assert found is not None
+    assert found.relative_to(site).parts[0] == runs
 
 
 def test_where_there_is_no_app_the_person_reads_why(
@@ -72,7 +73,8 @@ def test_where_there_is_no_app_the_person_reads_why(
     assert desktop_launcher.find_desktop_jar() is None
     assert desktop_launcher.launch_desktop_app() == 1
     said = capsys.readouterr().err
-    assert "no desktop app for Linux on ARM" in said and "ciris-agent --server" in said
+    assert "no desktop app for Linux on ARM" in said
+    assert "ciris-agent --server" in said
 
 
 def test_without_ciris_client_it_says_that(installed: Callable[..., Path]) -> None:

@@ -52,7 +52,8 @@ async def test_refresh_asks_again_and_opening_does_not(mock_runtime_with_enrichm
     again = await _asked_by_the_app(mock_runtime_with_enrichment)
     assert (again["entries"], again["cached_at"]) == (first["entries"], first["cached_at"])
     anew = await _asked_by_the_app(mock_runtime_with_enrichment, refresh=True)
-    assert anew["entries"][KEY] == {"place": "reading 2"} and anew["cached_at"][KEY] > first["cached_at"][KEY]
+    assert anew["entries"][KEY] == {"place": "reading 2"}
+    assert anew["cached_at"][KEY] > first["cached_at"][KEY]
 
 
 @pytest.mark.asyncio

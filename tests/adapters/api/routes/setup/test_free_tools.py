@@ -45,4 +45,5 @@ def test_they_stand_on_no_other_list_of_the_setup() -> None:
 
 def test_the_names_fit_on_the_screen(open_answers: OpenAnswers) -> None:
     for tool in _free_tools():
-        assert len(tool["asks"]) <= 6 and all(len(name) <= 40 for name in tool["asks"])
+        assert len(tool["asks"]) <= 6
+        assert all(len(name) <= 40 for name in tool["asks"])

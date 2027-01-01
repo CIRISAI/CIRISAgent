@@ -83,8 +83,10 @@ async def test_one_that_was_chosen_in_the_setup_can_be_switched_off(
     assert type_of(weather) == "weather"
 
     off = await manager.unload_adapter("weather_bootstrap")
-    assert off.success and off.adapter_type == "weather", "by this name it is taken out of the settings"
-    assert runtime.adapters == [] and runtime.service_registry._services[ServiceType.TOOL] == []
+    assert off.success, "by this name it is taken out of the settings"
+    assert off.adapter_type == "weather", "by this name it is taken out of the settings"
+    assert runtime.adapters == []
+    assert runtime.service_registry._services[ServiceType.TOOL] == []
     assert not await weather.weather_service.is_healthy()
     assert not (await manager.unload_adapter("weather_bootstrap")).success, "gone"
 
@@ -97,7 +99,8 @@ async def test_a_chat_platform_is_not_taken_off_that_way(manager: RuntimeAdapter
     ]
     runtime.adapters.append(api)
     assert type_of(api) == "api"
-    assert not (await manager.unload_adapter("api_bootstrap")).success and runtime.adapters == [api]
+    assert not (await manager.unload_adapter("api_bootstrap")).success
+    assert runtime.adapters == [api]
 
 
 class _Settings:
@@ -175,7 +178,9 @@ def test_two_of_one_name_are_told_apart() -> None:
     one, two = (SimpleNamespace(service_name="same") for _ in range(2))
     for service in (one, two):
         registry.register_service(ServiceType.TOOL, service)
-    assert registry.unregister_instance(one) == 1 and registry.unregister_instance(one) == 0
+    assert registry.unregister_instance(one) == 1
+    assert registry.unregister_instance(one) == 0
     assert [provider.instance for provider in registry._services[ServiceType.TOOL]] == [two]
     assert "same" in registry._circuit_breakers
-    assert registry.unregister_instance(two) == 1 and "same" not in registry._circuit_breakers
+    assert registry.unregister_instance(two) == 1
+    assert "same" not in registry._circuit_breakers

@@ -61,5 +61,5 @@ class WeatherConfigurableAdapter:
             env_path = get_env_file_path()
             if env_path and env_path.exists():
                 set_env_values(env_path, {key: value})
-        except Exception as error:
+        except Exception:
             logger.exception("%s could not be written down for the next start", key)

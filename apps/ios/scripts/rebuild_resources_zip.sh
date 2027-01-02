@@ -83,19 +83,28 @@ if [ "$SYNC" = true ]; then
     step "Syncing source from repo..."
 
     # Sync ciris_engine (exclude desktop-only dirs)
+    # tests/ and examples/ stay out: the build manifest is made from the canonical staging
+    # (tools/dev/stage_runtime.py), which leaves them out, and Verify refuses an install that holds
+    # Python files its manifest doesn't list (CIRISAgent#1573).
     rsync -a --delete \
         --exclude='__pycache__' \
         --exclude='gui_static' \
         --exclude='desktop_app' \
         --exclude='desktop_launcher.py' \
         --exclude='cli.py' \
+        --exclude='tests/' \
+        --exclude='examples/' \
         "$CIRIS_ROOT/ciris_engine/" "$RESOURCES_DIR/app/ciris_engine/"
     ok "ciris_engine synced"
 
     # Sync ciris_adapters (never bundle local dev _build_secrets.py)
     rsync -a --delete --exclude='__pycache__' --exclude='*_build_secrets*' \
+        --exclude='tests/' --exclude='examples/' \
         "$CIRIS_ROOT/ciris_adapters/" "$RESOURCES_DIR/app/ciris_adapters/"
     find "$RESOURCES_DIR/app" -name '*_build_secrets*' -delete
+    # What an earlier run copied stays where rsync is told to leave it alone: take it out.
+    find "$RESOURCES_DIR/app/ciris_engine" "$RESOURCES_DIR/app/ciris_adapters" \
+        -type d \( -name tests -o -name examples \) -prune -exec rm -rf {} +
     ok "ciris_adapters synced"
 
     # Sync ciris_ios (if source exists)

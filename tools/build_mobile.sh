@@ -51,15 +51,22 @@ ok "Project version: $VERSION"
 # ============================================================================
 step "Syncing Python code to iOS Resources"
 
-rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' \
+# tests/ and examples/ stay out: the build manifest is made from the canonical staging
+# (tools/dev/stage_runtime.py), which leaves them out, and Verify refuses an install that holds
+# Python files its manifest doesn't list (CIRISAgent#1573).
+rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' --exclude='tests/' --exclude='examples/' \
     ciris_engine/ apps/ios/Resources/app/ciris_engine/
 ok "ciris_engine synced"
 
 # Never bundle a stale local _build_secrets.py (same rule as
 # apps/ios/scripts/rebuild_resources_zip.sh).
 rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' --exclude='*_build_secrets*' \
+    --exclude='tests/' --exclude='examples/' \
     ciris_adapters/ apps/ios/Resources/app/ciris_adapters/
 find apps/ios/Resources/app -name '*_build_secrets*' -delete
+# What an earlier run copied stays where rsync is told to leave it alone: take it out.
+find apps/ios/Resources/app/ciris_engine apps/ios/Resources/app/ciris_adapters \
+    -type d \( -name tests -o -name examples \) -prune -exec rm -rf {} +
 ok "ciris_adapters synced"
 
 # ============================================================================

@@ -142,6 +142,31 @@ def _check_substrate_client_version() -> list[str]:
                 f".github/workflows/build.yml server_ref of the desktop installers: {named or 'missing'} != v{pin.group(1)} (requirements.txt)"
             )
 
+    return errors + _check_the_node_of_the_rust_brain(pin.group(1))
+
+
+def _check_the_node_of_the_rust_brain(pinned: str) -> list[str]:
+    """The brain in Rust takes crates of the node. All of them from one place, and once that is a release, from the one we pin.
+
+    A crate taken from two commits is two crates to Rust, whose types do not fit each other. Until the node has released
+    what the brain needs, the place is a commit, named in full: a branch would be another node tomorrow.
+    """
+    manifest = ROOT / "rust/Cargo.toml"
+    if not manifest.exists():
+        return []
+    taken = re.findall(
+        r"^(ciris-[a-z-]+) = \{([^}]*CIRISAI/CIRISServer[^}]*)\}", manifest.read_text(encoding="utf-8"), re.M
+    )
+    places = {crate: re.findall(r'\b(rev|tag|branch|version) = "([^"]*)"', source) for crate, source in taken}
+    errors = []
+    if len({str(place) for place in places.values()}) > 1:
+        errors.append(f"rust/Cargo.toml takes the node's crates from different places: {places}")
+    for crate, place in places.items():
+        commit = len(place) == 1 and place[0][0] == "rev" and re.fullmatch(r"[0-9a-f]{40}", place[0][1])
+        if not commit and place != [("tag", f"v{pinned}")]:
+            errors.append(
+                f"rust/Cargo.toml {crate}: {place or 'the default branch'} is neither a whole commit nor the tag v{pinned} (requirements.txt)"
+            )
     return errors
 
 

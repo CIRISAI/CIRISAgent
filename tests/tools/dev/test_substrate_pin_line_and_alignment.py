@@ -105,3 +105,43 @@ def test_the_installers_are_wrapped_with_the_files_of_the_pinned_server(monkeypa
     (flows / "build.yml").write_text("jobs:\n  desktop-installers:\n    with:\n      agent_ref: x\n" + line)
     errors = _check(monkeypatch, tmp_path, "ciris-server==0.7.10  # x\nciris-client==0.8.2\n")
     assert any("server_ref" in e for e in errors) is wrong
+
+
+A_COMMIT, ANOTHER = "ea334d121ba1ee79ff4f45a2379f962ca9d9677f", "bba10672" + "0" * 32
+
+
+@pytest.mark.parametrize(
+    "units, server, wrong",
+    [
+        (f'rev = "{A_COMMIT}"', f'rev = "{A_COMMIT}"', 0),
+        (f'rev = "{A_COMMIT}"', None, 0),
+        ('tag = "v0.5.223"', 'tag = "v0.5.223"', 0),
+        (f'rev = "{A_COMMIT}"', f'rev = "{ANOTHER}"', 1),
+        (f'rev = "{A_COMMIT}"', 'tag = "v0.5.223"', 1),
+        ('tag = "v0.5.222"', 'tag = "v0.5.222"', 2),
+        ('branch = "main"', 'branch = "main"', 2),
+        ('rev = "ea334d12"', 'rev = "ea334d12"', 2),
+        ("", "", 2),
+    ],
+)
+def test_the_rust_brain_takes_the_node_from_one_place_and_a_release_from_the_pinned_one(
+    monkeypatch, tmp_path, units, server, wrong
+):
+    (tmp_path / "rust").mkdir()
+    at = 'git = "https://github.com/CIRISAI/CIRISServer"'
+    lines = [
+        f"{name} = {{ {at}{place and ', '}{place} }}"
+        for name, place in (("ciris-units", units), ("ciris-server", server))
+        if place is not None
+    ]
+    (tmp_path / "rust" / "Cargo.toml").write_text("[workspace.dependencies]\n" + "\n".join(lines) + "\n")
+    errors = _check(monkeypatch, tmp_path, OLD)
+    assert len(errors) == wrong and all("rust/Cargo.toml" in e for e in errors), errors
+
+
+def test_the_repository_s_own_brain_passes():
+    module = _alignment()
+    assert module._check_the_node_of_the_rust_brain("0.7.13") == []
+    assert "CIRISAI/CIRISServer" in (ROOT / "rust" / "Cargo.toml").read_text(
+        encoding="utf-8"
+    ), "or nothing was looked at"

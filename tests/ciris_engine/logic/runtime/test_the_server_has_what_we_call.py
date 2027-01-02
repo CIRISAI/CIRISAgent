@@ -16,7 +16,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[4]
 
 #: Asked for although the server doesn't have it yet, and what happens until then.
-NOT_YET = {"admission_unit_rows": "nothing beyond the attested build is loaded (unit_admission.py)"}
+NOT_YET = {
+    "admission_unit_rows": "nothing beyond the attested build is loaded (unit_admission.py)",
+    "owner_key": "only the owner's first key can stop the agent, not a device they added (emergency.py, #1571)",
+}
 
 #: The same of the store.
 NOT_YET_IN_THE_STORE = {"graph_delete_nodes_before": "persist 64.0.0 has it; this version is released with that one"}

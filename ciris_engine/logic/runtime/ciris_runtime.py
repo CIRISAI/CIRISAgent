@@ -885,6 +885,14 @@ class CIRISRuntime(ServicePropertyMixin):
             await adapter.start()
             elapsed = time.perf_counter() - start_time
             logger.info("[_start_adapters] %s started in %.2fs", adapter_name, elapsed)
+        except asyncio.CancelledError:
+            # The step's time limit, or a shutdown, ended the wait. The log named the adapters that had started;
+            # the one still running had to be worked out by elimination (CIRISAgent#1416).
+            elapsed = time.perf_counter() - start_time
+            logger.warning(
+                "[_start_adapters] %s had not finished starting after %.2fs when the wait ended", adapter_name, elapsed
+            )
+            raise
         except Exception:
             elapsed = time.perf_counter() - start_time
             logger.exception("[_start_adapters] %s failed after %.2fs", adapter_name, elapsed)

@@ -78,10 +78,20 @@ def _validate_hours(hours: int) -> None:
         )
 
 
+#: How the dispatcher marks an action that was not carried out: a gate refused it, or it failed.
+_NOT_CARRIED_OUT = ("refused:", "error:")
+
+
 def _action_of(entry: AuditEntry) -> Optional[str]:
-    """The action an entry of the trail records ("SPEAK", "DEFER"), or None when it records an event."""
+    """The action an entry of the trail records as carried out ("SPEAK", "DEFER"). None for an event, and for an
+    action that a gate refused or that failed: the trail records those too, under the action's name."""
     kind = chain_kind(entry.action)
-    return kind[len(_HANDLER_ACTION) :].upper() if kind.startswith(_HANDLER_ACTION) else None
+    if not kind.startswith(_HANDLER_ACTION):
+        return None
+    outcome = str((entry.context.additional_data or {}).get("outcome") or "")
+    if outcome.startswith(_NOT_CARRIED_OUT):
+        return None
+    return kind[len(_HANDLER_ACTION) :].upper()
 
 
 def _stats_of(entries: List[AuditEntry], period_start: datetime, period_end: datetime) -> TransparencyStats:

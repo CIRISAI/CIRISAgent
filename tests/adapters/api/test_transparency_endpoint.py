@@ -17,19 +17,21 @@ from ciris_engine.schemas.services.graph.audit import AuditQuery
 from ciris_engine.schemas.services.nodes import AuditEntry, AuditEntryContext
 
 
-def _entry(action: str) -> AuditEntry:
+def _entry(action: str, outcome: str = "success") -> AuditEntry:
     """An entry as the audit service returns it. The actor is there to show that nothing of it reaches the feed."""
     return AuditEntry(
         id=f"audit_{action}",
         action=action,
         actor="discord_user_1234@example.com",
-        context=AuditEntryContext(user_id="user_1234", correlation_id="channel_99"),
+        context=AuditEntryContext(
+            user_id="user_1234", correlation_id="channel_99", additional_data={"outcome": outcome}
+        ),
         scope="local",
         attributes={},
     )
 
 
-#: Four actions of the assistant (two names the trail files them under) and two events that are no actions.
+#: Four actions of the assistant (two names the trail files them under); the rest is none.
 _TRAIL = [
     _entry("speak"),
     _entry("handler_action_speak"),
@@ -37,6 +39,11 @@ _TRAIL = [
     _entry("reject"),
     _entry("agent_configured"),
     _entry("system_shutdown_request"),
+    # What was not carried out is in the trail under the action's name, and is no action taken.
+    _entry("tool", outcome="refused:no_envelope"),
+    _entry("speak", outcome="error:TimeoutError"),
+    # The handler's own second entry of an action (CIRISAgent#1553) is filed as an event under this name.
+    _entry("AuditEventType.HANDLER_ACTION_SPEAK"),
 ]
 
 

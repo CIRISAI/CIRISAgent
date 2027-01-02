@@ -4,12 +4,16 @@ Provides anonymized statistics about system operations without auth.
 """
 
 import logging
+import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from ciris_engine.schemas.audit.core import chain_kind
+from ciris_engine.schemas.services.graph.audit import AuditQuery
+from ciris_engine.schemas.services.nodes import AuditEntry
 from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
@@ -26,33 +30,18 @@ class ActionCount(BaseModel):
 
 
 class TransparencyStats(BaseModel):
-    """Public transparency statistics."""
+    """What the assistant did in a period, counted from its signed audit trail. Nothing here is estimated: what the
+    trail does not record (why a deferral was made, how long an answer took) is not reported."""
 
     period_start: datetime = Field(..., description="Start of reporting period")
     period_end: datetime = Field(..., description="End of reporting period")
-    total_interactions: int = Field(..., description="Total interactions processed")
-
-    # Action breakdown
+    total_interactions: int = Field(..., description="Actions the assistant took in the period")
     actions_taken: List[ActionCount] = Field(..., description="Breakdown by action type")
-
-    # Deferral reasons (anonymized)
-    deferrals_to_human: int = Field(..., description="Deferrals to human judgment")
-    deferrals_uncertainty: int = Field(..., description="Deferrals due to uncertainty")
-    deferrals_ethical: int = Field(..., description="Deferrals for ethical review")
-
-    # Safety metrics
-    harmful_requests_blocked: int = Field(..., description="Harmful requests rejected")
-    rate_limit_triggers: int = Field(..., description="Rate limit activations")
-    emergency_shutdowns: int = Field(..., description="Emergency shutdown attempts")
-
-    # System health
-    uptime_percentage: float = Field(..., description="System uptime %")
-    average_response_ms: float = Field(..., description="Average response time")
-    active_agents: int = Field(..., description="Number of active agents")
-
-    # Transparency
-    data_requests_received: int = Field(..., description="DSAR requests received")
-    data_requests_completed: int = Field(..., description="DSAR requests completed")
+    deferrals_to_human: int = Field(..., description="Times the assistant handed a decision to its Wise Authority")
+    requests_rejected: int = Field(..., description="Times the assistant refused a request")
+    counted_whole_period: bool = Field(
+        ..., description="False when the period held more entries than one answer counts; the figures are then a floor"
+    )
 
     # No personal data, no specific content, no identifiers
 
@@ -71,7 +60,13 @@ class TransparencyPolicy(BaseModel):
     links: Dict[str, str] = Field(..., description="Related policy links")
 
 
-# Helper functions to reduce cognitive complexity
+#: How many entries of the trail one answer counts. The route is open to everybody, so its cost has a ceiling.
+_COUNTED_AT_MOST = 5000
+#: How long an answer is kept, in seconds, so that repeated calls do not read the trail again.
+_KEPT_FOR = 60.0
+_kept: Dict[int, Tuple[float, TransparencyStats]] = {}
+
+_HANDLER_ACTION = "handler_action_"
 
 
 def _validate_hours(hours: int) -> None:
@@ -83,73 +78,31 @@ def _validate_hours(hours: int) -> None:
         )
 
 
-def _process_handler_action(
-    event: Any, action_counts: Dict[str, int], deferrals: Dict[str, int], response_times: List[float]
-) -> int:
-    """Process a handler_action event and return harmful_blocked count."""
-    harmful_blocked = 0
-    action = event.data.get("action", "UNKNOWN")
-    action_counts[action] = action_counts.get(action, 0) + 1
-
-    # Track response time
-    if "duration_ms" in event.data:
-        response_times.append(event.data["duration_ms"])
-
-    # Count deferrals by reason
-    if action == "DEFER":
-        reason = event.data.get("reason", "human")
-        if reason in deferrals:
-            deferrals[reason] += 1
-
-    # Count harmful requests blocked
-    if action == "REJECT" and event.data.get("harmful", False):
-        harmful_blocked = 1
-
-    return harmful_blocked
+def _action_of(entry: AuditEntry) -> Optional[str]:
+    """The action an entry of the trail records ("SPEAK", "DEFER"), or None when it records an event."""
+    kind = chain_kind(entry.action)
+    return kind[len(_HANDLER_ACTION) :].upper() if kind.startswith(_HANDLER_ACTION) else None
 
 
-def _calculate_action_percentages(action_counts: Dict[str, int], total_interactions: int) -> List[ActionCount]:
-    """Calculate percentages for each action."""
-    actions = []
-    for action, count in action_counts.items():
-        percentage = (count / total_interactions * 100) if total_interactions > 0 else 0
-        actions.append(ActionCount(action=action, count=count, percentage=percentage))
-    return actions
-
-
-async def _get_dsar_counts(audit_service: Any, period_start: datetime, period_end: datetime) -> tuple[int, int]:
-    """Get data request counts from audit service."""
-    dsar_events = await audit_service.query_events(
-        start_time=period_start, end_time=period_end, event_types=["dsar_request", "dsar_completed"]
+def _stats_of(entries: List[AuditEntry], period_start: datetime, period_end: datetime) -> TransparencyStats:
+    counts: Dict[str, int] = {}
+    for entry in entries:
+        action = _action_of(entry)
+        if action is not None:
+            counts[action] = counts.get(action, 0) + 1
+    total = sum(counts.values())
+    return TransparencyStats(
+        period_start=period_start,
+        period_end=period_end,
+        total_interactions=total,
+        actions_taken=[
+            ActionCount(action=action, count=count, percentage=count / total * 100)
+            for action, count in sorted(counts.items())
+        ],
+        deferrals_to_human=counts.get("DEFER", 0),
+        requests_rejected=counts.get("REJECT", 0),
+        counted_whole_period=len(entries) < _COUNTED_AT_MOST,
     )
-    data_requests = sum(1 for e in dsar_events if e.event_type == "dsar_request")
-    data_completed = sum(1 for e in dsar_events if e.event_type == "dsar_completed")
-    return data_requests, data_completed
-
-
-async def _get_uptime_percentage(request: Request) -> float:
-    """Calculate uptime percentage from service metrics."""
-    # Try to get from telemetry service
-    telemetry_service = getattr(request.app.state, "telemetry_service", None)
-    if telemetry_service and hasattr(telemetry_service, "get_uptime_percentage"):
-        try:
-            result = await telemetry_service.get_uptime_percentage()
-            return float(result)
-        except Exception:
-            pass
-    return 99.9  # Default fallback
-
-
-async def _get_active_agents(request: Request) -> int:
-    """Get active agent count from runtime registry."""
-    runtime_control = getattr(request.app.state, "runtime_control_service", None)
-    if runtime_control and hasattr(runtime_control, "list_adapters"):
-        try:
-            adapters = await runtime_control.list_adapters()
-            return len([a for a in adapters if a.status == "running"])
-        except Exception:
-            pass
-    return 1  # Default to 1
 
 
 @router.get(
@@ -168,79 +121,33 @@ async def get_transparency_feed(
     Get public transparency statistics.
 
     No authentication required - this is public information.
-    Returns anonymized, aggregated statistics only.
+    Returns anonymized, aggregated statistics only, counted from the audit trail.
 
     Args:
         hours: Number of hours to report (default 24, max 168/7 days)
     """
     _validate_hours(hours)
 
-    # Calculate time period
-    period_end = datetime.now(timezone.utc)
-    period_start = period_end - timedelta(hours=hours)
-
-    # Get audit service - REQUIRED, no fallbacks!
     audit_service = getattr(request.app.state, "audit_service", None)
     if not audit_service:
         raise HTTPException(status_code=503, detail="Audit service not available - transparency requires real data")
 
-    # Get REAL stats from audit service
+    kept = _kept.get(hours)
+    if kept is not None and time.monotonic() - kept[0] < _KEPT_FOR:
+        return kept[1]
+
+    period_end = datetime.now(timezone.utc)
+    period_start = period_end - timedelta(hours=hours)
     try:
-        # Query actual audit events
-        events = await audit_service.query_events(
-            start_time=period_start,
-            end_time=period_end,
-            event_types=["handler_action", "thought_status", "rate_limit", "emergency_shutdown"],
+        entries = await audit_service.query_audit_trail(
+            AuditQuery(start_time=period_start, end_time=period_end, limit=_COUNTED_AT_MOST)
         )
-
-        # Initialize counters
-        total_interactions = len(events)
-        action_counts: Dict[str, int] = {}
-        deferrals: Dict[str, int] = {"human": 0, "uncertainty": 0, "ethical": 0}
-        harmful_blocked = 0
-        rate_limits = 0
-        shutdowns = 0
-        response_times: List[float] = []
-
-        # Process events
-        for event in events:
-            if event.event_type == "handler_action":
-                harmful_blocked += _process_handler_action(event, action_counts, deferrals, response_times)
-            elif event.event_type == "rate_limit":
-                rate_limits += 1
-            elif event.event_type == "emergency_shutdown":
-                shutdowns += 1
-
-        # Calculate statistics
-        actions = _calculate_action_percentages(action_counts, total_interactions)
-        avg_response = sum(response_times) / len(response_times) if response_times else 0
-
-        # Get additional metrics
-        uptime_percentage = await _get_uptime_percentage(request)
-        active_agents = await _get_active_agents(request)
-        data_requests, data_completed = await _get_dsar_counts(audit_service, period_start, period_end)
-
-        return TransparencyStats(
-            period_start=period_start,
-            period_end=period_end,
-            total_interactions=total_interactions,
-            actions_taken=actions,
-            deferrals_to_human=deferrals["human"],
-            deferrals_uncertainty=deferrals["uncertainty"],
-            deferrals_ethical=deferrals["ethical"],
-            harmful_requests_blocked=harmful_blocked,
-            rate_limit_triggers=rate_limits,
-            emergency_shutdowns=shutdowns,
-            uptime_percentage=uptime_percentage,
-            average_response_ms=avg_response,
-            active_agents=active_agents,
-            data_requests_received=data_requests,
-            data_requests_completed=data_completed,
-        )
-
     except Exception as e:
-        logger.error(f"Failed to get transparency stats: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to retrieve transparency statistics: {str(e)}")
+        logger.error(f"Failed to get transparency stats: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to retrieve transparency statistics")
+    stats = _stats_of(entries, period_start, period_end)
+    _kept[hours] = (time.monotonic(), stats)
+    return stats
 
 
 @router.get("/policy")

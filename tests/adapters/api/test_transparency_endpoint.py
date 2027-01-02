@@ -4,151 +4,141 @@ Tests for transparency feed endpoint.
 
 import json
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import create_autospec
 
 import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
 from ciris_engine.logic.adapters.api.app import create_app
+from ciris_engine.logic.adapters.api.routes import transparency
+from ciris_engine.logic.services.graph.audit_service.service import GraphAuditService
+from ciris_engine.schemas.services.graph.audit import AuditQuery
+from ciris_engine.schemas.services.nodes import AuditEntry, AuditEntryContext
+
+
+def _entry(action: str) -> AuditEntry:
+    """An entry as the audit service returns it. The actor is there to show that nothing of it reaches the feed."""
+    return AuditEntry(
+        id=f"audit_{action}",
+        action=action,
+        actor="discord_user_1234@example.com",
+        context=AuditEntryContext(user_id="user_1234", correlation_id="channel_99"),
+        scope="local",
+        attributes={},
+    )
+
+
+#: Four actions of the assistant (two names the trail files them under) and two events that are no actions.
+_TRAIL = [
+    _entry("speak"),
+    _entry("handler_action_speak"),
+    _entry("defer"),
+    _entry("reject"),
+    _entry("agent_configured"),
+    _entry("system_shutdown_request"),
+]
+
+
+def _client(entries):
+    """A client whose audit service has the real service's methods and signatures: a call the real one would refuse
+    (CIRISAgent#1415: `event_types=`) fails here too."""
+    transparency._kept.clear()
+    app = create_app()
+    audit = create_autospec(GraphAuditService, instance=True)
+    audit.query_audit_trail.return_value = entries
+    app.state.audit_service = audit
+    return TestClient(app), audit
 
 
 @pytest.fixture
 def client():
-    """Create test client with mocked audit service."""
-    app = create_app()
-
-    # Mock the audit service to provide real-looking data
-    mock_audit = AsyncMock()
-
-    # Mock query_events to return realistic audit events
-    async def mock_query_events(start_time=None, end_time=None, event_types=None):
-        """Return mock audit events based on event types."""
-        events = []
-
-        if event_types and "handler_action" in event_types:
-            # Return simple dict events that match what the transparency endpoint expects
-            events.extend(
-                [
-                    type("Event", (), {"event_type": "handler_action", "data": {"action": "SPEAK", "duration_ms": 45}}),
-                    type(
-                        "Event",
-                        (),
-                        {
-                            "event_type": "handler_action",
-                            "data": {"action": "DEFER", "reason": "uncertainty", "duration_ms": 30},
-                        },
-                    ),
-                    type("Event", (), {"event_type": "handler_action", "data": {"action": "SPEAK", "duration_ms": 50}}),
-                    type(
-                        "Event",
-                        (),
-                        {
-                            "event_type": "handler_action",
-                            "data": {"action": "REJECT", "harmful": True, "duration_ms": 20},
-                        },
-                    ),
-                ]
-            )
-
-        if event_types and "dsar_request" in event_types:
-            # Add some DSAR events
-            events.extend(
-                [
-                    type("Event", (), {"event_type": "dsar_request", "data": {}}),
-                    type("Event", (), {"event_type": "dsar_completed", "data": {}}),
-                ]
-            )
-
-        return events
-
-    mock_audit.query_events = mock_query_events
-    app.state.audit_service = mock_audit
-
-    return TestClient(app)
+    return _client(list(_TRAIL))[0]
 
 
 class TestTransparencyEndpoint:
     """Test transparency endpoint functionality."""
 
-    def test_get_transparency_feed_no_auth(self, client):
-        """Test that transparency feed requires no authentication."""
+    def test_the_feed_counts_what_the_trail_holds(self):
+        client, audit = _client(list(_TRAIL))
         response = client.get("/v1/transparency/feed")
 
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
+        assert data["total_interactions"] == 4
+        assert {a["action"]: a["count"] for a in data["actions_taken"]} == {"SPEAK": 2, "DEFER": 1, "REJECT": 1}
+        assert data["deferrals_to_human"] == 1
+        assert data["requests_rejected"] == 1
+        assert data["counted_whole_period"] is True
+        assert abs(sum(a["percentage"] for a in data["actions_taken"]) - 100) < 0.01
 
-        # Check required fields
-        assert "period_start" in data
-        assert "period_end" in data
-        assert "total_interactions" in data
-        assert "actions_taken" in data
-        assert "deferrals_to_human" in data
-        assert "harmful_requests_blocked" in data
-        assert "uptime_percentage" in data
+        (query,), _ = audit.query_audit_trail.call_args
+        assert isinstance(query, AuditQuery)
+        assert query.end_time - query.start_time == timedelta(hours=24)
+
+    def test_the_feed_reports_nothing_the_trail_does_not_record(self, client):
+        """Uptime, answer times and the reason of a deferral were invented defaults; they are gone."""
+        data = client.get("/v1/transparency/feed").json()
+        assert set(data) == {
+            "period_start",
+            "period_end",
+            "total_interactions",
+            "actions_taken",
+            "deferrals_to_human",
+            "requests_rejected",
+            "counted_whole_period",
+        }
+
+    def test_an_empty_trail_is_zero_and_not_an_error(self):
+        client, _ = _client([])
+        data = client.get("/v1/transparency/feed").json()
+        assert data["total_interactions"] == 0
+        assert data["actions_taken"] == []
+
+    def test_a_period_with_more_than_one_answer_counts_says_so(self, monkeypatch):
+        monkeypatch.setattr(transparency, "_COUNTED_AT_MOST", 3)
+        client, _ = _client([_entry("speak")] * 3)
+        assert client.get("/v1/transparency/feed").json()["counted_whole_period"] is False
+
+    def test_a_trail_that_cannot_be_read_is_an_error_without_its_text(self):
+        client, audit = _client([])
+        audit.query_audit_trail.side_effect = RuntimeError("the store at /home/somebody is closed")
+        response = client.get("/v1/transparency/feed")
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert "somebody" not in response.text
+
+    def test_repeated_calls_read_the_trail_once(self):
+        client, audit = _client(list(_TRAIL))
+        for _ in range(3):
+            assert client.get("/v1/transparency/feed").status_code == status.HTTP_200_OK
+        assert audit.query_audit_trail.call_count == 1
+        client.get("/v1/transparency/feed?hours=48")
+        assert audit.query_audit_trail.call_count == 2
 
     def test_transparency_feed_time_periods(self, client):
-        """Test transparency feed with different time periods."""
-        # Test various valid periods
-        for hours in [1, 24, 72, 168]:
+        for hours in [1, 24, 48, 168]:
             response = client.get(f"/v1/transparency/feed?hours={hours}")
             assert response.status_code == status.HTTP_200_OK
-
             data = response.json()
-            period_start = datetime.fromisoformat(data["period_start"].replace("Z", "+00:00"))
-            period_end = datetime.fromisoformat(data["period_end"].replace("Z", "+00:00"))
-
-            # Check period is approximately correct (allow some variance)
-            period_hours = (period_end - period_start).total_seconds() / 3600
-            assert abs(period_hours - hours) < 1  # Within 1 hour tolerance
+            start = datetime.fromisoformat(data["period_start"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(data["period_end"].replace("Z", "+00:00"))
+            assert abs((end - start).total_seconds() / 3600 - hours) < 1
 
     def test_transparency_feed_invalid_hours(self, client):
-        """Test transparency feed with invalid hour values."""
-        # Too small
-        response = client.get("/v1/transparency/feed?hours=0")
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-        # Too large
-        response = client.get("/v1/transparency/feed?hours=200")
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_transparency_feed_action_breakdown(self, client):
-        """Test that action breakdown is properly formatted."""
-        response = client.get("/v1/transparency/feed")
-        data = response.json()
-
-        assert isinstance(data["actions_taken"], list)
-
-        total_percentage = 0
-        for action in data["actions_taken"]:
-            assert "action" in action
-            assert "count" in action
-            assert "percentage" in action
-            assert action["count"] >= 0
-            assert 0 <= action["percentage"] <= 100
-            total_percentage += action["percentage"]
-
-        # Percentages should sum to approximately 100
-        assert 99 <= total_percentage <= 101
+        assert client.get("/v1/transparency/feed?hours=0").status_code == status.HTTP_400_BAD_REQUEST
+        assert client.get("/v1/transparency/feed?hours=200").status_code == status.HTTP_400_BAD_REQUEST
 
     def test_transparency_feed_no_personal_data(self, client):
-        """Test that transparency feed contains no personal data."""
-        response = client.get("/v1/transparency/feed")
-        data = response.json()
+        data_str = json.dumps(client.get("/v1/transparency/feed").json()).lower()
+        assert "@" not in data_str
+        assert "discord" not in data_str
+        assert "user_" not in data_str
+        assert "channel_" not in data_str
 
-        # Convert to string and check for personal data patterns
-        data_str = json.dumps(data).lower()
-
-        # Should not contain
-        assert "@" not in data_str  # No email addresses
-        assert "discord" not in data_str  # No Discord IDs
-        assert "user_" not in data_str  # No user IDs
-        assert "channel_" not in data_str  # No channel IDs
-
-        # Should only contain aggregated counts
-        assert isinstance(data["total_interactions"], int)
-        assert isinstance(data["deferrals_to_human"], int)
-        assert isinstance(data["harmful_requests_blocked"], int)
+    def test_no_audit_service_is_503(self):
+        client, _ = _client([])
+        client.app.state.audit_service = None
+        assert client.get("/v1/transparency/feed").status_code == status.HTTP_503_SERVICE_UNAVAILABLE
 
     def test_transparency_policy_endpoint(self, client):
         """Test transparency policy endpoint."""
@@ -192,62 +182,3 @@ class TestTransparencyEndpoint:
         # Default should be operational
         assert data["status"] == "operational"
         assert data["pause_active"] is False
-
-    def test_transparency_feed_safety_metrics(self, client):
-        """Test that safety metrics are included."""
-        response = client.get("/v1/transparency/feed")
-        data = response.json()
-
-        # Safety metrics should be present
-        assert "harmful_requests_blocked" in data
-        assert "rate_limit_triggers" in data
-        assert "emergency_shutdowns" in data
-
-        # All should be non-negative
-        assert data["harmful_requests_blocked"] >= 0
-        assert data["rate_limit_triggers"] >= 0
-        assert data["emergency_shutdowns"] >= 0
-
-    def test_transparency_feed_data_requests(self, client):
-        """Test that DSAR metrics are included."""
-        response = client.get("/v1/transparency/feed")
-        data = response.json()
-
-        # DSAR metrics
-        assert "data_requests_received" in data
-        assert "data_requests_completed" in data
-
-        # Completed should not exceed received
-        assert data["data_requests_completed"] <= data["data_requests_received"]
-
-    @patch("ciris_engine.logic.adapters.api.routes.transparency.datetime")
-    def test_transparency_feed_updates(self, mock_datetime, client):
-        """Test that transparency feed updates over time."""
-        # Mock current time with timezone awareness
-        from datetime import timezone
-
-        mock_now = datetime(2025, 8, 7, 15, 0, 0, tzinfo=timezone.utc)
-        mock_datetime.now.return_value = mock_now
-        mock_datetime.fromisoformat = datetime.fromisoformat
-
-        response = client.get("/v1/transparency/feed?hours=1")
-        data = response.json()
-
-        period_end = datetime.fromisoformat(data["period_end"].replace("Z", "+00:00"))
-
-        # Period end should be close to mocked time
-        assert abs((period_end - mock_now).total_seconds()) < 60
-
-    def test_transparency_feed_no_audit_service(self):
-        """Test that transparency feed fails gracefully without audit service."""
-        # Create app without audit service
-        app = create_app()
-        app.state.audit_service = None
-        client = TestClient(app)
-
-        response = client.get("/v1/transparency/feed")
-
-        # Should return 503 Service Unavailable
-        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
-        data = response.json()
-        assert "audit service not available" in data["detail"].lower()

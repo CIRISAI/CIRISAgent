@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import re
 import threading
@@ -130,7 +131,7 @@ def _clamp_deadline(deadline_secs: float) -> float:
         value = float(deadline_secs)
     except (TypeError, ValueError):
         return ANDROID_SLEEP_DEADLINE_S
-    if value != value:  # NaN
+    if math.isnan(value):
         return ANDROID_SLEEP_DEADLINE_S
     return max(_MIN_DEADLINE_S, min(_MAX_DEADLINE_S, value))
 

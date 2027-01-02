@@ -178,6 +178,16 @@ def test_it_refuses_what_it_cannot_answer(server: MockLLMServer, request_body: d
     assert reply.status_code == 400 and reason in reply.json()["error"]["message"]
 
 
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_an_unknown_path_is_refused_without_being_repeated(server: MockLLMServer, method: str) -> None:
+    """What the caller sent as a path is not in the answer (SonarCloud pythonsecurity:S5131)."""
+    sent = "/nowhere/<script>alert(1)</script>"
+    reply = httpx.request(method, f"{server.base_url}{sent}", json={"messages": PROMPT}, trust_env=False)
+    assert reply.status_code == 404
+    assert reply.json()["error"]["message"].startswith("no such path")
+    assert "script" not in reply.text and "nowhere" not in reply.text
+
+
 def test_failures_are_evenly_spaced() -> None:
     with _serving(failure_rate=0.5) as server:
         assert [_post(server, messages=PROMPT).status_code for _ in range(4)] == [200, 503, 200, 503]

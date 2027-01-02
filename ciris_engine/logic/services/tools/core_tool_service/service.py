@@ -139,7 +139,7 @@ class CoreToolService(BaseService, ToolService):
 
     def _get_actions(self) -> List[str]:
         """Get list of actions this service provides."""
-        return self._tool_names()
+        return self._own_tool_names()
 
     def _check_dependencies(self) -> bool:
         """Check if all dependencies are available."""
@@ -950,12 +950,12 @@ class CoreToolService(BaseService, ToolService):
         *reminders.TOOLS,
     ]
 
-    def _tool_names(self) -> List[str]:
+    def _own_tool_names(self) -> List[str]:
         return list(self._TOOL_NAMES)
 
     async def get_available_tools(self) -> List[str]:
         """Get list of available tool names."""
-        return self._tool_names()
+        return self._own_tool_names()
 
     async def get_tool_info(self, tool_name: str) -> Optional[ToolInfo]:
         """Get detailed information about a specific tool."""
@@ -1462,7 +1462,7 @@ humans understand why the ticket was deferred.
             # by one and nothing failed. A count that is maintained by hand
             # against a list that grows is a stale value waiting to happen.
             capabilities.metadata = capabilities.metadata.model_copy(
-                update={"adapter": self.adapter_name, "tool_count": len(self._tool_names())}
+                update={"adapter": self.adapter_name, "tool_count": len(self._own_tool_names())}
             )
 
         return capabilities

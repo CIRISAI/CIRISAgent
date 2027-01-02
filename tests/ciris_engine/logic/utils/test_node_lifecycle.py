@@ -669,3 +669,22 @@ def test_ios_declares_no_background_mode_and_does_not_claim_to_keep_a_call_up() 
     assert "sleepSent = false" in held and "startGrace(afterCall: true)" in held and "endKeepAlive" not in held
     guide = (SWIFT.parent / "CLAUDE.md").read_text(encoding="utf-8")
     assert "UIBackgroundModes" in guide and "NOT met on iOS" in guide
+
+
+@pytest.mark.parametrize(
+    "given, expected",
+    [
+        (float("nan"), nl.ANDROID_SLEEP_DEADLINE_S),
+        ("not a number", nl.ANDROID_SLEEP_DEADLINE_S),
+        (None, nl.ANDROID_SLEEP_DEADLINE_S),
+        (float("inf"), nl._MAX_DEADLINE_S),
+        (float("-inf"), nl._MIN_DEADLINE_S),
+        (0.0, nl._MIN_DEADLINE_S),
+        (1000.0, nl._MAX_DEADLINE_S),
+        (7.5, 7.5),
+        ("3", 3.0),
+    ],
+)
+def test_a_deadline_is_held_between_its_limits(given: object, expected: float) -> None:
+    """What is no number, or not a number by its own word, gets the usual deadline; the rest is held in bounds."""
+    assert nl._clamp_deadline(given) == expected  # type: ignore[arg-type]

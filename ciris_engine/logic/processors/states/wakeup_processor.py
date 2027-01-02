@@ -321,12 +321,12 @@ class WakeupProcessor(BaseProcessor):
         behavioural decision, deliberately not taken here.
         """
         if processed_thoughts > 0:
-            self._stall_rounds = 0
+            self._rounds_stalled = 0
             self._stall_reported = False
             return
 
-        self._stall_rounds = getattr(self, "_stall_rounds", 0) + 1
-        if self._stall_rounds < self._STALL_ROUNDS or getattr(self, "_stall_reported", False):
+        self._rounds_stalled = getattr(self, "_rounds_stalled", 0) + 1
+        if self._rounds_stalled < self._STALL_ROUNDS or getattr(self, "_stall_reported", False):
             return
 
         blocking = []
@@ -344,7 +344,7 @@ class WakeupProcessor(BaseProcessor):
             "The sequence completes only when EVERY step task reaches COMPLETED, and these have not: %s. "
             "The agent will keep repeating this round and will not reach WORK. "
             "A stale ACTIVE wakeup task that failed to delete at boot (#1070) is one known cause.",
-            self._stall_rounds,
+            self._rounds_stalled,
             round_number,
             ", ".join(blocking) or "<no step tasks recorded — the sequence was never created>",
         )

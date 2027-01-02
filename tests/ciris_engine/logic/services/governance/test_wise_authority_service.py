@@ -1700,6 +1700,23 @@ async def test_the_figures_on_the_page_are_read_from_the_store(wise_authority_se
 
 
 @pytest.mark.asyncio
+async def test_an_answered_deferral_is_counted_once(wise_authority_service, monkeypatch):
+    """The task that follows an answer copied the deferred task's context with its deferral record, so every approved
+    deferral was counted twice, and its time to an answer was averaged twice."""
+    wise_authority_service.auth_service.count_who_may_answer = AsyncMock(return_value=1)
+    monkeypatch.setattr(
+        wise_authority_service, "_verify_resolution", AsyncMock(return_value=DeferralVerification.VERIFIED)
+    )
+    for name, approved in (("yes", True), ("no", False)):
+        deferral_id = await _deferred(wise_authority_service, name)
+        assert await wise_authority_service.resolve_deferral(
+            deferral_id, DeferralResponse(approved=approved, reason="so", modified_time=None, wa_id="w", signature="")
+        )
+    assert (await wise_authority_service.status_figures()).deferrals_24h == 2
+    assert len(list(wise_authority_service._deferral_records())) == 2
+
+
+@pytest.mark.asyncio
 async def test_a_deferral_of_a_named_occurrence_is_listed_and_answered(wise_authority_service, monkeypatch):
     """Only those of "default" and the shared ones were: with AGENT_OCCURRENCE_ID set nobody saw the others."""
     monkeypatch.setenv("AGENT_OCCURRENCE_ID", "occurrence-7")

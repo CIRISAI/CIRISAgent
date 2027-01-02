@@ -1499,6 +1499,9 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 from ciris_engine.logic.persistence.models.tasks import VETO_RECORD_CONTEXT_KEY
 
                 guidance_context_dict.pop(VETO_RECORD_CONTEXT_KEY, None)
+                # Nor its deferral record: the guidance task is no deferral. With the record it was counted as one
+                # more, so the Wise Authority's page showed every approved deferral twice.
+                guidance_context_dict.pop("deferral", None)
                 _inherited_envelope = guidance_context_dict.get("envelope")
                 if (
                     isinstance(_inherited_envelope, dict)

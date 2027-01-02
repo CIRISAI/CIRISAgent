@@ -142,9 +142,11 @@ released before it.
   3.1.5 its uninstaller too. The third-party Python and Java files inside it keep their
   own signatures, or none.
 - **Committers and reviewers:** [Eric Moore](https://github.com/emooreatx)
-- **Approvers:** [Eric Moore](https://github.com/emooreatx)
+- **Approvers:** [Eric Moore](https://github.com/emooreatx), who decides on every release
 - **Review:** a change proposed by anyone else is reviewed by a committer before it is
-  merged. Every signing request is approved by hand.
+  merged. An installer is signed only in the run of a release tag, and only if the tagged
+  commit is on the main branch. Only an administrator of this repository can set such a
+  tag.
 - **Privacy policy:** <https://ciris.ai/privacy/>
 - **Uninstalling:** Windows Settings > Apps > CIRIS > Uninstall. Your own data stays in
   your CIRIS home folder until you delete it.

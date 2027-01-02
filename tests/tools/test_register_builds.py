@@ -1,6 +1,7 @@
 """A build is registered on every node or refused, and never in a form that makes installed agents read it as changed."""
 
 import hashlib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -227,13 +228,46 @@ def test_a_version_whose_installs_misread_a_row_is_never_registered(nodes, tree,
         ("3.2.0", "0.8.0", True),
     ],
 )
-def test_the_question_before_the_owner_is_asked(capsys, version, server, may):
+def test_the_question_before_anything_is_staged(capsys, version, server, may):
     asked = ["--version", version, "--only-ask", *(["--server", server] if server else [])]
     assert rb.main(asked) == (0 if may else 1)
     assert ("never registered" in capsys.readouterr().err) is not may
 
 
-def test_the_workflow_asks_it_before_the_approval():
-    text = (Path(__file__).resolve().parents[2] / ".github/workflows/register-builds.yml").read_text(encoding="utf-8")
-    stage = text[text.index("  stage:\n") : text.index("environment: build-registry")]
-    assert "--only-ask" in stage and stage.index("--only-ask") < stage.index("git worktree add")
+@pytest.fixture
+def wheel(tree, tmp_path_factory):
+    """The package of this tree, with what every package has besides."""
+
+    def made(**other):
+        files = {p.relative_to(tree).as_posix(): p.read_text() for p in tree.rglob("*") if p.is_file()}
+        files |= {"ciris_agent-9.9.9.dist-info/RECORD": "its papers", "main.py": "the start", **other}
+        path = tmp_path_factory.mktemp("package") / "ciris_agent-9.9.9-py3-none-any.whl"
+        with zipfile.ZipFile(path, "w") as z:
+            for name, text in files.items():
+                if text is not None:
+                    z.writestr(name, text)
+        return path
+
+    return made
+
+
+def test_a_tree_that_is_the_package(tree, wheel, capsys):
+    assert rb.check_package(tree, wheel()) == 2
+    assert rb.main(["--version", V, "--tree", str(tree), "--same-as", str(wheel())]) == 0
+    assert "2 files, each as ciris_agent-9.9.9-py3-none-any.whl has it" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "other, named",
+    [
+        ({"ciris_engine/a.py": "changed"}, "ciris_engine/a.py"),
+        ({"ciris_engine/a.py": None}, "ciris_engine/a.py"),
+        ({"ciris_engine/more.py": "only in the package"}, "ciris_engine/more.py"),
+        ({"ciris_engine/main.py": "not the one at the top"}, "ciris_engine/main.py"),
+    ],
+)
+def test_a_tree_that_is_another_one_is_refused(tree, wheel, capsys, other, named):
+    assert rb.main(["--version", V, "--tree", str(tree), "--same-as", str(wheel(**other))]) == 1
+    said = capsys.readouterr().err
+    assert "is not what ciris_agent-9.9.9-py3-none-any.whl installs" in said
+    assert named in said

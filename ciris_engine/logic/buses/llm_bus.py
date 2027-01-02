@@ -29,7 +29,15 @@ from enum import Enum
 
 from pydantic import BaseModel
 
+from ciris_engine.logic.buses.llm_call_context import close_raw_completion_holder, open_raw_completion_holder
 from ciris_engine.logic.config.llm_budget import MIN_USEFUL_ATTEMPT_S, current_call_deadline
+from ciris_engine.logic.registries.circuit_breaker import (
+    CircuitBreaker,
+    CircuitBreakerConfig,
+    CircuitState,
+    ProviderCircuitOpenError,
+    breaker_call_scope,
+)
 from ciris_engine.logic.services.runtime.llm_service.provider_limits import (
     IN_FLIGHT_RELEASE_SPREAD_S,
     IN_FLIGHT_TOTAL_WAIT_S,
@@ -37,13 +45,6 @@ from ciris_engine.logic.services.runtime.llm_service.provider_limits import (
     ProviderLimitFaultCode,
     in_flight_backoff_s,
     provider_limit_fault,
-)
-from ciris_engine.logic.registries.circuit_breaker import (
-    CircuitBreaker,
-    CircuitBreakerConfig,
-    CircuitState,
-    ProviderCircuitOpenError,
-    breaker_call_scope,
 )
 from ciris_engine.protocols.services import LLMService
 from ciris_engine.protocols.services.graph.telemetry import TelemetryServiceProtocol
@@ -58,7 +59,6 @@ from ciris_engine.schemas.services.capabilities import LLMCapabilities
 from .base_bus import BaseBus, BusMessage
 from .thought_resource_ledger import thought_resource_ledger
 
-from ciris_engine.logic.buses.llm_call_context import close_raw_completion_holder, open_raw_completion_holder
 logger = logging.getLogger(__name__)
 
 
@@ -1202,9 +1202,7 @@ class LLMBus(BaseBus[LLMService]):
                 return
             if pause > 0:
                 wait = pause if cap is None else min(pause, cap)
-                logger.info(
-                    f"[LLM_IN_FLIGHT_BUDGET] {service_name} paused, {handler_name} waits {wait:.1f}s"
-                )
+                logger.info(f"[LLM_IN_FLIGHT_BUDGET] {service_name} paused, {handler_name} waits {wait:.1f}s")
                 await asyncio.sleep(wait)
                 waited += wait
                 spread_done = False

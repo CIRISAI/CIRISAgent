@@ -281,7 +281,9 @@ async def _provider_declares_enrichment(service: Any, tool_name: str) -> bool:
     return bool(getattr(info, "context_enrichment", False) is True)
 
 
-def _refuse(reason: GateRefusalReason, tool_name: str, detail: str, subject: Optional[ToolInvocationSubject]) -> GateRefusal:
+def _refuse(
+    reason: GateRefusalReason, tool_name: str, detail: str, subject: Optional[ToolInvocationSubject]
+) -> GateRefusal:
     return GateRefusal(
         reason=reason, tool_name=tool_name, detail=detail, subject=subject.describe() if subject else "none"
     )
@@ -297,13 +299,19 @@ def _check_reasoning(
     fingerprint = reviewed_call_fingerprint(tool_name, call.arguments, call.channel_id)
     if fingerprint != call.fingerprint:
         return _refuse(
-            GateRefusalReason.NOT_REVIEWED, tool_name, f"changed call: dispatching {fingerprint}, reviewed {call.fingerprint}", subject
+            GateRefusalReason.NOT_REVIEWED,
+            tool_name,
+            f"changed call: dispatching {fingerprint}, reviewed {call.fingerprint}",
+            subject,
         )
     thought_id = subject.thought_id or ""
     entry = passed_entry_for(thought_id, fingerprint)
     if entry is None or entry.task_id != subject.task_id:
         return _refuse(
-            GateRefusalReason.NOT_REVIEWED, tool_name, f"no passed record names {fingerprint} in thought {thought_id}", subject
+            GateRefusalReason.NOT_REVIEWED,
+            tool_name,
+            f"no passed record names {fingerprint} in thought {thought_id}",
+            subject,
         )
     if entry.record.missing_faculties:
         return _refuse(
@@ -378,7 +386,9 @@ async def authorize_dispatch(
     try:
         refusal = await _authorize(service, tool_name, parameters, subject)
     except Exception as exc:  # noqa: BLE001 - an error inside the gate is a denial
-        refusal = _refuse(GateRefusalReason.NOT_REVIEWED, tool_name, f"gate error: {type(exc).__name__}: {exc}", subject)
+        refusal = _refuse(
+            GateRefusalReason.NOT_REVIEWED, tool_name, f"gate error: {type(exc).__name__}: {exc}", subject
+        )
     if refusal is not None:
         _log_denial(refusal)
     elif (
@@ -432,7 +442,10 @@ async def _authorize(
             f"component {subject.component!r} via {subject.origin.value} is not a declared system caller",
             subject,
         )
-    if envelope.issuer.kind is not EnvelopeIssuerKind.SYSTEM_COMPONENT or envelope.issuer.issuer_id != subject.component:
+    if (
+        envelope.issuer.kind is not EnvelopeIssuerKind.SYSTEM_COMPONENT
+        or envelope.issuer.issuer_id != subject.component
+    ):
         return _refuse(
             GateRefusalReason.NO_ENVELOPE, tool_name, "a system caller needs its own SYSTEM_COMPONENT envelope", subject
         )
@@ -440,7 +453,10 @@ async def _authorize(
         return _refuse(GateRefusalReason.TOOL_NOT_GRANTED, tool_name, "not in the system caller's grant", subject)
     if caller.tools is None and not await _provider_declares_enrichment(service, tool_name):
         return _refuse(
-            GateRefusalReason.NOT_ENRICHMENT_TOOL, tool_name, "the provider does not declare it context_enrichment", subject
+            GateRefusalReason.NOT_ENRICHMENT_TOOL,
+            tool_name,
+            "the provider does not declare it context_enrichment",
+            subject,
         )
     return None
 

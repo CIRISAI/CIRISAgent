@@ -495,14 +495,8 @@ class TestPriorityFailover:
                 messages=[{"role": "user", "content": "Test"}], response_model=MockResponseModel
             )
 
-        # Only the bus's own lines are counted. caplog hears every logger of the process, and on a shared test
-        # worker something left running by an earlier test can write an error or a warning meanwhile: this test
-        # failed once and passed on its second try in the first whole run on the 3.2 candidate (PR #1570).
-        def of_the_bus(record: logging.LogRecord) -> bool:
-            return record.name == "ciris_engine.logic.buses.llm_bus"
-
         # Count ERROR level logs from first attempt (one per service after retries)
-        first_error_count = sum(1 for record in caplog.records if of_the_bus(record) and record.levelname == "ERROR")
+        first_error_count = sum(1 for record in caplog.records if record.levelname == "ERROR")
         assert first_error_count == 3, "Should have 3 ERROR logs (one per failing service after retries)"
 
         # Clear log capture
@@ -515,7 +509,7 @@ class TestPriorityFailover:
             )
 
         # Second attempt should have 0 ERROR logs (all converted to WARNING due to log dedup)
-        second_error_count = sum(1 for record in caplog.records if of_the_bus(record) and record.levelname == "ERROR")
+        second_error_count = sum(1 for record in caplog.records if record.levelname == "ERROR")
         # Filter out the unrelated "no streaming_step on the call stack"
         # warning that fires once per LLM_CALL broadcast outside a wrapped
         # handler (this test invokes LLMBus directly, not through
@@ -524,9 +518,7 @@ class TestPriorityFailover:
         second_warning_count = sum(
             1
             for record in caplog.records
-            if of_the_bus(record)
-            and record.levelname == "WARNING"
-            and "no streaming_step on the call stack" not in record.message
+            if record.levelname == "WARNING" and "no streaming_step on the call stack" not in record.message
         )
 
         assert second_error_count == 0, "Should have 0 ERROR logs on repeated failures"

@@ -26,7 +26,6 @@ from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.runtime.manifest import ModuleInfo, ServiceDeclaration, ServiceManifest
 
 
-
 @pytest.fixture(autouse=True)
 def _mocked_loaders_are_built_in(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests stand a MagicMock loader in for a root; treat it as the attested build.
@@ -39,6 +38,7 @@ def _mocked_loaders_are_built_in(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(unit_admission, "check_unit_load_sync", lambda unit_dir, name: None)
     monkeypatch.setattr(AdapterDiscoveryService, "_discover_via_importlib", lambda _: [])
+
 
 def create_mock_manifest(
     name: str,
@@ -744,3 +744,21 @@ async def test_an_installed_app_still_gets_the_report(monkeypatch):
     assert not service._manifest_loaders
     report = await service.get_discovery_report()
     assert [(s.name, s.is_builtin) for s in report.eligible + report.ineligible] == [("weather", True), ("wacli", True)]
+
+
+@pytest.mark.asyncio
+async def test_the_report_is_by_name_and_says_what_is_missing_in_one_order(monkeypatch) -> None:
+    """CIRISClient#752: the app draws the answer as it comes, and it came in another order at every start."""
+    service = AdapterDiscoveryService()
+    tool = MagicMock(get_all_tool_info=AsyncMock(return_value=[]))
+    lacking = EligibilityResult(eligible=False, missing_binaries=["tmux", "adb", "tmux"], missing_env_vars=["B", "A"])
+    blocked = [IneligibleAdapterInfo(name, MagicMock(), lacking) for name in ("wacli", "Tmux", "bluebubbles")]
+    found = ({"weather": tool, "a2a": tool, "Navigation": tool}, blocked)
+    monkeypatch.setattr(service, "load_adapters_with_status", AsyncMock(return_value=found))
+
+    report = await service.get_discovery_report()
+
+    assert [status.name for status in report.eligible] == ["a2a", "Navigation", "weather"]
+    assert [status.name for status in report.ineligible] == ["bluebubbles", "Tmux", "wacli"]
+    assert report.ineligible[0].missing_binaries == ["adb", "tmux"]
+    assert report.ineligible[0].missing_env_vars == ["A", "B"]

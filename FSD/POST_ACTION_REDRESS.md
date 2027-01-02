@@ -218,8 +218,10 @@ strongest identifier a completed action has in this system:
   correlation at all (`tool_handler.py:119` assigns a `_correlation_id` and
   never uses it);
 - the chain is append-only — the persist FFI exposes `audit_record_entry`,
-  `audit_list_entries`, `audit_verify_chain`, `audit_chain_proof` and **no
-  update verb and no per-row delete**;
+  `audit_list_entries`, `audit_verify_chain` and **no update verb and no
+  per-row delete** (this list also named `audit_chain_proof` until 3.2: no
+  code of the agent ever called it, no phase below needs it, and it goes with
+  Persist 64.0.0);
 - `entry_hash` makes the reference content-addressed.
 
 That is the "preserves the original record" primitive, and it already exists.

@@ -20,8 +20,7 @@ serde_json = "1"
 unicode-normalization = "0.1"
 
 [build-dependencies]
-# In the order of the file: a template's members are shown in it. Of the build alone: in the program it would change the node's bytes.
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = "1"
 sha2 = "0.10"
 # Reads all 247 YAML files of the agent exactly as PyYAML's safe_load does (compared on 2027-01-02).
 yaml-rust2 = { version = "0.13", default-features = false }

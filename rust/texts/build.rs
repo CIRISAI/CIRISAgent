@@ -92,12 +92,31 @@ fn json(yaml: &Yaml, at: &str) -> Value {
     }
 }
 
+/// The one mapping a file holds.
+fn mapping(text: &str, at: &Path) -> Yaml {
+    let mut read = YamlLoader::load_from_str(text).unwrap_or_else(|e| panic!("{}: {e}", at.display()));
+    match read.pop() {
+        Some(map @ Yaml::Hash(_)) if read.is_empty() => map,
+        other => panic!("{}: not one mapping: {other:?}", at.display()),
+    }
+}
+
+/// As JSON with the members in the order of the file, in which a model is shown them. `serde_json` sorts them, unless a feature is switched on
+/// that would change what the node signs, in the same program.
+fn in_order(yaml: &Yaml, at: &str) -> String {
+    match yaml {
+        Yaml::Array(list) => format!("[{}]", list.iter().map(|y| in_order(y, at)).collect::<Vec<_>>().join(",")),
+        Yaml::Hash(map) => {
+            format!("{{{}}}", map.iter().map(|(k, v)| format!("{}:{}", json(k, at), in_order(v, at))).collect::<Vec<_>>().join(","))
+        }
+        one => json(one, at).to_string(),
+    }
+}
+
 fn yaml(text: &str, at: &Path) -> Map<String, Value> {
-    let at = at.display().to_string();
-    let read = YamlLoader::load_from_str(text).unwrap_or_else(|e| panic!("{at}: {e}"));
-    match json(&read[0], &at) {
-        Value::Object(map) if read.len() == 1 => map,
-        other => panic!("{at}: not one mapping: {other}"),
+    match json(&mapping(text, at), &at.display().to_string()) {
+        Value::Object(map) => map,
+        other => panic!("{}: {other}", at.display()),
     }
 }
 
@@ -141,10 +160,13 @@ fn main() {
     for language in &languages {
         let all = parse(&localized.join(format!("{language}.json")));
         STRINGS.iter().for_each(|group| put_strings(&mut texts, &format!("{language}/{group}"), &all[*group]));
-        let mut crisis = parse(&localized.join(format!("crisis_resources_{language}.json")));
-        // A list: they are told in the order of the file, and a map would lose it.
-        crisis["resources"] = crisis["resources"].as_object().expect("the entries by their id").values().cloned().collect();
-        texts.put(format!("crisis/{language}"), &crisis.to_string());
+        // JSON is YAML too, and that reader keeps the order of the file, in which the entries are told.
+        let path = localized.join(format!("crisis_resources_{language}.json"));
+        let Yaml::Hash(mut crisis) = mapping(&read(&path), &path) else { unreachable!() };
+        assert_eq!(json(&Yaml::Hash(crisis.clone()), language), parse(&path), "{}: read in two ways", path.display());
+        let entries = crisis.get_mut(&Yaml::String("resources".into())).expect("the entries");
+        *entries = Yaml::Array(entries.as_hash().expect("the entries by their id").values().cloned().collect());
+        texts.put(format!("crisis/{language}"), &in_order(&Yaml::Hash(crisis), language));
     }
 
     let blocks = localized.join("polyglot");
@@ -171,10 +193,10 @@ fn main() {
     long("guide/phone".into(), &localized, "CIRIS_COMPREHENSIVE_GUIDE_MOBILE.txt".into(), false);
 
     for (name, path) in files(&engine.join("ciris_templates"), ".yaml") {
-        texts.put(format!("template/{name}"), &Value::Object(yaml(&read(&path), &path)).to_string());
+        texts.put(format!("template/{name}"), &in_order(&mapping(&read(&path), &path), &name));
     }
     let policy = data.join("context_policy.yaml");
-    texts.put("policy".into(), &Value::Object(yaml(&read(&policy), &policy)).to_string());
+    texts.put("policy".into(), &in_order(&mapping(&read(&policy), &policy), "policy"));
 
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets it"));
     let write = |file: &str, text: &str| fs::write(out.join(file), text).unwrap_or_else(|e| panic!("{file}: {e}"));

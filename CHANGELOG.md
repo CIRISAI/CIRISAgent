@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.
 - **The tool that reset an admin's password.** Since 3.0 the owner signs in at the device itself, which has its own way to set a new password.
 - `--verify-audit` of the memory benchmark and of `introspect_memory`, which compared with a file that is gone.
+- **Eight functions for a wallet of the agent's own in its Verify bindings,** which took a key from the agent's signing key. Nothing called them. The agent ships no wallet backed by its own key store; the spending gate stays and can be used through a third-party wallet (CIRISAgent#1575).
 
 ## [3.1.6] - 2027-01-01
 

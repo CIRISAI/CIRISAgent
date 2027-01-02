@@ -3,6 +3,12 @@
 > **Status, 2026-12-13:** the wallet adapter this document describes is not in the tree at
 > present. The adapter, its `/v1/wallet/*` routes and its build-time secrets were removed; a wallet
 > adapter is to return later. This document is kept as the design record and is otherwise as written.
+>
+> **Status, 2027-01-01 (the owner's decision, CIRISAgent#1575):** the agent ships no wallet backed by
+> its own key store. The spending gate (`FSD/BUDGET_ENVELOPE.md`) stays and can be used through a
+> third-party wallet. The functions
+> this document describes in the agent's Verify bindings (`derive_secp256k1_pubkey`, `sign_evm_transaction`,
+> `sign_typed_data`, `get_wallet_info` and the four beside them) were removed from the agent with that decision.
 
 ## FSD-WALLET-001: Unified Wallet Key Management via CIRISVerify
 

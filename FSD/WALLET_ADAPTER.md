@@ -3,6 +3,10 @@
 > **Status, 2026-12-13:** the wallet adapter this document describes is not in the tree at
 > present. The adapter, its `/v1/wallet/*` routes and its build-time secrets were removed; a wallet
 > adapter is to return later. This document is kept as the design record and is otherwise as written.
+>
+> **Status, 2027-01-01 (the owner's decision, CIRISAgent#1575):** the agent ships no wallet backed by
+> its own key store. The spending gate (`FSD/BUDGET_ENVELOPE.md`) stays and can be used through a
+> third-party wallet.
 
 ## Functional Specification Document
 

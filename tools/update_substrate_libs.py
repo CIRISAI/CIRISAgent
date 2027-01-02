@@ -1291,6 +1291,26 @@ def update_python_bindings_ios(lib: SubstrateLib, version: str) -> bool:
 _ZIP_SHRINK_FLOOR = 0.75
 
 
+def agent_files_the_manifest_leaves_out(names: List[str]) -> List[str]:
+    """Of a bundle's entries, the agent's Python files that the canonical staging does not ship.
+
+    The build manifest is made from that staging (tools/dev/stage_runtime.py), which leaves
+    `tests/` and `examples/` out. Verify 27.7.0 refuses an install that holds Python files its
+    manifest doesn't list; the bundle of 3.1.6 held three test files of the Verify adapter
+    (CIRISAgent#1573).
+    """
+    if str(REPO_ROOT) not in sys.path:  # run as a script, `tools` is not a package on the path
+        sys.path.insert(0, str(REPO_ROOT))
+    from tools.dev.stage_runtime import CANONICAL_RULES
+
+    ours = ("app/ciris_engine/", "app/ciris_adapters/")
+    return sorted(
+        name
+        for name in names
+        if name.startswith(ours) and name.endswith(".py") and CANONICAL_RULES.is_exempt(Path(name[len("app/") :]))
+    )
+
+
 #: Records which substrate versions the iOS bundle was actually built from.
 #:
 #: `Resources.zip` carries no version information — `app_packages/ciris_server/`
@@ -1636,7 +1656,19 @@ def rebuild_resources_zip() -> None:
     run_cmd(["zip", "-q", "-r", str(staged), "."], check=True)
 
     with zipfile.ZipFile(staged) as z:
-        new_entries = len(z.namelist())
+        names = z.namelist()
+    new_entries = len(names)
+
+    unlisted = agent_files_the_manifest_leaves_out(names)
+    if unlisted:
+        staged.unlink(missing_ok=True)
+        shown = "\n".join(f"  {name}" for name in unlisted[:20])
+        raise SystemExit(
+            f"\nREFUSING to replace Resources.zip: it would hold {len(unlisted)} Python file(s) of the agent "
+            f"that the build manifest does not list (CIRISAgent#1573):\n{shown}\n"
+            f"The existing artifact has been left untouched. Remove them from "
+            f"apps/ios/Resources/app (tests/ and examples/ do not ship) and run again."
+        )
 
     if prior_entries and new_entries < prior_entries * _ZIP_SHRINK_FLOOR:
         staged.unlink(missing_ok=True)

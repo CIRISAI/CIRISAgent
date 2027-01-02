@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **When a Wise Authority says no, the person who asked hears it** (CIRISAgent#1549). Before, the question was closed and nothing followed. What the Wise Authority wrote with a "modify" reaches the assistant as well (CIRISAgent#1206). Neither approves anything: the assistant gets a task to pass the answer on, with no more rights than any other task.
 - **The Wise Authority page counts an approved deferral once,** not twice.
 - **A setup forced for a test ends when it is finished** (CIRISAgent#1195).
+- **The list of adapters that can be added comes by name, the same at every start** (CIRISClient#752).
 
 ### Removed
 - **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.

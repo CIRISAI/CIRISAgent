@@ -14,7 +14,7 @@ name: Android upgrade
 # messages and about 14,000 made-up strangers' rows, taken off the network before they go in.
 #
 # The update starts from the newest release (tools/release/last_release.py), unless a version is named by hand. A
-# version written here went stale: the check ran from 3.1.0 when phones held 3.1.5 (CIRISAgent#1559).
+# version written here went stale: it still said 3.1.0 when 3.1.6 was out (CIRISAgent#1559).
 
 on:
   workflow_dispatch:

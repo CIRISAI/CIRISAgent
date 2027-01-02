@@ -169,7 +169,6 @@ SIGNED_IN: Dict[str, str] = {
     "GET /v1/wa/permissions": "own",
     "GET /v1/wa/rows/{attestation_id}": "a signed row; its id is the proof",
     "GET /v1/wa/status": "how many wait",
-    "POST /v1/wa/guidance": "a fixed text",
 }
 
 #: Asks for the role inside, not at the door, with a body that passes validation.

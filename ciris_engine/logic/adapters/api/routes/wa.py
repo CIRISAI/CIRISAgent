@@ -24,8 +24,6 @@ from ciris_engine.schemas.api.wa import (
     PermissionsListResponse,
     ResolveDeferralRequest,
     ResolveDeferralResponse,
-    WAGuidanceRequest,
-    WAGuidanceResponse,
     WAStatusResponse,
 )
 from ciris_engine.logic.services.governance.wise_authority.deferral_rows import (
@@ -804,58 +802,3 @@ async def get_wa_status(
     except Exception as e:
         logger.error(f"Failed to get WA status: {e}")
         raise_wa_error(f"Failed to retrieve WA status: {str(e)}")
-
-
-@router.post("/guidance", responses={503: {"description": "Wise Authority service not available"}})
-async def request_guidance(
-    request: Request,
-    guidance_request: WAGuidanceRequest,
-    auth: Annotated[AuthContext, Depends(require_observer)],
-) -> SuccessResponse[WAGuidanceResponse]:
-    """
-    Request guidance from WA on a specific topic.
-
-    This endpoint allows requesting wisdom guidance without
-    creating a formal deferral. Useful for proactive wisdom
-    integration.
-
-    Requires OBSERVER role or higher.
-    """
-    # Validate service availability (will be used in full implementation)
-    get_wa_service(request)
-
-    try:
-        is_ethical = any(
-            word in guidance_request.topic.lower() for word in ["ethical", "moral", "right", "wrong", "should"]
-        )
-
-        if is_ethical:
-            guidance = (
-                "Consider the Ubuntu principle: 'I am because we are.' "
-                "Evaluate how this decision impacts the community as a whole. "
-                "Seek consensus and ensure actions align with collective well-being."
-            )
-        else:
-            guidance = (
-                "For technical decisions, consider long-term maintainability, "
-                "scalability, and alignment with system principles. "
-                "Document your reasoning for future reference."
-            )
-
-        response = WAGuidanceResponse(
-            guidance=guidance,
-            wa_id="system",
-            confidence=0.85 if is_ethical else 0.75,
-            additional_context={
-                "topic": guidance_request.topic,
-                "context_provided": bool(guidance_request.context),
-                "urgency": guidance_request.urgency.value if guidance_request.urgency else "normal",
-            },
-            timestamp=datetime.now(timezone.utc),
-        )
-
-        return create_wa_success_response(response)
-
-    except Exception as e:
-        logger.error(f"Failed to get guidance: {e}")
-        raise_wa_error(f"Failed to retrieve guidance: {str(e)}")

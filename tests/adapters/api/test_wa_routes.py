@@ -335,38 +335,14 @@ class TestStatusEndpoint:
         assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
-class TestGuidanceEndpoint:
-    """Test POST /guidance endpoint."""
+class TestNoGuidanceWithoutAWiseAuthority:
+    """CIRISAgent#1506: the route answered with one of two fixed texts, signed "system", as if a Wise Authority had
+    spoken. Whoever wants a Wise Authority's word has the deferral, which reaches the person."""
 
-    def test_guidance_ethical_topic(self, wa_client):
-        """Test guidance request with ethical topic."""
-        response = wa_client.post(
-            "/v1/wa/guidance",
-            json={"topic": "Is it ethical to do X?", "context": "Some context"},
-        )
-        assert response.status_code == status.HTTP_200_OK
-        data = response.json()
-        assert "Ubuntu" in data["data"]["guidance"]
-        assert data["data"]["confidence"] == 0.85
-
-    def test_guidance_technical_topic(self, wa_client):
-        """Test guidance request with technical topic."""
-        response = wa_client.post(
-            "/v1/wa/guidance",
-            json={"topic": "Database optimization strategy"},
-        )
-        assert response.status_code == status.HTTP_200_OK
-        data = response.json()
-        assert "technical" in data["data"]["guidance"].lower()
-        assert data["data"]["confidence"] == 0.75
-
-    def test_guidance_with_urgency(self, wa_client):
-        """Test guidance request with urgency field."""
-        response = wa_client.post(
-            "/v1/wa/guidance",
-            json={"topic": "Should we do this?", "urgency": "high"},
-        )
-        assert response.status_code == status.HTTP_200_OK
+    def test_the_route_is_gone(self, wa_client):
+        response = wa_client.post("/v1/wa/guidance", json={"topic": "Is it ethical to do X?"})
+        assert response.status_code in (status.HTTP_404_NOT_FOUND, status.HTTP_405_METHOD_NOT_ALLOWED)
+        assert "Ubuntu" not in response.text
 
 
 # ============================================================================
@@ -398,12 +374,4 @@ class TestServiceUnavailable:
     def test_status_503(self, wa_client_no_service):
         """Test status returns 503 when service missing."""
         response = wa_client_no_service.get("/v1/wa/status")
-        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
-
-    def test_guidance_503(self, wa_client_no_service):
-        """Test guidance returns 503 when service missing."""
-        response = wa_client_no_service.post(
-            "/v1/wa/guidance",
-            json={"topic": "Test topic"},
-        )
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE

@@ -292,38 +292,3 @@ class WAStatusResponse(BaseModel):
     @field_serializer("timestamp")
     def serialize_timestamp(self, timestamp: datetime, _info: Any) -> Optional[str]:
         return timestamp.isoformat() if timestamp else None
-
-
-class UrgencyLevel(str, Enum):
-    """Urgency level for guidance requests."""
-
-    LOW = "low"
-    NORMAL = "normal"
-    HIGH = "high"
-    CRITICAL = "critical"
-
-
-class WAGuidanceRequest(BaseModel):
-    """Request for WA guidance on a topic."""
-
-    model_config = ConfigDict(defer_build=True)
-
-    topic: str = Field(..., description="Topic requiring guidance")
-    context: Optional[str] = Field(None, description="Additional context for the guidance request")
-    urgency: Optional[UrgencyLevel] = Field(None, description="Urgency level")
-
-
-class WAGuidanceResponse(BaseModel):
-    """WA guidance response."""
-
-    model_config = ConfigDict(defer_build=True)
-
-    guidance: str = Field(..., description="Wisdom guidance provided")
-    wa_id: str = Field(..., description="ID of WA who provided guidance")
-    confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence level (0-1)")
-    additional_context: JSONDict = Field(default_factory=dict, description="Additional context")
-    timestamp: datetime = Field(..., description="When guidance was provided")
-
-    @field_serializer("timestamp")
-    def serialize_timestamp(self, timestamp: datetime, _info: Any) -> Optional[str]:
-        return timestamp.isoformat() if timestamp else None

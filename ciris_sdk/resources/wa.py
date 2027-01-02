@@ -24,16 +24,6 @@ class WAStatus(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
-class WAGuidance(BaseModel):
-    """WA guidance response."""
-
-    guidance: str = Field(..., description="Guidance text")
-    wa_id: str = Field(..., description="WA that provided guidance")
-    confidence: float = Field(..., description="Confidence score")
-
-    model_config = ConfigDict(extra="allow")
-
-
 class WiseAuthorityResource:
     """Client for interacting with Wise Authority endpoints."""
 
@@ -138,13 +128,3 @@ class WiseAuthorityResource:
         data = await self._transport.request("GET", "/v1/wa/status")
         assert data is not None
         return WAStatus(**data)
-
-    async def guidance(self, topic: str, context: Optional[str] = None) -> WAGuidance:
-        """Request guidance from WA."""
-        payload: Dict[str, Any] = {"topic": topic}
-        if context:
-            payload["context"] = context
-
-        data = await self._transport.request("POST", "/v1/wa/guidance", json=payload)
-        assert data is not None
-        return WAGuidance(**data)

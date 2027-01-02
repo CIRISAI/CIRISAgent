@@ -331,7 +331,7 @@ class ToolBus(BaseBus[ToolService]):
             # context-enrichment path historically tolerated sync ones
             # (_call_async_or_sync_method). Keep tolerating them: routing that
             # path through here must not break a provider it used to accept.
-            with gated_dispatch(tool_name):
+            with gated_dispatch(tool_name, subject):
                 if unit_decision is not None:
                     # Units this one starts hold at most what it holds (attenuation).
                     with unit_scope(held_for(unit_decision)):

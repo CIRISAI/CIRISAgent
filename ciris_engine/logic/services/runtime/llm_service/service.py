@@ -22,6 +22,7 @@ from typing import (
     ClassVar,
     Dict,
     List,
+    Literal,
     NoReturn,
     Optional,
     Sequence,
@@ -63,6 +64,7 @@ from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS, classify_pr
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.mock_llm_guard import MOCK_MODEL_NAME, mark_mock_llm_active
+from ciris_engine.logic.utils.node_units import NodeRefused, refused_by_the_node
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.protocols.services import LLMService as LLMServiceProtocol
 from ciris_engine.protocols.services.graph.telemetry import TelemetryServiceProtocol
@@ -70,6 +72,7 @@ from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.protocols.services.runtime.llm import MessageDict
 from ciris_engine.schemas.config.llm_budget import ProviderClass
 from ciris_engine.schemas.runtime.enums import ServiceType
+from ciris_engine.schemas.runtime.node_units import NodeAsker
 from ciris_engine.schemas.runtime.protocols_core import LLMStatus, LLMUsageStatistics
 from ciris_engine.schemas.runtime.resources import LLMCallSampling, ResourceUsage
 from ciris_engine.schemas.services.capabilities import LLMCapabilities
@@ -85,6 +88,7 @@ from ciris_engine.schemas.services.llm import (
     RetryState,
 )
 
+from .node_models import NodeCompletion, NodeInstructor
 from .pricing_calculator import LLMPricingCalculator
 from .provider_limits import (
     ProviderLimitError,
@@ -1489,6 +1493,13 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
             address = address_for("openai" if provider == LLMProvider.OPENAI else None, base_url)
             self._init_openai_client(api_key, address, model_name, timeout, instructor_mode)
 
+        # The node asks, where it has the adapter. This is found out at each call: the node starts after this service.
+        # It has no form for what Google's own SDK sends.
+        speaks: Optional[Literal["openai", "anthropic"]] = "openai"
+        if self.provider in (LLMProvider.ANTHROPIC, LLMProvider.GOOGLE):
+            speaks = "anthropic" if self.provider == LLMProvider.ANTHROPIC else None
+        self.instruct_client = NodeInstructor(self.instruct_client, speaks, timeout)
+
         # Initialize metrics tracking (once, after client is set up)
         self._init_metrics()
 
@@ -2281,6 +2292,11 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
                             f"refusing to run with an unparseable determinism pin"
                         )
 
+                # For the node alone: it bills and records by them, and no service is told.
+                asker_param: Dict[str, NodeAsker] = {}
+                if isinstance(self.instruct_client, NodeInstructor):
+                    asker_param = {"asker": NodeAsker(thought=thought_id or "", task=task_id, what_for="thinking")}
+
                 import time as _time
 
                 _call_start = _time.monotonic()
@@ -2304,6 +2320,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
                         **token_param,
                         **seed_param,
                         **extra_kwargs,
+                        **asker_param,
                     )
                 except Exception as inst_exc:
                     # Llama-family JSON-mode bug recovery: scout/llama-4 in
@@ -2366,6 +2383,19 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
                 # original 4xx body, and the retry-with-remediation path
                 # added in 2.7.4 would never fire — exactly the regression
                 # flagged by the release/2.7.4 PR review.
+                raise
+
+            except NodeRefused as e:
+                # The node said no before it asked anybody. That says nothing about this service: no breaker counts it,
+                # and no other address of the service helps.
+                self._track_error(e)
+                self._total_errors += 1
+                self.last_error = e.for_a_person
+                self.last_fault_code = e.refusal.reason
+                self.last_fault_at = time.monotonic()
+                logger.warning(
+                    f"[LLM_NODE] No model was asked for {resp_model.__name__} (thought_id={thought_id}): {e}"
+                )
                 raise
 
             except Exception as e:
@@ -2787,18 +2817,18 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
     ) -> LLMCallSampling:
         """What this call put on the wire, per client path, and who served it.
 
-        Claude over HTTPS (``AnthropicHTTPInstructor``) sends no temperature
-        and no seed; Gemini takes temperature and max tokens in its
-        generation_config and is never sent a seed. Every other path sends all
-        three as given (seed only when ``CIRIS_LLM_SEED`` is set).
+        The node says what it sent. Claude over HTTPS (``AnthropicHTTPInstructor``)
+        sends no temperature and no seed; Gemini takes temperature and max tokens
+        in its generation_config and is never sent a seed. Every other path sends
+        all three as given (seed only when ``CIRIS_LLM_SEED`` is set).
         """
         from .anthropic_http import AnthropicHTTPInstructor
 
-        if isinstance(self.instruct_client, AnthropicHTTPInstructor):
-            temperature_sent: Optional[float] = None
-            seed = None
-        else:
-            temperature_sent = temperature
+        temperature_sent: Optional[float] = temperature
+        if isinstance(completion, NodeCompletion):
+            temperature_sent, seed = completion.sent.temperature, completion.sent.seed
+        elif isinstance(getattr(self.instruct_client, "today", self.instruct_client), AnthropicHTTPInstructor):
+            temperature_sent, seed = None, None
         served_by = getattr(completion, "provider", None)
         served_model = getattr(completion, "model", None)
         return LLMCallSampling(
@@ -3209,7 +3239,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         - VALIDATION_ERROR: Response didn't match schema
         - AUTH_ERROR: Authentication failed (401)
         - INTERNAL_ERROR: Provider error (500/503)
-        - CIRCUIT_OPEN: no request sent, the provider's breaker is open
+        - CIRCUIT_OPEN: no request sent, the provider's breaker is open or the node said no
         - UNKNOWN: Unrecognized error
         """
         error_str = str(error).lower()
@@ -3221,7 +3251,13 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         # An open breaker sent no request: the message embeds the provider's
         # last real error ("last: LLM API timeout"), which must not be read as
         # a fresh timeout -- retrying into an open breaker fails identically.
-        if isinstance(error, CircuitBreakerError) or "circuit breaker open for" in error_str:
+        # The node's own no is the same to whoever asked: nothing was sent, and
+        # to ask again at once changes nothing.
+        if (
+            isinstance(error, CircuitBreakerError)
+            or "circuit breaker open for" in error_str
+            or refused_by_the_node(error) is not None
+        ):
             return "CIRCUIT_OPEN"
 
         # Check for timeout errors

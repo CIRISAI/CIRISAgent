@@ -35,6 +35,19 @@ class Search(BaseModel):
     answered: List[str] = Field(default_factory=list, description="Who did, though perhaps with nothing found")
 
 
+class Told(BaseModel):
+    """What the assistant is told of a search, in this order, whoever asked: this program or the node."""
+
+    searched_for: str
+    results: List[Found] = Field(default_factory=list)
+    encyclopedia: List[Found] = Field(default_factory=list)
+    result: str = ""
+    left_out: List[str] = Field(default_factory=list)
+    note: str
+    source: str
+    observations: List[str] = Field(default_factory=list, description="The rows the node signed for what it was told")
+
+
 def _short(text: Any, most: int) -> str:
     words = " ".join(str(text or "").split())
     return words if len(words) <= most else words[: most - 1].rsplit(" ", 1)[0] + "…"
@@ -153,4 +166,4 @@ async def search(query: str, language: str, most: int = 8) -> Search:
     return found
 
 
-__all__ = ["Found", "Search", "article", "encyclopedia", "engines", "search"]
+__all__ = ["Found", "Search", "Told", "article", "encyclopedia", "engines", "search"]

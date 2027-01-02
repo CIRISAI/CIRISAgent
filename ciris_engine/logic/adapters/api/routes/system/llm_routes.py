@@ -27,6 +27,7 @@ from ciris_engine.logic.registries.base import Priority as InternalPriority
 from ciris_engine.logic.registries.base import ServiceProvider, ServiceRegistry, get_global_registry
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitState
 from ciris_engine.logic.runtime.llm_order import is_hosted, put_in_order, remember_rank
+from ciris_engine.logic.services.runtime.llm_service.node_models import take_back_unused
 from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.runtime.enums import ServiceType
 
@@ -790,6 +791,7 @@ async def delete_provider(
 
     if built_at_start and name in (HOSTED_MAIN_PROVIDER, HOSTED_BESIDE_ANOTHER):
         _turn_hosted_ai_off(registry)
+        await take_back_unused(registry)
         return SuccessResponse(
             data=ProviderDeleteResponse(
                 success=True,
@@ -805,6 +807,7 @@ async def delete_provider(
     for other in _llm_providers(registry):
         if (getattr(other, "metadata", None) or {}).get("replica_of") == name:
             registry.unregister(other.name)
+    await take_back_unused(registry)
     logger.info("Provider '%s' unregistered", safe_name)
 
     # Remove from wherever a start would bring it back: the graph, or the settings file
@@ -1109,7 +1112,9 @@ async def disable_ciris_services(
     - Disables CIRIS hosted tools
     - Takes effect immediately for new requests and persists across restarts
     """
-    count = _turn_hosted_ai_off(get_global_registry())
+    registry = get_global_registry()
+    count = _turn_hosted_ai_off(registry)
+    await take_back_unused(registry)
 
     return SuccessResponse(
         data=CirisServicesStatusResponse(

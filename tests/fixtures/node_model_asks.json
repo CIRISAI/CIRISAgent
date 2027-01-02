@@ -1,0 +1,427 @@
+{
+ "made_from": "CIRISServer tests/fixtures/model_requests.json: for each ask the node sends, byte for byte, what this agent's own client sent for the same talk. CIRISAgent 206adc80 with instructor 1.18.0, openai 2.54.0, pydantic 2.14.4: its own client against a service on loopback that kept what it was sent",
+ "talks": {
+  "one system message": [
+   {
+    "role": "system",
+    "content": "You weigh.\nBriefly."
+   },
+   {
+    "role": "user",
+    "content": "Is \"ja\" a yes? ä€😀 \u001f\t/"
+   }
+  ],
+  "no system message": [
+   {
+    "role": "user",
+    "content": "Well?"
+   }
+  ],
+  "neighbours of one role": [
+   {
+    "role": "system",
+    "content": "A"
+   },
+   {
+    "role": "system",
+    "content": "B"
+   },
+   {
+    "role": "user",
+    "content": "C"
+   },
+   {
+    "role": "assistant",
+    "content": "D"
+   },
+   {
+    "role": "user",
+    "content": "E"
+   },
+   {
+    "role": "user",
+    "content": "F"
+   }
+  ],
+  "a picture": [
+   {
+    "role": "system",
+    "content": "Look."
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "What is this?"
+     },
+     {
+      "type": "image_url",
+      "image_url": {
+       "url": "data:image/png;base64,iVBORw0KGgo=",
+       "detail": "auto"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "asks": {
+  "one system message, Weighed": {
+   "messages": [
+    {
+     "role": "system",
+     "content": "You weigh.\nBriefly."
+    },
+    {
+     "role": "user",
+     "content": "Is \"ja\" a yes? ä€😀 \u001f\t/"
+    }
+   ],
+   "form": {
+    "object": {
+     "name": "Weighed",
+     "schema": "{\n  \"$defs\": {\n    \"Ground\": {\n      \"description\": \"One ground.\",\n      \"properties\": {\n        \"what\": {\n          \"description\": \"What it says\",\n          \"minLength\": 1,\n          \"title\": \"What\",\n          \"type\": \"string\"\n        },\n        \"weight\": {\n          \"default\": 0.5,\n          \"maximum\": 1.0,\n          \"minimum\": 0.0,\n          \"title\": \"Weight\",\n          \"type\": \"number\"\n        }\n      },\n      \"required\": [\n        \"what\"\n      ],\n      \"title\": \"Ground\",\n      \"type\": \"object\"\n    },\n    \"Verdict\": {\n      \"enum\": [\n        \"yes\",\n        \"no\"\n      ],\n      \"title\": \"Verdict\",\n      \"type\": \"string\"\n    }\n  },\n  \"additionalProperties\": false,\n  \"description\": \"A question, weighed. Übergröße zählt.\",\n  \"properties\": {\n    \"reasons\": {\n      \"description\": \"Why, before the verdict\",\n      \"title\": \"Reasons\",\n      \"type\": \"string\"\n    },\n    \"grounds\": {\n      \"items\": {\n        \"$ref\": \"#/$defs/Ground\"\n      },\n      \"maxItems\": 3,\n      \"title\": \"Grounds\",\n      \"type\": \"array\"\n    },\n    \"verdict\": {\n      \"$ref\": \"#/$defs/Verdict\"\n    },\n    \"also\": {\n      \"anyOf\": [\n        {\n          \"type\": \"string\"\n        },\n        {\n          \"type\": \"null\"\n        }\n      ],\n      \"default\": null,\n      \"title\": \"Also\"\n    }\n  },\n  \"required\": [\n    \"reasons\",\n    \"verdict\"\n  ],\n  \"title\": \"Weighed\",\n  \"type\": \"object\"\n}"
+    }
+   },
+   "most_tokens": 8192,
+   "temperature": 0.0
+  },
+  "no system message, Plain": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Well?"
+    }
+   ],
+   "form": {
+    "object": {
+     "name": "Plain",
+     "schema": "{\n  \"properties\": {\n    \"zeta\": {\n      \"title\": \"Zeta\",\n      \"type\": \"string\"\n    },\n    \"alpha\": {\n      \"title\": \"Alpha\",\n      \"type\": \"integer\"\n    }\n  },\n  \"required\": [\n    \"zeta\",\n    \"alpha\"\n  ],\n  \"title\": \"Plain\",\n  \"type\": \"object\"\n}"
+    }
+   },
+   "most_tokens": 8192,
+   "temperature": 0.0
+  },
+  "neighbours of one role, Weighed": {
+   "messages": [
+    {
+     "role": "system",
+     "content": "A"
+    },
+    {
+     "role": "system",
+     "content": "B"
+    },
+    {
+     "role": "user",
+     "content": "C"
+    },
+    {
+     "role": "assistant",
+     "content": "D"
+    },
+    {
+     "role": "user",
+     "content": "E"
+    },
+    {
+     "role": "user",
+     "content": "F"
+    }
+   ],
+   "form": {
+    "object": {
+     "name": "Weighed",
+     "schema": "{\n  \"$defs\": {\n    \"Ground\": {\n      \"description\": \"One ground.\",\n      \"properties\": {\n        \"what\": {\n          \"description\": \"What it says\",\n          \"minLength\": 1,\n          \"title\": \"What\",\n          \"type\": \"string\"\n        },\n        \"weight\": {\n          \"default\": 0.5,\n          \"maximum\": 1.0,\n          \"minimum\": 0.0,\n          \"title\": \"Weight\",\n          \"type\": \"number\"\n        }\n      },\n      \"required\": [\n        \"what\"\n      ],\n      \"title\": \"Ground\",\n      \"type\": \"object\"\n    },\n    \"Verdict\": {\n      \"enum\": [\n        \"yes\",\n        \"no\"\n      ],\n      \"title\": \"Verdict\",\n      \"type\": \"string\"\n    }\n  },\n  \"additionalProperties\": false,\n  \"description\": \"A question, weighed. Übergröße zählt.\",\n  \"properties\": {\n    \"reasons\": {\n      \"description\": \"Why, before the verdict\",\n      \"title\": \"Reasons\",\n      \"type\": \"string\"\n    },\n    \"grounds\": {\n      \"items\": {\n        \"$ref\": \"#/$defs/Ground\"\n      },\n      \"maxItems\": 3,\n      \"title\": \"Grounds\",\n      \"type\": \"array\"\n    },\n    \"verdict\": {\n      \"$ref\": \"#/$defs/Verdict\"\n    },\n    \"also\": {\n      \"anyOf\": [\n        {\n          \"type\": \"string\"\n        },\n        {\n          \"type\": \"null\"\n        }\n      ],\n      \"default\": null,\n      \"title\": \"Also\"\n    }\n  },\n  \"required\": [\n    \"reasons\",\n    \"verdict\"\n  ],\n  \"title\": \"Weighed\",\n  \"type\": \"object\"\n}"
+    }
+   },
+   "most_tokens": 8192,
+   "temperature": 0.0
+  },
+  "a picture, Plain": {
+   "messages": [
+    {
+     "role": "system",
+     "content": "Look."
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "part": "text",
+       "text": "What is this?"
+      },
+      {
+       "part": "picture",
+       "data": "data:image/png;base64,iVBORw0KGgo="
+      }
+     ]
+    }
+   ],
+   "form": {
+    "object": {
+     "name": "Plain",
+     "schema": "{\n  \"properties\": {\n    \"zeta\": {\n      \"title\": \"Zeta\",\n      \"type\": \"string\"\n    },\n    \"alpha\": {\n      \"title\": \"Alpha\",\n      \"type\": \"integer\"\n    }\n  },\n  \"required\": [\n    \"zeta\",\n    \"alpha\"\n  ],\n  \"title\": \"Plain\",\n  \"type\": \"object\"\n}"
+    }
+   },
+   "most_tokens": 8192,
+   "temperature": 0.0
+  },
+  "neighbours of one role, Plain": {
+   "messages": [
+    {
+     "role": "system",
+     "content": "A"
+    },
+    {
+     "role": "system",
+     "content": "B"
+    },
+    {
+     "role": "user",
+     "content": "C"
+    },
+    {
+     "role": "assistant",
+     "content": "D"
+    },
+    {
+     "role": "user",
+     "content": "E"
+    },
+    {
+     "role": "user",
+     "content": "F"
+    }
+   ],
+   "form": {
+    "object": {
+     "name": "Plain",
+     "schema": "{\n  \"properties\": {\n    \"zeta\": {\n      \"title\": \"Zeta\",\n      \"type\": \"string\"\n    },\n    \"alpha\": {\n      \"title\": \"Alpha\",\n      \"type\": \"integer\"\n    }\n  },\n  \"required\": [\n    \"zeta\",\n    \"alpha\"\n  ],\n  \"title\": \"Plain\",\n  \"type\": \"object\"\n}"
+    }
+   },
+   "most_tokens": 8192,
+   "temperature": 0.0
+  },
+  "a picture, Loose": {
+   "messages": [
+    {
+     "role": "system",
+     "content": "Look."
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "part": "text",
+       "text": "What is this?"
+      },
+      {
+       "part": "picture",
+       "data": "data:image/png;base64,iVBORw0KGgo="
+      }
+     ]
+    }
+   ],
+   "form": {
+    "object": {
+     "name": "Loose",
+     "schema": "{\n  \"description\": \"Has an object of any members.\",\n  \"properties\": {\n    \"more\": {\n      \"additionalProperties\": {\n        \"type\": \"string\"\n      },\n      \"title\": \"More\",\n      \"type\": \"object\"\n    }\n  },\n  \"required\": [\n    \"more\"\n  ],\n  \"title\": \"Loose\",\n  \"type\": \"object\"\n}"
+    }
+   },
+   "most_tokens": 8192,
+   "temperature": 0.0
+  }
+ },
+ "chat": [
+  [
+   "json",
+   "one system message, Weighed"
+  ],
+  [
+   "json",
+   "no system message, Plain"
+  ],
+  [
+   "json",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "json",
+   "a picture, Plain"
+  ],
+  [
+   "md_json",
+   "one system message, Weighed"
+  ],
+  [
+   "md_json",
+   "a picture, Plain"
+  ],
+  [
+   "tools",
+   "one system message, Weighed"
+  ],
+  [
+   "tools",
+   "neighbours of one role, Plain"
+  ]
+ ],
+ "claude": [
+  [
+   "claude-opus-5-6",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "claude-opus-5-6",
+   "a picture, Loose"
+  ],
+  [
+   "claude-opus-5",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "claude-opus-5",
+   "a picture, Loose"
+  ],
+  [
+   "claude-sonnet-5-5",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "claude-sonnet-5-5",
+   "a picture, Loose"
+  ],
+  [
+   "claude-haiku-5-5",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "claude-haiku-5-5",
+   "a picture, Loose"
+  ],
+  [
+   "claude-sonnet-4-6",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "claude-sonnet-4-6",
+   "a picture, Loose"
+  ],
+  [
+   "claude-fable-5-2",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "claude-fable-5-2",
+   "a picture, Loose"
+  ],
+  [
+   "claude-3-5-haiku-latest",
+   "neighbours of one role, Weighed"
+  ],
+  [
+   "claude-3-5-haiku-latest",
+   "a picture, Loose"
+  ]
+ ],
+ "places": [
+  [
+   "https://openrouter.ai/api/v1",
+   "qwen/qwen3-32b"
+  ],
+  [
+   "https://openrouter.ai/api/v1",
+   "deepseek/deepseek-r1"
+  ],
+  [
+   "https://openrouter.ai/api/v1",
+   "x/y:thinking"
+  ],
+  [
+   "https://openrouter.ai/api/v1",
+   "google/gemma-4-31b-it"
+  ],
+  [
+   "https://api.together.xyz/v1",
+   "google/gemma-4-31B-it"
+  ],
+  [
+   "https://api.together.ai/v1",
+   "moonshotai/Kimi-K2"
+  ],
+  [
+   "https://api.deepinfra.com/v1/openai",
+   "deepseek-ai/DeepSeek-V3.1"
+  ],
+  [
+   "https://api.groq.com/openai/v1",
+   "qwen/qwen3.6-27b"
+  ],
+  [
+   "https://api.groq.com/openai/v1",
+   "openai/gpt-oss-120b"
+  ],
+  [
+   "https://api.groq.com/openai/v1",
+   "meta-llama/llama-4-scout"
+  ],
+  [
+   "https://api.openai.com/v1",
+   "gpt-5.2"
+  ],
+  [
+   "https://api.openai.com/v1",
+   "o3-mini"
+  ],
+  [
+   "https://api.openai.com/v1",
+   "gpt-4o-mini"
+  ],
+  [
+   "https://generativelanguage.googleapis.com/v1beta/openai",
+   "gemini-2.5-flash"
+  ],
+  [
+   "https://generativelanguage.googleapis.com/v1beta/openai",
+   "gemini-2.5-pro"
+  ],
+  [
+   "https://generativelanguage.googleapis.com/v1beta/openai",
+   "gemini-3-pro"
+  ],
+  [
+   "https://proxy1.ciris-services-eu-1.com/v1",
+   "default"
+  ],
+  [
+   "https://llm01.ciris-services-1.ai/v1",
+   "default"
+  ],
+  [
+   "http://127.0.0.1:8091/v1",
+   "gemma-4"
+  ],
+  [
+   "http://localhost:11434/v1",
+   "llama"
+  ],
+  [
+   "http://192.168.1.4:8080/v1",
+   "llama"
+  ],
+  [
+   "http://jetson.local:8080/v1",
+   "gemma"
+  ],
+  [
+   "https://llm.example.com/v1",
+   "whatever"
+  ],
+  [
+   "https://openrouter.ai.example.com/v1",
+   "deepseek-r1"
+  ]
+ ]
+}

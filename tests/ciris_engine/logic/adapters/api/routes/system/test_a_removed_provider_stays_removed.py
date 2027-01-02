@@ -30,6 +30,7 @@ from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.logic.setup.wizard import render_env_file
 from ciris_engine.logic.utils.env_file import env_line
 from ciris_engine.schemas.runtime.enums import ServiceType
+from tests.fixtures.node_models import NodeWithModels, node_in_this_process
 
 KEY = "made-up-key-of-the-main-provider"
 OTHER_KEY = "made-up-key-of-the-second-provider"
@@ -295,6 +296,28 @@ def test_who_moves_from_their_own_to_the_hosted_ai_has_it_after_the_restart(home
 
 
 HOSTED_AS_MAIN = ("other", HOSTED, "default")
+
+
+@pytest.mark.parametrize("by", ["the bin", "the bin beside the hosted AI", "the switch"])
+def test_its_key_leaves_the_node_as_well(home: Home, by: str) -> None:
+    """The node asks for the agent, and was told the key for that."""
+    main, name = MAINS["a named one"] if by == "the bin" else (HOSTED_AS_MAIN, "ciris_primary")
+    near = "http://192.168.7.7/v1"
+    second = env_line("CIRIS_OPENAI_API_KEY_2", OTHER_KEY) + env_line("CIRIS_OPENAI_API_BASE_2", near)
+    home.set_up(main, second + ("" if by == "the bin" else SIGNED_IN))
+    assert home.start() == sorted([name, "ciris_secondary"])
+    beside = home.registry.get_provider_by_name("ciris_secondary", ServiceType.LLM)
+    assert beside is not None
+    node = NodeWithModels()
+    node.models = {
+        "the-removed-one": ({"address": main[1], "model": main[2]}, KEY),
+        "the-other": ({"address": near, "model": beside.instance.model_name}, OTHER_KEY),
+    }
+
+    with node_in_this_process(node):
+        home.turn_the_hosted_ai_off() if by == "the switch" else home.remove(name)
+
+    assert list(node.models) == ["the-other"]
 
 
 def test_ones_own_added_beside_the_hosted_ai_is_asked_first(home: Home) -> None:

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Type, Union,
 from ciris_engine.logic.secrets.in_chat import for_the_model
 from ciris_engine.logic.utils import error_emitter, hedging
 from ciris_engine.logic.utils.jsondict_helpers import get_float, get_int
+from ciris_engine.logic.utils.node_units import refused_by_the_node
 from ciris_engine.schemas.types import JSONDict
 
 if TYPE_CHECKING:
@@ -907,6 +908,11 @@ class LLMBus(BaseBus[LLMService]):
         `started_at` is the failed call's wall-clock start: calls to one
         provider that started together are one breaker failure, not N.
         """
+        refused = refused_by_the_node(service_last_error)
+        if refused is not None:
+            # This provider was not asked, so nothing was learned about it.
+            logger.warning(f"LLM service {service_name} was not asked (NOT counting as CB failure): {refused}")
+            return
         self._last_provider_error[service_name] = service_last_error
         limit = provider_limit_fault(service_last_error)
         if limit is not None and limit.retryable:
@@ -1055,6 +1061,11 @@ class LLMBus(BaseBus[LLMService]):
                         error=e,
                     )
                 )
+
+                # The node asked nobody. It gives the same answer a moment later.
+                if refused_by_the_node(e) is not None:
+                    last_was_rate_limit = False
+                    break
 
                 # A provider spending-limit refusal is decided by its
                 # structure (#1366 item 20): only the in-flight budget is worth
@@ -1423,9 +1434,11 @@ class LLMBus(BaseBus[LLMService]):
                 raise self._circuit_open_error(breaker_skipped)
 
         # All services failed
+        refused = refused_by_the_node(last_error)
+        summary = refused.for_a_person if refused else str(last_error)[:100] if last_error else "Unknown error"
         task = asyncio.create_task(
             error_emitter.emit_llm_failure(
-                error_summary=str(last_error)[:100] if last_error else "Unknown error",
+                error_summary=summary,
                 retry_count=max_retries_per_service,
                 max_retries=max_retries_per_service,
             )
@@ -1579,10 +1592,16 @@ class LLMBus(BaseBus[LLMService]):
                 # priority group (if any) before falling through to the next
                 # priority tier.
                 if result[2] is not None:
-                    last_error = result[2]
+                    refused = refused_by_the_node(result[2])
+                    # What a provider answered says more than that the node did not ask the next one.
+                    if refused is None or refused.halted or last_error is None:
+                        last_error = result[2]
                     self._record_service_failure(
                         service_name, result[2], result[3], max_retries_per_service, started_at=call_started_at
                     )
+                    if refused is not None and refused.halted:
+                        # Under a halt nobody is asked, whoever would be next.
+                        return _ProviderPass(tried_any=True, breaker_skipped=breaker_skipped, last_error=last_error)
                 remaining = [s for s in remaining if self._get_service_name(s) != service_name]
 
         return _ProviderPass(tried_any=tried_any, breaker_skipped=breaker_skipped, last_error=last_error)

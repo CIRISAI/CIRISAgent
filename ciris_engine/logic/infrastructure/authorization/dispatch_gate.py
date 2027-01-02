@@ -117,15 +117,34 @@ def _restrictions_for(tool_name: str) -> List[ToolPrincipalRestriction]:
 
 _GATED_TOOL: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("ciris_gated_tool", default=None)
 
+#: Who the gate allowed it for, with the call as it was reviewed: in a list, which is emptied when the call is over.
+_GATED_SUBJECT: contextvars.ContextVar[Optional[List[ToolInvocationSubject]]] = contextvars.ContextVar(
+    "ciris_gated_subject", default=None
+)
+
 
 @contextmanager
-def gated_dispatch(tool_name: str) -> Iterator[None]:
+def gated_dispatch(tool_name: str, subject: Optional[ToolInvocationSubject] = None) -> Iterator[None]:
     """Mark the provider call ``ToolBus.dispatch_to_provider`` makes after the gate allowed it."""
-    token = _GATED_TOOL.set(tool_name)
+    held = [] if subject is None else [subject]
+    tool_token, subject_token = _GATED_TOOL.set(tool_name), _GATED_SUBJECT.set(held)
     try:
         yield
     finally:
-        _GATED_TOOL.reset(token)
+        # A task the provider has left running keeps both variables. The review was for this call alone.
+        held.clear()
+        _GATED_SUBJECT.reset(subject_token)
+        _GATED_TOOL.reset(tool_token)
+
+
+def gated_subject(tool_name: str) -> Optional[ToolInvocationSubject]:
+    """Who ``tool_name`` is being run for, or ``None`` when no dispatch of this tool is running.
+
+    The tool is named because a provider can start another one: what was
+    reviewed for the first is no review of the second.
+    """
+    held = _GATED_SUBJECT.get() if _GATED_TOOL.get() == tool_name else None
+    return held[0] if held else None
 
 
 def ungated_refusal(tool_name: str, provider: str) -> Optional[GateRefusal]:
@@ -477,6 +496,7 @@ __all__ = [
     "authorize_dispatch",
     "effective_grant",
     "gated_dispatch",
+    "gated_subject",
     "tools_granted_for",
     "register_principal_restriction_source",
     "reset_principal_restriction_sources",

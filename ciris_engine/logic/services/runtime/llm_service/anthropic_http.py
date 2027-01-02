@@ -147,38 +147,38 @@ class AnthropicCompletion:
     usage: _Usage = field(default_factory=_Usage)
 
 
-def _raise_for_status(response: httpx.Response) -> None:
-    """Raise the OpenAI SDK's exception for an HTTP error, so the service's handlers apply unchanged.
+def openai_error(message: str, response: httpx.Response, body: Any) -> Exception:
+    """The OpenAI SDK's exception for an HTTP error, so the service's handlers apply unchanged.
 
     The LLM service catches openai's AuthenticationError / BadRequestError /
     RateLimitError / InternalServerError (and httpx.TransportError); raising the
     same classes keeps auth handling, circuit breaking and 400 remediation
-    working on this path without a second set of handlers.
+    working for a request openai's own client did not send, without a second set
+    of handlers.
     """
-    if response.status_code < 400:
-        return
     import openai
 
+    by_status: Dict[int, Type[openai.APIStatusError]] = {
+        400: openai.BadRequestError,
+        401: openai.AuthenticationError,
+        403: openai.PermissionDeniedError,
+        404: openai.NotFoundError,
+        429: openai.RateLimitError,
+    }
+    other = openai.InternalServerError if response.status_code >= 500 else openai.APIStatusError
+    return by_status.get(response.status_code, other)(message, response=response, body=body)
+
+
+def _raise_for_status(response: httpx.Response) -> None:
+    if response.status_code < 400:
+        return
     try:
         body: Any = response.json()
     except ValueError:
         body = response.text
     detail = body.get("error", {}).get("message") if isinstance(body, dict) else None
     message = f"Anthropic API {response.status_code}: {detail or response.text[:300]}"
-    status = response.status_code
-    if status == 400:
-        raise openai.BadRequestError(message, response=response, body=body)
-    if status == 401:
-        raise openai.AuthenticationError(message, response=response, body=body)
-    if status == 403:
-        raise openai.PermissionDeniedError(message, response=response, body=body)
-    if status == 404:
-        raise openai.NotFoundError(message, response=response, body=body)
-    if status == 429:
-        raise openai.RateLimitError(message, response=response, body=body)
-    if status >= 500:
-        raise openai.InternalServerError(message, response=response, body=body)
-    raise openai.APIStatusError(message, response=response, body=body)
+    raise openai_error(message, response, body)
 
 
 class AnthropicHTTPClient:

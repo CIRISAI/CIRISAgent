@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parents[4]
 NOT_YET = {
     "admission_unit_rows": "nothing beyond the attested build is loaded (unit_admission.py)",
     "owner_key": "only the owner's first key can stop the agent, not a device they added (emergency.py, #1571)",
+    "units": "the agent asks models and search services itself, as before (node_units.py)",
+    "unit_ask": "the same",
+    "unit_keep": "the same, so no adapter has to know what the person has set",
+    "unit_forget": "the same, so there is nothing to take back",
 }
 
 #: The same of the store.
@@ -89,6 +93,8 @@ def test_the_module_has_what_we_call() -> None:
     have = set(dir(server)) | set(dir(getattr(server, "_native", None)))
     missing = _missing(found, have)
     assert set(missing) <= set(NOT_YET), f"not in ciris-server {getattr(server, '__version__', '?')}: {missing}"
+    nobody_asks = set(NOT_YET) - set(found)
+    assert not nobody_asks, f"nobody asks for {sorted(nobody_asks)}: take it out of NOT_YET, or the sweep misses it"
     here_now = set(NOT_YET) & have
     assert not here_now, f"the server has {sorted(here_now)} now: use it, and take it out of NOT_YET"
 

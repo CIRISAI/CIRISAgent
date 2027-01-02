@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The connector to other people's SQL databases is an adapter that you switch on.** It is the only part of CIRIS that still speaks SQL, and it comes with nothing switched on.
 - **Old measurements are deleted, and no summaries are made that nobody read.**
 - **On Android, CIRIS shows a notice only while a call goes on,** and none to say that it runs or sleeps. Not tried on a real phone yet (CIRISAgent#1547).
+- **Your device's node asks the AI model and the web search, and signs what came back.** The assistant hands it the question; the node holds the key, sends the request and keeps a signed record of whom it asked and when, with fingerprints of question and answer and not their text. Under a halt it asks nobody. What it can't ask, such as Google's own library or a public address without https, is asked by the assistant as before, and the log says so once. A provider you remove takes its key along at the node. It takes effect with the server that runs adapters; with 0.7.13 nothing changes.
 
 ### Fixed
 - **Stored secrets stay when their key can't be reached for one start.** Where the key is kept by a security chip and the chip didn't answer, CIRIS took that for a lost key and deleted what it had stored (CIRISAgent#1543). It now deletes only what no key can open again.

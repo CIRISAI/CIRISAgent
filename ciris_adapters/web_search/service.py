@@ -11,8 +11,10 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
+from ciris_engine.logic.infrastructure.authorization.node_tools import run_at_the_node
+from ciris_engine.logic.utils import node_units
 from ciris_engine.logic.utils.localization import get_preferred_language
-from ciris_engine.logic.utils.open_services import NotAnswered, address_of, credit_of
+from ciris_engine.logic.utils.open_services import SERVICES, NotAnswered, address_of, credit_of
 from ciris_engine.logic.utils.safe_fetch import Fetched, NotFetched, fetch
 from ciris_engine.schemas.adapters.tools import (
     ToolDMAGuidance,
@@ -23,10 +25,11 @@ from ciris_engine.schemas.adapters.tools import (
     ToolParameterSchema,
 )
 from ciris_engine.schemas.services.core import ServiceCapabilities
+from ciris_engine.schemas.types import JSONDict
 
 from .news import feeds, headlines
 from .page import Page, read_page, read_plain
-from .search import article, engines, search
+from .search import Told, article, engines, search
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +45,8 @@ class WebToolService:
     def __init__(self) -> None:
         self._running = False
         self._tools: Dict[str, ToolInfo] = {tool.name: tool for tool in self._define_tools()}
+        self._told_the_node: Optional[Dict[str, JSONDict]] = None
+        self._telling = asyncio.Lock()
 
     # ========== What the assistant is told of the tools ==========
 
@@ -186,6 +191,10 @@ class WebToolService:
         return None
 
     async def execute_tool(self, tool_name: str, parameters: Dict[str, Any]) -> ToolExecutionResult:
+        if tool_name == "web:search" and _query(parameters):
+            at_the_node = await run_at_the_node(tool_name, parameters, before=self._tell_the_node)
+            if at_the_node is not None:
+                return _in_order(at_the_node) if at_the_node.success else at_the_node
         tools: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
             "web:search": self._search,
             "web:read": self._read,
@@ -210,23 +219,36 @@ class WebToolService:
 
     # ========== The tools ==========
 
+    async def _tell_the_node(self) -> None:
+        """Whom the person wants asked, and their language: before the first question, and whenever they change it."""
+        async with self._telling:
+            settings = _for_the_node()
+            if settings == self._told_the_node:
+                return
+            self._told_the_node = None
+            for name, setting in settings.items():
+                await node_units.keep("search", name, setting)
+            await node_units.take_back("search", lambda held: held.name in settings)
+            self._told_the_node = settings
+
     async def _search(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
-        query = " ".join(str(parameters.get("query") or "").split())[:300]
+        query = _query(parameters)
         if not query:
             raise NotFetched("What is looked for? Say it in 'query'.")
         found = await search(query, _language(parameters))
         if not found.answered:
             raise NotFetched(f"Nobody could be asked: {'; '.join(found.refusals)}.")
-        told: Dict[str, Any] = {"searched_for": query}
-        if found.results:
-            told["results"] = [entry.model_dump(exclude_defaults=True) for entry in found.results]
-        if found.encyclopedia:
-            told["encyclopedia"] = [entry.model_dump(exclude_defaults=True) for entry in found.encyclopedia]
-        if not found.results and not found.encyclopedia:
-            told["result"] = "Nothing was found. Other words may find something."
-        if found.refusals:
-            told["left_out"] = found.refusals
-        return {**told, "note": _THEIR_WORDS, "source": "; ".join(found.credits)}
+        nothing = not found.results and not found.encyclopedia
+        told = Told(
+            searched_for=query,
+            results=found.results,
+            encyclopedia=found.encyclopedia,
+            result="Nothing was found. Other words may find something." if nothing else "",
+            left_out=found.refusals,
+            note=_THEIR_WORDS,
+            source="; ".join(found.credits),
+        )
+        return told.model_dump(exclude_defaults=True)
 
     async def _news(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
         language, about = _language(parameters), str(parameters.get("about") or "")
@@ -263,6 +285,25 @@ class WebToolService:
         if parameters.get("links") is True:
             told["links"] = [{"text": words, "url": where} for words, where in page.links[:_MOST_LINKS]]
         return {**told, "note": _THEIR_WORDS}
+
+
+def _query(parameters: Dict[str, Any]) -> str:
+    return " ".join(str(parameters.get("query") or "").split())[:300]
+
+
+def _in_order(result: ToolExecutionResult) -> ToolExecutionResult:
+    """The node's answer comes in the order of the alphabet."""
+    return result.model_copy(update={"data": Told.model_validate(result.data).model_dump(exclude_defaults=True)})
+
+
+def _for_the_node() -> Dict[str, JSONDict]:
+    """What the node has to know of the person to ask as this program does: their language, and what they changed."""
+    settings: Dict[str, JSONDict] = {"language": {"code": get_preferred_language()}}
+    for name in ("searxng", "yacy", "mwmbl", "wikipedia"):
+        address = address_of(name)
+        if address != SERVICES[name].address:
+            settings[name] = {"address": address}
+    return settings
 
 
 def _language(parameters: Dict[str, Any]) -> str:

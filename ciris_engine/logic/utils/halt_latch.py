@@ -332,10 +332,11 @@ def invalidate_halt_cache() -> None:
 
     Called when something has just changed (an invocation arrived): the next
     read must reflect it, so a transient failure fails closed instead of
-    keeping the answer from before the change.
+    keeping the answer from before the change. Nor does anybody join a read
+    that was under way then.
     """
-    global _cached_at, _last_good, _last_good_at
-    _cached_at = 0.0
+    global _cached_at, _inflight, _last_good, _last_good_at
+    _cached_at, _inflight = 0.0, None
     _last_good, _last_good_at = None, 0.0
 
 

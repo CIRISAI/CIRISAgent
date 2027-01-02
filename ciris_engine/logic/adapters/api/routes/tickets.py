@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ciris_engine.logic.persistence.models.tickets import (
     create_ticket,
     delete_ticket,
+    every_ticket,
     get_ticket,
     list_tickets,
     update_ticket_metadata,
@@ -94,6 +95,27 @@ class TicketResponse(BaseModel):
     automated: bool
     correlation_id: Optional[str]
     agent_occurrence_id: str  # Which occurrence is handling this ticket
+
+
+#: The statuses a ticket is known to take. A count names each of them, also when it is zero.
+KNOWN_TICKET_STATUSES = ("pending", "in_progress", "completed", "cancelled", "failed", PROPOSAL_TICKET_STATUS)
+
+#: From this priority on a ticket counts as urgent (1 is the lowest, 10 the highest). It is what the app counted.
+URGENT_FROM_PRIORITY = 8
+
+
+class TicketStatsResponse(BaseModel):
+    """How many tickets there are. No ticket is in it (CIRISAgent#1207)."""
+
+    total: int = Field(..., description="Tickets counted")
+    by_status: Dict[str, int] = Field(
+        ..., description="Tickets per status. Every known status is named, also at zero; any other that occurs too"
+    )
+    urgent: int = Field(..., description="Tickets whose priority is urgent_from or higher")
+    urgent_from: int = Field(URGENT_FROM_PRIORITY, description="The priority from which a ticket counts as urgent")
+    everyones: bool = Field(
+        ..., description="True: every ticket was counted. False: only the caller's own, as in the list"
+    )
 
 
 class UpdateTicketRequest(BaseModel):
@@ -428,6 +450,50 @@ async def create_new_ticket(
         )
 
     return TicketResponse(**ticket)
+
+
+# Stands before "/{ticket_id}": routes are tried in the order they are written, and "stats" would be read as an id.
+@router.get(
+    "/stats",
+    responses={
+        503: {"description": "The tickets could not be read, so there is no count"},
+    },
+)
+async def get_ticket_stats(
+    req: Request,
+    current_user: CurrentUserDep,
+) -> TicketStatsResponse:
+    """Count the tickets, without sending them (CIRISAgent#1207).
+
+    The app showed four numbers by fetching up to 1,000 tickets and counting them itself: other people's
+    addresses and requests crossed the wire to make four integers, and past 1,000 the numbers were wrong.
+
+    The same rule as the list decides whose tickets are counted: ADMIN and above every one, anyone else
+    their own. A store that cannot be read answers 503 and not zeros.
+    """
+    try:
+        tickets = every_ticket()
+    except Exception as e:
+        logger.exception("Tickets could not be counted: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The tickets could not be read, so there is no count",
+        ) from e
+
+    everything = _sees_every_ticket(current_user.role)
+    if not everything:
+        tickets = [ticket for ticket in tickets if _owns_ticket(ticket, current_user)]
+
+    by_status: Dict[str, int] = {known: 0 for known in KNOWN_TICKET_STATUSES}
+    urgent = 0
+    for ticket in tickets:
+        name = str(ticket.get("status"))
+        by_status[name] = by_status.get(name, 0) + 1
+        priority = ticket.get("priority")
+        if isinstance(priority, int) and not isinstance(priority, bool) and priority >= URGENT_FROM_PRIORITY:
+            urgent += 1
+
+    return TicketStatsResponse(total=len(tickets), by_status=by_status, urgent=urgent, everyones=everything)
 
 
 @router.get(

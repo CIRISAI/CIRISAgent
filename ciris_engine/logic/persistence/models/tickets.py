@@ -444,6 +444,15 @@ def list_tickets(
         return []
 
 
+def every_ticket() -> List[Dict[str, Any]]:
+    """Every ticket. Raises when the store cannot be read.
+
+    For counting (CIRISAgent#1207). `list_tickets` answers an empty list when the store fails, which a
+    count would turn into "there are none": a number that stands for a failure.
+    """
+    return [_row_from_persist(r) for r in _iter_ticket_pages({})]
+
+
 def delete_ticket(ticket_id: str) -> bool:
     """Delete a ticket.
 

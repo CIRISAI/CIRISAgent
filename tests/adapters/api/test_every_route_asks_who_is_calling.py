@@ -152,6 +152,7 @@ SIGNED_IN: Dict[str, str] = {
     "GET /v1/telemetry/resources/history": "memory and load",
     "GET /v1/telemetry/unified": "numbers",
     "GET /v1/tickets": "own",
+    "GET /v1/tickets/stats": "own; a count of every ticket only for an admin",
     "GET /v1/tickets/sops": "a list that comes with the agent",
     "GET /v1/tickets/sops/{sop}": "a list that comes with the agent",
     "GET /v1/tickets/{ticket_id}": "own",

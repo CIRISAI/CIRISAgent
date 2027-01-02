@@ -213,13 +213,15 @@ class Recording:
         r = await client.post("/v1/agent/interact", json={"message": m["message"]})
         seconds, folder = round(time.time() - began, 2), self.out / m["name"]
 
-        async def quiet() -> bool:
-            """Nothing more was asked or told for a second."""
+        async def over() -> bool:
+            """No thought waits or is being thought, and nothing more was asked or told for a second: on a busy machine one question takes longer."""
             then = (self.wire.stat().st_size, len(self.events))
             await asyncio.sleep(1.0)
-            return then == (self.wire.stat().st_size, len(self.events))
+            thoughts = rows(self.home)["cirislens_thoughts"].values()
+            at_rest = not any(t["status"] in ("pending", "processing") for t in thoughts)
+            return at_rest and then == (self.wire.stat().st_size, len(self.events))
 
-        await until("the end of the work", quiet, within=90.0, every=0)
+        await until("the end of the work", over, within=90.0, every=0)
         after, asked = rows(self.home), self.asks(here)
         keep(folder / "answer.json", {"sent": m, "status": r.status_code, "body": r.json(), "seconds": seconds})
         keep(folder / "asks.json", asked)

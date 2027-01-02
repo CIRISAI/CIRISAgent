@@ -196,6 +196,30 @@ class TestErrorEmitter:
         assert result2 is False
 
     @pytest.mark.asyncio
+    async def test_clearing_ones_own_callback_clears_it(self):
+        """Whoever stops names the callback it registered."""
+        own = AsyncMock()
+        set_error_callback(own)
+
+        clear_error_callback(own)
+
+        assert await emit_error("Test", category="cat1") is False
+        own.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_clearing_ones_own_callback_leaves_a_later_one(self):
+        """There is one callback for the whole process: one registered after ours is not ours to clear."""
+        earlier, later = AsyncMock(), AsyncMock()
+        set_error_callback(earlier)
+        set_error_callback(later)
+
+        clear_error_callback(earlier)
+
+        assert await emit_error("Test", category="cat1") is True
+        later.assert_awaited_once()
+        earlier.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_default_channel_is_system(self):
         """Test that default channel is 'system'."""
         mock_callback = AsyncMock()
@@ -216,3 +240,23 @@ class TestErrorEmitter:
 
         call_args = mock_callback.call_args[0]
         assert call_args[2] == "error"
+
+
+@pytest.mark.xdist_group("the_error_callback_between_tests")
+class TestTheCallbackStaysInItsTest:
+    """tests/conftest.py forgets the callback and the rate limits between tests.
+
+    A test that started an API adapter left its callback in the process, and every later LLM failure in that worker
+    called it: tests/test_llm_bus.py counted two errors it had not made (PR #1570). These two run in this order in
+    one worker. The class above clears by itself and would hide it, so they stand outside it.
+    """
+
+    def test_one_test_leaves_a_callback_and_an_emit_time(self):
+        set_error_callback(AsyncMock())
+        _last_emit_times["llm_failure"] = time.time()
+
+    def test_the_next_test_finds_neither(self):
+        from ciris_engine.logic.utils import error_emitter
+
+        assert error_emitter._error_callback is None
+        assert not _last_emit_times

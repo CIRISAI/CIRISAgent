@@ -166,6 +166,41 @@ class TestAPIAdapterLifecycle:
         # Verify server was shutdown
         assert api_platform._server.should_exit is True
 
+    @pytest.mark.asyncio
+    async def test_stop_takes_its_error_callback_away(self, api_platform):
+        """The error emitter holds one callback for the whole process: a stopped adapter must not stay in it."""
+        from ciris_engine.logic.utils import error_emitter
+
+        mock_server = Mock()
+        mock_server.serve = AsyncMock()
+        mock_server.should_exit = False
+        with patch("uvicorn.Server", return_value=mock_server), patch("uvicorn.Config"):
+            await api_platform.start()
+        assert api_platform._error_callback is not None
+        assert error_emitter._error_callback is api_platform._error_callback
+
+        await api_platform.stop()
+
+        assert error_emitter._error_callback is None
+        assert api_platform._error_callback is None
+
+    @pytest.mark.asyncio
+    async def test_stop_leaves_the_error_callback_of_a_later_adapter(self, api_platform):
+        """A callback registered after ours belongs to whoever registered it."""
+        from ciris_engine.logic.utils import error_emitter
+
+        mock_server = Mock()
+        mock_server.serve = AsyncMock()
+        mock_server.should_exit = False
+        with patch("uvicorn.Server", return_value=mock_server), patch("uvicorn.Config"):
+            await api_platform.start()
+        later = AsyncMock()
+        error_emitter.set_error_callback(later)
+
+        await api_platform.stop()
+
+        assert error_emitter._error_callback is later
+
 
 class TestAPIServiceRegistration:
     """Test API adapter service registration."""

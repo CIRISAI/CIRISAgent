@@ -622,8 +622,14 @@ def clear_asyncio_module_state():
        - reasoning_event_stream._sequence_number: int - Counter that should reset
        - reasoning_event_stream._recent_events: list - Buffer that should clear
 
+    3. error_emitter:
+       - _error_callback - the one callback an API adapter registers in start()
+       - _last_emit_times - when each kind of error was last shown (one every five seconds)
+
     Without this cleanup, asyncio primitives created in one test's event loop persist
-    and cause RuntimeError when accessed from a different test's event loop.
+    and cause RuntimeError when accessed from a different test's event loop. And a callback
+    left by a test that started an API adapter is called by every later LLM failure in the
+    worker: it logged two errors of its own into tests/test_llm_bus.py, which counts them.
     """
 
     def _clear_state():
@@ -643,6 +649,15 @@ def clear_asyncio_module_state():
             reasoning_event_stream._subscribers.clear()
             reasoning_event_stream._sequence_number = 0
             reasoning_event_stream._recent_events.clear()
+        except ImportError:
+            pass  # Module not yet available during collection
+
+        # Clear the error emitter's callback and its rate limits
+        try:
+            from ciris_engine.logic.utils import error_emitter
+
+            error_emitter.clear_error_callback()
+            error_emitter._last_emit_times.clear()
         except ImportError:
             pass  # Module not yet available during collection
 

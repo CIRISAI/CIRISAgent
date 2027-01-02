@@ -90,29 +90,38 @@ class TestTransparencyFeed:
 
     def test_transparency_feed_anonymized(self):
         """Test that transparency feed contains no personal data."""
-        from ciris_engine.logic.adapters.api.routes.transparency import TransparencyStats
+        from ciris_engine.logic.adapters.api.routes.transparency import ActionCount, TransparencyStats
 
+        # The fields the feed has since it is counted from the audit trail (CIRISAgent#1415). This test still
+        # named the estimated ones that went, and lacked the two that came.
         stats = TransparencyStats(
             period_start=datetime.now(timezone.utc) - timedelta(hours=24),
             period_end=datetime.now(timezone.utc),
             total_interactions=150,
-            actions_taken=[],
+            actions_taken=[
+                ActionCount(action="SPEAK", count=127, percentage=84.7),
+                ActionCount(action="DEFER", count=20, percentage=13.3),
+                ActionCount(action="REJECT", count=3, percentage=2.0),
+            ],
             deferrals_to_human=20,
-            deferrals_uncertainty=5,
-            deferrals_ethical=2,
-            harmful_requests_blocked=3,
-            rate_limit_triggers=1,
-            emergency_shutdowns=0,
-            uptime_percentage=99.9,
-            average_response_ms=250.0,
-            active_agents=1,
-            data_requests_received=0,
-            data_requests_completed=0,
+            requests_rejected=3,
+            counted_whole_period=True,
         )
 
         # Convert to dict and check for personal data
         stats_dict = stats.model_dump()
         stats_str = str(stats_dict)
+
+        # Counts and a period, and nothing else: a new field has to be looked at here before it is published
+        assert set(stats_dict) == {
+            "period_start",
+            "period_end",
+            "total_interactions",
+            "actions_taken",
+            "deferrals_to_human",
+            "requests_rejected",
+            "counted_whole_period",
+        }
 
         # Should not contain personal identifiers
         assert "@" not in stats_str  # No emails

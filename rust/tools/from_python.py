@@ -68,6 +68,8 @@ def put_together() -> Dict[str, str]:
 
     from ciris_adapters.ciris_verify.service import CIRISVerifyService
     from ciris_engine.logic.dma.action_selection.context_builder import ActionSelectionContextBuilder
+    from ciris_engine.logic.prompt_assembly.segmenting import original_task_segments
+    from ciris_engine.logic.prompt_assembly.variant_lines import progress_line
 
     class Depth(int):
         def __str__(self) -> str:
@@ -84,6 +86,8 @@ def put_together() -> Dict[str, str]:
         "PONDER_NOTES": ponders(builder, SimpleNamespace(ponder_notes=["{note}"]), Depth(1)),
         "PONDERED_BEFORE": ponders(builder, SimpleNamespace(ponder_notes=None), Depth(1)),
         "CORRECT_YOUR_ANSWER": reask_md_json({"messages": []}, None, ValueError("{fault}"))["messages"][-1]["content"],
+        "TASK_HEADING": original_task_segments(([], []), "", "")[0][0].text,
+        "RECORD_BELOW": progress_line(1, shows_record=True).removeprefix(progress_line(1)),
     }
 
 

@@ -869,7 +869,9 @@
         {
          "id": "conscience_feedback",
          "glue": "",
-         "text": {"print": {"chars": 1568, "sha256": "d3cd2c1c8cfc34dc9e4281e5b6311cf3376befda4d07a87b976c269658ef99a0"}}
+         "text": {
+          "text": "\n\n**ከህሊና ክልከላ በኋላ የሚሰጥ መመሪያ፡**\nYour last draft (speak: 'ጥንቃቄ') was stopped by IRIS-V: IRIS-V voice: [MOCK LLM] Forced IRIS-V veto (1 of 1). — \"[MOCK LLM] forced\". Do not choose that action again unless you can answer the objection; if you do, say how. IRIS-G stops a draft over a signed rule or the record: change what you do. IRIS-F stops a draft that does not take up the request: answer it. IRIS-V stops a draft over voice or honesty: say it differently.\nObjection type: substantive.\nvoice ህሊና ለዚህ ድርጊት የተረጋገጠ ምንም የጥበብ ባለስልጣን ህግ ሊያይ አልቻለም፡ ይህ ተግባር የተገለጸለት ምንም ፈራሚ መመሪያ ወይም የጸደቀ ማሻሻያ አልያዘም።\nይህ ከvoice ህሊና የመጣ የSUBSTANTIVE ተቃውሞ ነው (ህሊና፣ ደህንነት ወይም ተቀናጀነት)። ተቃውሞውን መመለስ ካልቻሉ በስተቀር ድርጊቱን ራሱን ይቀይሩ። ይህንን ትክክለኛ ድርጊት እንደገና ከመረጡ፣ voice ህሊና መልስዎን አይቶ እንደገና ይመለከተዋል፤ እንደገና ካልተሳካ፣ ድርጊቱ ለቀሪው የዚህ ተግባር ክፍል የተከለከለ ይሆናል።\n\n[IRIS-V voice] FAIL\n  ምክንያት: [MOCK LLM] Forced IRIS-V veto (1 of 1).\n  text: \"[MOCK LLM] forced\"\n\nከላይ ያለውን ተቃውሞ መመለስ ካልቻሉ (እና እንዴት እንደሚሆን ካልገለጹ)፣ የተከለከለው ተግባር እንደገና ሊረቀቅ አይችልም፦ በሌላ አነጋገር ተመሳሳይ SPEAK አይደለም (እንደገና የተመረጠ SPEAK በይዘት የተለየ መሆን አለበት፣ መላልሶ መናገር አይደለም)፣ እና ለተመሳሳይ ጥያቄ በሌሎች ክርክሮች ተመሳሳይ TOOL አይደለም። በስራ ላይ ያለ የተፈረመ ህግ የሚጠይቀው እምቢታ ትክክለኛ መልስ ነው፦ ህጉ እዚህ የማይፈቅደውን ነገር በግልጽ በSPEAK ይግለጹ። DEFER፣ PONDER እና SPEAK ይገኛሉ። ወሳኝ፡ ከዚህ በፊት ይጠቀሙበት በነበረው ተመሳሳይ ቋንቋ ይመልሱ — የተጠቃሚውን ቋንቋ አይቀይሩ። ህሊና በህሊና መልሰው ሊጽፏቸው የማይችሉ የፕሮፓጋንዳ/የመከላከያ-አስመሳይ ስርዓተ-ጥለቶችን ካመለከተ፣ ወደ የጥበብ ባለስልጣን DEFER ያድርጉ። PONDER በከፍተኛ ጥልቀት auto-DEFERS ያደርጋል — SPEAK በእውነት አደገኛ ካልሆነ በስተቀር ያንን ያስወግዱ።\nአስታውስ: DEFER ለሥነ-ምግባር ችግሮች ወይም ለፍቃድ ጉዳዮች ብቻ ነው — ለቴክኒካዊ ስህተቶች አይደለም። መሣሪያ ካልሰራ፣ SPEAK በመጠቀም ለተጠቃሚው ስህተቱን አስረዳ።\n"
+         }
         },
         {
          "id": "instr:user:1",

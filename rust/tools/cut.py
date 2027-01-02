@@ -45,8 +45,15 @@ SEAL = {
     "signature_verified",
     "actor_id",
 }
-#: Kept whole at any length: other parts are made of these, or they are known to differ, and nobody can change a hash afterwards.
-WHOLE = {"sys:task", "action_record", "sys:system_snapshot", "system_snapshot", "slot:system_snapshot_context_str"}
+#: Kept whole at any length: a test has to make parts of these, or they are known to differ, and nobody can change a hash afterwards.
+WHOLE = {
+    "sys:task",
+    "action_record",
+    "sys:system_snapshot",
+    "system_snapshot",
+    "slot:system_snapshot_context_str",
+    "conscience_feedback",
+}
 IDENTITY = (
     "agent_id identity_hash description role_description domain_specific_knowledge areas_of_expertise startup_instructions pdma_overrides "
     "action_selection_pdma_overrides permitted_actions restricted_capabilities trust_level authorization_scope auto_load_adapters parent_agent_id "

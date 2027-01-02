@@ -8,13 +8,14 @@ and appear in the /v1/agent/history endpoint.
 
 import asyncio
 import logging
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable, List, Optional
 
 logger = logging.getLogger(__name__)
 
-# Global callback for emitting error messages
-# Set by the runtime/adapter during initialization
-_error_callback: Optional[Callable[[str, str, str], Awaitable[None]]] = None
+# The callbacks registered, oldest first. The newest is the one that is called. When it is cleared, the one before it
+# is the newest again: an adapter that stops (or never came up, CIRISAgent#1579) gives the errors back to the one that
+# had them before it. Registered by an adapter in start(), cleared by it in stop().
+_error_callbacks: List[Callable[[str, str, str], Awaitable[None]]] = []
 
 # Rate limiting to avoid flooding
 _last_emit_times: dict[str, float] = {}
@@ -23,25 +24,30 @@ _MIN_EMIT_INTERVAL = 5.0  # Minimum seconds between same-category messages
 
 def set_error_callback(callback: Callable[[str, str, str], Awaitable[None]]) -> None:
     """
-    Set the global error callback.
+    Register the error callback. It is the one called from now on.
 
     Args:
         callback: Async function(channel_id, content, message_type) -> None
     """
-    global _error_callback
-    _error_callback = callback
+    _error_callbacks[:] = [known for known in _error_callbacks if known is not callback] + [callback]
     logger.info("Error emitter callback registered")
 
 
 def clear_error_callback(callback: Optional[Callable[[str, str, str], Awaitable[None]]] = None) -> None:
     """Clear the error callback.
 
-    There is one callback for the whole process. Whoever stops names its own and only that one is cleared, so a
-    callback registered after it stays. With none named, whatever is registered is cleared.
+    Whoever stops names its own and only that one is cleared: one registered after it stays the one called, and one
+    registered before it is called again. With none named, all are cleared.
     """
-    global _error_callback
-    if callback is None or _error_callback is callback:
-        _error_callback = None
+    if callback is None:
+        _error_callbacks.clear()
+    else:
+        _error_callbacks[:] = [known for known in _error_callbacks if known is not callback]
+
+
+def current_error_callback() -> Optional[Callable[[str, str, str], Awaitable[None]]]:
+    """The callback an error is handed to now, if there is one."""
+    return _error_callbacks[-1] if _error_callbacks else None
 
 
 async def emit_error(
@@ -62,9 +68,8 @@ async def emit_error(
     Returns:
         True if message was emitted, False if rate-limited or no callback
     """
-    global _error_callback, _last_emit_times
-
-    if not _error_callback:
+    callback = current_error_callback()
+    if callback is None:
         logger.debug(f"Error emitter not configured, skipping: {content[:100]}")
         return False
 
@@ -80,7 +85,7 @@ async def emit_error(
     _last_emit_times[category] = now
 
     try:
-        await _error_callback(channel_id, content, message_type)
+        await callback(channel_id, content, message_type)
         logger.debug(f"Emitted {message_type} message to {channel_id}: {content[:50]}...")
         return True
     except Exception as e:

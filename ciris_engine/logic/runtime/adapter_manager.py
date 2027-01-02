@@ -57,6 +57,10 @@ DEFAULT_SENSITIVE_PATTERNS: List[str] = ["token", "password", "secret", "api_key
 # Mask value for sensitive fields
 MASKED_VALUE = "***MASKED***"
 
+#: How long an adapter whose start failed gets to stop. Its stop() was written for an adapter that runs; whether it
+#: returns for one that came up halfway is not known for every type, and the load must answer either way.
+FAILED_START_STOP_SECONDS = 15.0
+
 
 def _should_mask_field(key: str, sensitive_patterns: List[str]) -> bool:
     """Check if a field key should be masked based on sensitive patterns.
@@ -287,7 +291,11 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             )
 
             if auto_start:
-                await adapter.start()
+                try:
+                    await adapter.start()
+                except Exception:
+                    await self._stop_after_a_failed_start(adapter_id, adapter)
+                    raise
 
                 # For Discord adapters, we need to run the lifecycle to establish connection
                 if adapter_type == "discord" and hasattr(adapter, "run_lifecycle"):
@@ -357,6 +365,21 @@ class RuntimeAdapterManager(AdapterManagerInterface):
                 error=str(e),
                 details={},
             )
+
+    async def _stop_after_a_failed_start(self, adapter_id: str, adapter: Any) -> None:
+        """A start that failed halfway leaves what it had begun, and the adapter is on no list from which it could be
+        unloaded (CIRISAgent#1579): services that run on, and for an API adapter the errors meant for the chat. Stop it.
+
+        Bounded, and it never raises: what is reported is why the start failed.
+        """
+        try:
+            await asyncio.wait_for(adapter.stop(), timeout=FAILED_START_STOP_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning(
+                "Adapter %s did not stop within %.0fs after its start failed", adapter_id, FAILED_START_STOP_SECONDS
+            )
+        except Exception as stop_error:
+            logger.warning("Adapter %s could not be stopped after its start failed: %s", adapter_id, stop_error)
 
     def _create_adapter_operation_result(
         self,

@@ -220,6 +220,42 @@ class TestErrorEmitter:
         earlier.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_clearing_the_later_callback_returns_to_the_earlier_one(self):
+        """An adapter that never came up, or that stops, gives the errors back to the one before it (#1579)."""
+        earlier, later = AsyncMock(), AsyncMock()
+        set_error_callback(earlier)
+        set_error_callback(later)
+
+        clear_error_callback(later)
+
+        assert await emit_error("Test", category="cat1") is True
+        earlier.assert_awaited_once()
+        later.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_callback_registered_twice_is_there_once(self):
+        own, other = AsyncMock(), AsyncMock()
+        set_error_callback(own)
+        set_error_callback(other)
+        set_error_callback(own)
+
+        clear_error_callback(own)
+
+        assert await emit_error("Test", category="cat1") is True
+        other.assert_awaited_once()
+        own.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_clearing_without_a_name_clears_all(self):
+        earlier, later = AsyncMock(), AsyncMock()
+        set_error_callback(earlier)
+        set_error_callback(later)
+
+        clear_error_callback()
+
+        assert await emit_error("Test", category="cat1") is False
+
+    @pytest.mark.asyncio
     async def test_default_channel_is_system(self):
         """Test that default channel is 'system'."""
         mock_callback = AsyncMock()
@@ -258,5 +294,5 @@ class TestTheCallbackStaysInItsTest:
     def test_the_next_test_finds_neither(self):
         from ciris_engine.logic.utils import error_emitter
 
-        assert error_emitter._error_callback is None
+        assert error_emitter.current_error_callback() is None
         assert not _last_emit_times

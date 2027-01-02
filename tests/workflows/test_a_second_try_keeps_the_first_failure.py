@@ -30,12 +30,14 @@ pytest_runtest_logreport = module.pytest_runtest_logreport
 
 #: One test fails the first time it runs and passes then; one passes at once; one fails every time.
 SUITE = """
-import pathlib
+import logging, pathlib
 
 def test_fails_once():
     seen = pathlib.Path(__file__).with_name("seen")
     if not seen.exists():
         seen.touch()
+        logging.getLogger("somebody.else").info("a quiet line")
+        logging.getLogger("somebody.else").error("a line nobody expected")
         counted = 4
         assert counted == 3, "Should have 3 ERROR logs"
 
@@ -85,13 +87,23 @@ def test_the_first_failure_is_in_the_log(tmp_path: Path) -> None:
     assert any("assert 4 == 3" in line for line in lines), lines
 
 
+def test_the_loud_lines_the_test_heard_are_in_the_log_too(tmp_path: Path) -> None:
+    """A test that counts log lines fails on one it did not expect: which one is what has to be read."""
+    _needs("pytest_rerunfailures")
+    lines = _first_tries(_run(tmp_path, "--log-level=INFO"))
+    heard = [line for line in lines if line.startswith("[first try]   heard: ")]
+    assert len(heard) == 1 and "ERROR" in heard[0] and "a line nobody expected" in heard[0], lines
+    assert not [line for line in lines if "a quiet line" in line], lines
+
+
 def test_it_is_said_once_when_workers_run_the_tests(tmp_path: Path) -> None:
     """Each worker hears of its own test and the run's own process hears of all: one of them speaks."""
     _needs("pytest_rerunfailures")
     _needs("xdist")
-    lines = _first_tries(_run(tmp_path, "-n", "2"))
+    lines = _first_tries(_run(tmp_path, "-n", "2", "--log-level=INFO"))
     assert len([line for line in lines if "test_fails_once" in line]) == 1, lines
     assert any("assert 4 == 3" in line for line in lines), lines
+    assert len([line for line in lines if "a line nobody expected" in line]) == 1, lines
 
 
 def test_a_test_that_passes_at_once_is_not_named(tmp_path: Path) -> None:
@@ -119,6 +131,19 @@ def test_the_failures_own_lines_are_kept_and_cut() -> None:
 def test_a_failure_without_marked_lines_gives_its_last_three() -> None:
     assert second_try.what_it_said("one\ntwo\n\nthree\nfour\n") == ["two", "three", "four"]
     assert second_try.what_it_said("") == []
+
+
+def test_of_the_log_only_the_last_loud_lines_are_kept() -> None:
+    log = "\n".join(
+        ["INFO     a:b.py:1 quiet", "WARNING  a:b.py:2 first"]
+        + [f"ERROR    a:b.py:{i} number {i}" for i in range(20)]
+        + ["DEBUG    a:b.py:3 a quiet line that has the word ERROR in what it says"]
+        + ["2027-01-02 06:25:30 - INFO - a - another format, and it says WARNING"]
+    )
+    heard = second_try.what_it_heard(log)
+    assert len(heard) == 12 and heard[0].endswith("number 8") and heard[-1].endswith("number 19")
+    assert second_try.what_it_heard("") == []
+    assert second_try.what_it_heard("2027-01-02 06:25:30 - ERROR - a - another format") != []
 
 
 def test_only_a_second_try_is_spoken_of(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:

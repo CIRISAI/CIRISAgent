@@ -6,12 +6,14 @@ to external systems using OTLP, Prometheus, or Graphite formats.
 """
 
 import base64
+import ipaddress
 import json
 import logging
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, Iterable, List, Optional, cast
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -56,6 +58,36 @@ def credential_header(dest: Dict[str, Any]) -> Dict[str, str]:
     if auth_type == AuthType.HEADER.value:
         return {dest.get("auth_header") or "X-API-Key": value}
     return {}
+
+
+def _is_this_computer(host: str) -> bool:
+    """`localhost`, a name under it, or a loopback address: what is sent there never leaves the machine."""
+    host = host.strip("[]").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def plain_traces_refusal(endpoint: Optional[str], signals: Iterable[Any]) -> Optional[str]:
+    """Why a destination may not be saved: traces over plain http to another computer. None when it may.
+
+    A trace holds what people wrote to the assistant and what it reasoned. Over `http://` anybody on the way can read
+    it; a counter of metrics is another matter, and a collector on this computer is reached without a network
+    (CIRISAgent#1204).
+    """
+    named = {getattr(signal, "value", signal) for signal in signals}
+    if "traces" not in named or not endpoint:
+        return None
+    address = urlsplit(endpoint)
+    if address.scheme.lower() != "http" or _is_this_computer(address.hostname or ""):
+        return None
+    return (
+        "Traces are not sent over plain http to another computer: they hold what people wrote. "
+        "Use an https address, or leave traces out of this destination."
+    )
 
 
 def refusal_of(response: httpx.Response) -> Optional[str]:
@@ -311,6 +343,10 @@ async def create_destination(
                     status_code=400, detail=f"Destination with name '{destination.name}' already exists"
                 )
 
+        not_in_the_clear = plain_traces_refusal(destination.endpoint, destination.signals)
+        if not_in_the_clear:
+            raise HTTPException(status_code=400, detail=not_in_the_clear)
+
         # Create new destination
         now = datetime.now(timezone.utc).isoformat()
         new_dest = {
@@ -377,6 +413,12 @@ async def update_destination(
             update_data["auth_type"] = update_data["auth_type"].value
         if "signals" in update_data and update_data["signals"]:
             update_data["signals"] = [s.value for s in update_data["signals"]]
+
+        # Judged on what the destination would be after the change, before anything is changed.
+        after = {**dest, **update_data}
+        not_in_the_clear = plain_traces_refusal(after.get("endpoint"), after.get("signals") or [])
+        if not_in_the_clear:
+            raise HTTPException(status_code=400, detail=not_in_the_clear)
 
         dest.update(update_data)
         dest["updated_at"] = datetime.now(timezone.utc).isoformat()

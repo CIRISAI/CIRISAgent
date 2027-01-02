@@ -727,6 +727,31 @@ class TestListTickets:
         # Verify sorted by submitted_at DESC
         assert tickets[0]["ticket_id"] == "INC-001"  # Last created
 
+    def test_every_ticket_reads_the_real_store(self, temp_db_path, sample_tickets):
+        """The read a count is made from (CIRISAgent#1207) returns the tickets the list returns."""
+        from ciris_engine.logic.persistence.models.tickets import every_ticket
+
+        every = every_ticket()
+        assert len(every) == 5
+        assert sorted(t["ticket_id"] for t in every) == sorted(t["ticket_id"] for t in list_tickets())
+
+    def test_the_count_over_tickets_that_are_really_stored(self, temp_db_path, sample_tickets):
+        """GET /v1/tickets/stats with nothing stood in for the store: the parts add up to what is there."""
+        import asyncio
+
+        from ciris_engine.logic.adapters.api.models import TokenData
+        from ciris_engine.logic.adapters.api.routes import tickets as routes
+
+        admin = TokenData(username="shown-name", user_id="wa-2026-11-30-AAAAAA", email=None, role="ADMIN")
+        stats = asyncio.run(routes.get_ticket_stats(Mock(), admin))
+        assert stats.total == 5 and stats.everyones is True
+        assert sum(stats.by_status.values()) == 5
+        assert stats.by_status["pending"] == len(list_tickets(status="pending")) == 2
+
+        nobody = TokenData(username="shown-name", user_id="wa-owns-nothing", email=None, role="OBSERVER")
+        own = asyncio.run(routes.get_ticket_stats(Mock(), nobody))
+        assert own.total == 0 and own.everyones is False
+
     def test_list_tickets_filter_by_sop(self, temp_db_path, sample_tickets):
         """TC-LT002: Filter tickets by SOP."""
         tickets = list_tickets(sop="DSAR_ACCESS")

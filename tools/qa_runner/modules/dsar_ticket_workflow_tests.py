@@ -48,6 +48,7 @@ class DSARTicketWorkflowTests:
             # Phase 1: Ticket Creation
             ("Create DSAR ACCESS Ticket", self.test_create_access_ticket),
             ("Verify Ticket Created", self.test_verify_ticket_created),
+            ("Count the Tickets", self.test_count_the_tickets),
             # Phase 2: Auto-Processing Verification
             ("Wait for Auto-Processing", self.test_wait_auto_processing),
             ("Verify Ticket Processed", self.test_verify_seed_task),
@@ -117,6 +118,22 @@ class DSARTicketWorkflowTests:
         assert ticket["sop"] == "DSAR_ACCESS"
         assert ticket["email"] == self.test_user_email
         assert ticket["agent_occurrence_id"] == "__shared__", "Should be __shared__ initially"
+
+    async def test_count_the_tickets(self):
+        """The counts are asked of the real store, and the answer holds numbers only (CIRISAgent#1207)."""
+        stats = await self.client._transport.request("GET", "/v1/tickets/stats")
+
+        if not stats:
+            raise ValueError("No answer to the count")
+
+        assert set(stats) == {"total", "by_status", "urgent", "urgent_from", "everyones"}, f"Fields: {sorted(stats)}"
+        assert stats["everyones"] is True, "The QA user is an admin and counts every ticket"
+        assert stats["total"] >= 1, "The ticket just created is counted"
+        assert sum(stats["by_status"].values()) == stats["total"], "The parts add up to the total"
+        assert stats["urgent"] >= 1, "The ticket just created has priority 8"
+        assert self.test_user_email not in str(stats), "No ticket's address is in a count"
+
+        self.console.print(f"     [dim]Counted: {stats['total']} tickets, {stats['urgent']} urgent[/dim]")
 
     async def test_wait_auto_processing(self):
         """Wait for WorkProcessor to claim ticket and create seed task."""

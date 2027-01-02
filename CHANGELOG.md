@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The agent's own key record is written again when the first try fails** (CIRISAgent#1551): up to three tries at the start. A single failed write at the very first start could leave one key registered as the node's and the assistant's at once.
 - **A service without tools is named once in the log,** not for every thought (part of CIRISAgent#1511).
 - **The status answers say whether a key is in software because the device has no hardware key store** (`boundary_degraded`, CIRISAgent#816). It is Verify's own finding, passed on as it was given and left out when Verify did not say. No new warning comes with it.
+- **A double click at the end of setup makes one owner** (CIRISAgent#1193). Two completions at the same moment each made an owner of the same name, and that name could not sign in any more. One runs at a time now, and the second gets the first one's answer.
+- **The audit list says that it is one list for all circles** (`cohort_scoped: false`, CIRISAgent#1205), so a page need not show it five times.
 
 ### Removed
 - **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.

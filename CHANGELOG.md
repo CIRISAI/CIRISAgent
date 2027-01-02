@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The check of the whole audit trail reports a gap when an entry can't be read,** also when it is the last one.
 - **A connector to somebody's database says what happened** (CIRISAgent#1222). It is registered only when the database took the connection; before, the answer was "registered" whatever happened. A connection test that could not run is no longer shown as healthy. Deleting a connector or switching it off closes its connection, and a changed address is connected to. A password with an `@` or a `/` in it works.
 - **A deletion receipt that names another key is answered as an unknown key, not as a bad signature** (CIRISAgent#1220). Nothing is checked in that case, and a genuine receipt from before a key change reads this way. The answer has a `reason` now.
+- **The agent's own key record is written again when the first try fails** (CIRISAgent#1551): up to three tries at the start. A single failed write at the very first start could leave one key registered as the node's and the assistant's at once.
+- **A service without tools is named once in the log,** not for every thought (part of CIRISAgent#1511).
+- **The status answers say whether a key is in software because the device has no hardware key store** (`boundary_degraded`, CIRISAgent#816). It is Verify's own finding, passed on as it was given and left out when Verify did not say. No new warning comes with it.
 
 ### Removed
 - **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.

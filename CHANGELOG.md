@@ -5,6 +5,30 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - not released yet
+
+**A candidate.** It still runs on ciris-server 0.7.13 and ciris-client 0.8.3. The release itself waits for the server that brings the store without SQL (CIRISServer#1180); what that changes for an update is written here once it is pinned and tried. The plan and what is still open: CIRISAgent#1569.
+
+### Changed
+- **CIRIS opens no database of its own any more.** Everything it keeps goes through the store of its device: planned tasks and timers, skill drafts, the owner's stop and pause, and the audit trail, which is the signed chain alone. Nothing is written beside the store.
+- **A PostgreSQL database is no longer read.** CIRIS says so at the start and names the last version that reads it. One assistant in several places has needed none since 3.1.5.
+- **The connector to other people's SQL databases is an adapter that you switch on.** It is the only part of CIRIS that still speaks SQL, and it comes with nothing switched on.
+- **Old measurements are deleted, and no summaries are made that nobody read.**
+- **On Android, CIRIS shows a notice only while a call goes on,** and none to say that it runs or sleeps. Not tried on a real phone yet (CIRISAgent#1547).
+
+### Fixed
+- **Stored secrets stay when their key can't be reached for one start.** Where the key is kept by a security chip and the chip didn't answer, CIRIS took that for a lost key and deleted what it had stored (CIRISAgent#1543). It now deletes only what no key can open again.
+- **The store moves under the chip's key once,** not again at every start.
+- **Long lists of tasks and thoughts leave nothing out** (CIRISAgent#1568).
+- **The size of the store is the real one** wherever it is shown, and the free space is that of the disk the store is on.
+- **A tool that fails for an ordinary reason,** such as a page that doesn't exist, is a warning in the log and no longer an error among the incidents.
+- **The list of languages has 29 entries,** not 59.
+- **The errors of a run are counted** on the telemetry page. The count was always 0 (part of CIRISAgent#1511).
+
+### Removed
+- **The tool that reset an admin's password.** Since 3.0 the owner signs in at the device itself, which has its own way to set a new password.
+- `--verify-audit` of the memory benchmark and of `introspect_memory`, which compared with a file that is gone.
+
 ## [3.1.6] - 2027-01-01
 
 On ciris-server 0.7.13 and ciris-client 0.8.3. The server has notes of its own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.13

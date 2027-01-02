@@ -3,10 +3,11 @@ import os
 import re
 import sys
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable, Optional, cast
+from typing import Any, Callable, Optional, Tuple, cast
 
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
 from ciris_engine.logic.persistence.db import store_before_persist
@@ -85,6 +86,10 @@ def _agent_key_valid_until() -> Optional[str]:
     return end
 
 
+#: The pauses before a second and a third try to write the agent's key record, in seconds.
+AGENT_KEY_RETRY_PAUSES: Tuple[float, ...] = (0.25, 1.0)
+
+
 def _register_agent_key(engine: Any) -> None:
     """Write this engine's own key record with identity ``agent`` (persist 62 / server 0.6). Never raises.
 
@@ -93,19 +98,40 @@ def _register_agent_key(engine: Any) -> None:
     Self-signed and idempotent; the call returns the key's identity reference. There is no older engine to
     allow for (agent 3.0 runs on server 0.6 only): ANY failure, a missing call included, is logged as an error.
 
+    A write that fails is tried twice more. At the very first start of a home the node comes up after this with
+    the same alias, and a key it finds without a record it registers as a ``node`` key: one failed write then makes
+    one key both (CIRISAgent#1551). A call that is missing or takes other arguments is not tried again.
+
     A test run's record ends with ``CIRIS_NODE_IDENTITY_TTL_S``. Every start of that home must carry the variable:
     the store keeps the LATEST end it was given, so one start without it makes the record last a year again.
     """
-    try:
-        valid_until = _agent_key_valid_until()
-        if valid_until:
-            identity_ref = engine.register_self_federation_key("agent", valid_until)
-        else:
-            identity_ref = engine.register_self_federation_key("agent")
-    except Exception as exc:  # noqa: BLE001 - a start must not fail on it; the refusals above name the cause later
-        logger.error("[AGENT-KEY] the agent's key record was NOT written: %s: %s", type(exc).__name__, exc)
+    failure: Optional[Exception] = None
+    pauses = (0.0,) + tuple(AGENT_KEY_RETRY_PAUSES)
+    for attempt, pause in enumerate(pauses, start=1):
+        if pause:
+            time.sleep(pause)
+        try:
+            valid_until = _agent_key_valid_until()
+            if valid_until:
+                identity_ref = engine.register_self_federation_key("agent", valid_until)
+            else:
+                identity_ref = engine.register_self_federation_key("agent")
+        except (AttributeError, TypeError) as exc:  # the call is not there, or not this one: trying again mends nothing
+            failure = exc
+            break
+        except Exception as exc:  # noqa: BLE001 - a start must not fail on it; the refusals above name the cause later
+            failure = exc
+            if attempt < len(pauses):
+                logger.warning(
+                    "[AGENT-KEY] the agent's key record could not be written (%s), try %d of %d follows",
+                    type(exc).__name__,
+                    attempt + 1,
+                    len(pauses),
+                )
+            continue
+        logger.info("[AGENT-KEY] agent key record in place: %s", identity_ref)
         return
-    logger.info("[AGENT-KEY] agent key record in place: %s", identity_ref)
+    logger.error("[AGENT-KEY] the agent's key record was NOT written: %s: %s", type(failure).__name__, failure)
 
 
 def _db_init_timeout_seconds() -> float:

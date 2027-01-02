@@ -71,9 +71,9 @@ async def test_password_hashing_and_storage(auth_service, temp_auth_db):
 
     try:
         decoded = base64.b64decode(hashed_password)
-        assert len(decoded) == 64  # 32 bytes salt + 32 bytes key
     except Exception:
         pytest.fail("Password hash should be valid base64")
+    assert len(decoded) == 64  # 32 bytes salt + 32 bytes key
 
     # Create WA certificate with password hash
     wa = WACertificate(
@@ -232,23 +232,21 @@ async def test_default_admin_password_protection(auth_service):
         created_at=datetime.now(timezone.utc),
     )
 
-    # This should either fail or be handled gracefully
+    # Storing it may be refused, which is protection too. Only the storing stands inside the `try`: the checks
+    # stood there as well, so a password that had changed was caught and logged as "prevented" (CIRISAgent#1577).
     try:
         await auth_service._store_wa_certificate(duplicate_admin)
-
-        # If storage succeeds, verify original admin is unchanged
-        original_admin = await auth_service.get_wa("wa-2025-01-18-ADMIN1")
-        assert original_admin is not None
-        assert (
-            auth_service._verify_password(default_password, original_admin.password_hash) is True
-        ), "Original admin password should remain unchanged"
-
     except Exception as e:
-        # If storage fails, that's also acceptable protection
         import logging
 
-        logger = logging.getLogger(__name__)
-        logger.info(f"Duplicate admin prevented: {e}")
+        logging.getLogger(__name__).info(f"Duplicate admin prevented: {e}")
+
+    # Stored or refused, the original admin is unchanged
+    original_admin = await auth_service.get_wa("wa-2025-01-18-ADMIN1")
+    assert original_admin is not None
+    assert (
+        auth_service._verify_password(default_password, original_admin.password_hash) is True
+    ), "Original admin password should remain unchanged"
 
 
 @pytest.mark.asyncio

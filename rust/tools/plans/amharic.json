@@ -1,0 +1,12 @@
+{
+ "verbs": ["speak", "ponder", "reject", "defer", "task_complete"],
+ "without": ["bear_notes", "bird", "blogwatcher", "blucli", "eightctl", "gifgrep", "mcporter", "nano_pdf", "oracle", "ordercli", "sonoscli", "things_mac", "wacli"],
+ "setup": {"preferred_language": "am", "timezone": "Africa/Addis_Ababa", "location_country": "Ethiopia", "location_city": "Addis Ababa"},
+ "env": {"CIRIS_PREFERRED_LANGUAGE": "am"},
+ "messages": [
+  {"name": "speak_am", "message": "$speak ሰላም"},
+  {"name": "veto_voice_am", "message": "$speak ጥንቃቄ $veto voice"},
+  {"name": "ponder_am", "message": "$ponder ምን?"},
+  {"name": "defer_am", "message": "$defer ሰው ይወስን"}
+ ]
+}

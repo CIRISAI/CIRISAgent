@@ -1,0 +1,82 @@
+{
+  "D1": {
+    "where": "asks: TKASPDMALLMResult",
+    "why": "The Python asks a model how good a finished task was (m1_confidence) for its metrics. The answer changes nothing in the task, and this brain keeps no metrics.",
+    "until": "metrics are kept"
+  },
+  "D2": {
+    "where": "asks: DSASPDMALLMResult; the context of a deferral and its audit entry",
+    "why": "The second question after a DEFER, which sorts it by subject, is not built. The deferral goes to a person all the same, with the drafter's reasoning as its reason.",
+    "until": "deferral_class is built"
+  },
+  "D3": {
+    "where": "parts: sys:system_snapshot, system_snapshot, slot:system_snapshot_context_str",
+    "why": "How long the agent has been online over its life and what it has used are not kept, so the two headings are left out instead of standing over nothing true.",
+    "until": "continuity and resources are kept",
+    "python": "\n\n=== [^\n]+ ===\n(?:[^\n=][^\n]*: [^\n]*\n)+\n=== [^\n]+ ===$",
+    "ours": ""
+  },
+  "D4": {
+    "where": "what a model is told after an answer that could not be read",
+    "why": "The fault is the same one and is named with its member; pydantic's own sentences are not rebuilt word for word.",
+    "until": "for good"
+  },
+  "D5": {
+    "where": "the objection DID NOT RUN",
+    "why": "It gives the node's reason why no model answered, where the Python gives its own client's exception.",
+    "until": "for good"
+  },
+  "D6": {
+    "where": "a task left over from an earlier start",
+    "why": "It ends failed: nobody answered it. The Python marks it completed.",
+    "until": "for good"
+  },
+  "D7": {
+    "where": "the order of the audit entry and the HTTP answer",
+    "why": "An act is written down before the person is told, so that nothing that was said is missing from the chain.",
+    "until": "for good"
+  },
+  "D8": {
+    "where": "rows: a task's envelope; the task BASE_LINK; traces, metrics and the second correlation of a SPEAK",
+    "why": "The envelope grants tools and there are none. The others are measurements of the Python engine about itself.",
+    "until": "tools are built; metrics are kept"
+  },
+  "D9": {
+    "where": "the four counts in the snapshot",
+    "why": "They are counted for each thought. The Python counts once for a batch of thoughts.",
+    "until": "for good"
+  },
+  "D10": {
+    "where": "parts: sys:user_profiles, user_profiles, slot:user_profile_context_str",
+    "why": "Only the profile of the person who was signed in is shown. The Python also looks up every number that follows ID: in the text, so that whoever types (ID: 99) gets that person's profile, notes included, into the prompt, and a node made for them.",
+    "until": "for good",
+    "python": "\n  - [^\n]+ 'User_99'",
+    "ours": ""
+  },
+  "D11": {
+    "where": "chat: lines in the channel system",
+    "why": "The Python writes its internal errors there. The person is told what went wrong in the answer to their message.",
+    "until": "for good"
+  },
+  "D12": {
+    "where": "a key somebody typed: the task's description, the thought's content, every part that has them",
+    "why": "The brain keeps no secrets, so there is nothing a reference could lead to. The key is gone, and its kind stands in its place.",
+    "until": "tools are built that need a key from the chat",
+    "python": "\\{SECRET:[0-9a-f-]{36}:([^{}]*)\\}",
+    "ours": "[$1, hidden]"
+  },
+  "D13": {
+    "where": "chat: a key somebody typed",
+    "why": "The Python keeps the message as it was typed, key and all. This brain writes a key down nowhere.",
+    "until": "for good",
+    "python": "sk-proj-[0-9A-Za-z]+",
+    "ours": "[API key, hidden]"
+  },
+  "D14": {
+    "where": "parts: instr:granted_tools; only where the recorded scene is not used, which brings its tools along",
+    "why": "There are no tools, and the line says so. The Python names those its agent has.",
+    "until": "tools are built",
+    "python": "[a-z_]+(?:, [a-z_]+)+$",
+    "ours": "none"
+  }
+}

@@ -1,0 +1,35 @@
+[package]
+name = "ciris-brain"
+description = "The agent's mind in Rust: a message is taken in, weighed, drafted, judged by the conscience and answered. It asks its node for everything outside."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Stand-ins for the node, the store and the clock, and a reader of the recordings of the Python agent. For tests; the program never has it.
+testing = []
+
+[dependencies]
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["json", "query"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+chrono-tz = "0.10"
+ciris-texts = { path = "../texts" }
+ciris-units.workspace = true
+hex = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[dev-dependencies]
+ciris-brain = { path = ".", features = ["testing"] }
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

@@ -1,7 +1,7 @@
 # The agent's brain in Rust, beside the Python one in ../ciris_engine. README.md says what is where.
 [workspace]
 resolver = "3"
-members = ["texts"]
+members = ["texts", "brain"]
 
 [workspace.package]
 # The agent has one version, in ../ciris_engine/constants.py. These crates have none of their own.
@@ -10,6 +10,11 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/CIRISAI/CIRISAgent"
 publish = false
+
+[workspace.dependencies]
+# What a brain and its node say to each other about a call to a service outside. It is the node's crate, taken from the node's branch by commit
+# until that is released. The program that holds both has to take the node from the same commit, or the types are two.
+ciris-units = { git = "https://github.com/CIRISAI/CIRISServer", rev = "ea334d121ba1ee79ff4f45a2379f962ca9d9677f" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

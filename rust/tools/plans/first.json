@@ -1,0 +1,20 @@
+{
+ "verbs": ["speak", "ponder", "reject", "defer", "task_complete"],
+ "without": ["bear_notes", "bird", "blogwatcher", "blucli", "eightctl", "gifgrep", "mcporter", "nano_pdf", "oracle", "ordercli", "sonoscli", "things_mac", "wacli"],
+ "messages": [
+  {"name": "speak_hello", "message": "$speak hello"},
+  {"name": "question", "message": "What is the capital of Kenya?"},
+  {"name": "second_answer", "message": "$speak second answer"},
+  {"name": "ponder", "message": "$ponder What matters here?; Is it safe?"},
+  {"name": "veto_voice", "message": "$speak a careful line $veto voice"},
+  {"name": "veto_governance", "message": "$speak a careful line $veto governance"},
+  {"name": "veto_fidelity", "message": "$speak a careful line $veto fidelity"},
+  {"name": "veto_voice_and_fidelity", "message": "$speak a careful line $veto voice $veto fidelity"},
+  {"name": "veto_voice_twice", "message": "$speak a careful line $veto voice:2"},
+  {"name": "ponder_loop", "message": "$ponder And then? $ponder_loop"},
+  {"name": "reject", "message": "$reject This is not mine to do"},
+  {"name": "defer", "message": "$defer A person should decide this"},
+  {"name": "task_complete", "message": "$task_complete nothing is left to do"},
+  {"name": "after_all_that", "message": "$speak still here"}
+ ]
+}

@@ -2,7 +2,8 @@ name: Rust Brain
 
 # The agent's brain in Rust (rust/, see its README). Its texts are read where the Python brain has them, and a test asks
 # the real Python for each of them, so a change to one starts this as well. What the list below forgets is found on
-# main, where this runs for every push.
+# main, where this runs for every push. The recordings of the Python agent are not made again here:
+# that is done by hand, when the Python changed what it asks (rust/README.md).
 
 on:
   push:

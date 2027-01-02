@@ -1,0 +1,17 @@
+{
+ "verbs": ["speak", "ponder", "reject", "defer", "task_complete"],
+ "without": ["bear_notes", "bird", "blogwatcher", "blucli", "eightctl", "gifgrep", "mcporter", "nano_pdf", "oracle", "ordercli", "sonoscli", "things_mac", "wacli"],
+ "messages": [
+  {"name": "pdma_unreadable_once", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": ["I think this is fine."]}]},
+  {"name": "pdma_member_missing_once", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": ["{\"rationale\": \"x\"}"]}]},
+  {"name": "pdma_fenced", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": ["```json\n<<own>>\n```"]}]},
+  {"name": "drafter_text_around", "message": "$speak hello", "model": [{"schema": "ASPDMALLMResult", "replies": ["Here it is: <<own>> That is all."]}]},
+  {"name": "drafter_unknown_verb_once", "message": "$speak hello", "model": [{"schema": "ASPDMALLMResult", "replies": ["{\"selected_action\": \"sing\", \"reasoning\": \"x\"}"]}]},
+  {"name": "drafter_unknown_verb_twice", "message": "$speak hello", "model": [{"schema": "ASPDMALLMResult", "replies": ["{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}", "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}"]}]},
+  {"name": "voice_unreadable", "message": "$speak hello", "model": [{"schema": "VoiceResult", "replies": ["I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine."]}]},
+  {"name": "pdma_unreadable", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": ["I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine.", "I think this is fine."]}]},
+  {"name": "idma_refused_400", "message": "$speak hello", "model": [{"schema": "IDMAResult", "replies": [{"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}, {"status": 400}]}]},
+  {"name": "pdma_busy_twice", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": [{"status": 503}, {"status": 503}]}]},
+  {"name": "after_all_that", "message": "$speak still here"}
+ ]
+}

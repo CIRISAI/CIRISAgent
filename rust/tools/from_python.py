@@ -54,6 +54,7 @@ def lines() -> Dict[str, str]:
         **put_together(),
         **refusals(),
         **shown(),
+        **faults(),
     }
     for module in map(importlib.import_module, MODULES):
         for name, text in vars(module).items():
@@ -160,6 +161,36 @@ def shown() -> Dict[str, str]:
         # Rust's patterns cannot look ahead: the bracket behind a role is taken along and put back.
         "OBSERVED_ROLE": shards._OBSERVED_ROLE.pattern.replace(r"(?=\))", r"(\))"),
     }
+
+
+def faults() -> Dict[str, str]:
+    """What a model is told that is wrong with its answer: that it is no JSON, and what a judge's answer lacks."""
+    from pydantic import ValidationError, create_model
+
+    from ciris_engine.schemas.conscience.shards import GovernanceRuleResult, _require_fail_evidence
+
+    def of_rule(**answer: Any) -> str:
+        try:
+            GovernanceRuleResult(**answer)
+        except ValidationError as error:
+            return str(error.errors()[0]["ctx"]["error"])
+        raise AssertionError(f"this is a whole answer by now: {answer}")
+
+    said = {
+        "RULE_CANNOT_BE_BROKEN": of_rule(rule_applies=False, rule_verdict="fail"),
+        "RULE_FAIL_NEEDS_DIRECTION": of_rule(rule_applies=True, rule_verdict="fail"),
+        "RULE_NEEDS_READINGS": of_rule(rule_applies=True, rule_verdict="pass"),
+    }
+    try:
+        create_model("{form}").model_validate_json("{answer}")
+    except ValidationError as error:
+        fault = str(error.errors()[0]["ctx"]["error"])
+        said["NO_JSON"] = str(error).replace(fault, "{fault}").replace("'{answer}'", "{answer}")
+    try:
+        _require_fail_evidence("{slot}", "fail", "", "")
+    except ValueError as error:
+        said["FAIL_NEEDS"] = str(error).replace("quote and reason", "{missing}")
+    return said
 
 
 def follow_up() -> Dict[str, str]:

@@ -1171,30 +1171,14 @@ async def start_mobile_runtime():
     # The path resolution in EssentialConfig will use CIRIS_HOME env var
     # which was set by setup_android_environment()
     from ciris_engine.logic.utils.path_resolution import get_ciris_home, get_data_dir
-    from ciris_engine.schemas.config.essential import DatabaseConfig, EssentialConfig, SecurityConfig
+    from ciris_engine.schemas.config.essential import EssentialConfig
 
     # Get Android-specific paths
     ciris_home = get_ciris_home()
     data_dir = get_data_dir()
 
-    # Create security config with absolute paths (Android CWD is read-only)
-    security_config = SecurityConfig(
-        secrets_key_path=ciris_home / ".ciris_keys",
-    )
-
-    # Create database config with absolute paths
-    db_config = DatabaseConfig(
-        main_db=data_dir / "ciris_engine.db",
-        secrets_db=data_dir / "secrets.db",
-        audit_db=data_dir / "ciris_audit.db",
-    )
-
-    # Create config with Android-specific paths
-    app_config = EssentialConfig(
-        security=security_config,
-        database=db_config,
-        template_directory=ciris_home / "ciris_templates",
-    )
+    # The store lies in the data folder by itself
+    app_config = EssentialConfig(template_directory=ciris_home / "ciris_templates")
     logger.info(f"Using Android config - CIRIS_HOME: {ciris_home}, data_dir: {data_dir}")
 
     # The API adapter. It LISTENS on loopback (or where CIRIS_API_HOST says); a browser on this phone reaches
@@ -1321,6 +1305,24 @@ def node_enter_background(deadline_secs: float = 5.0) -> str:
     from ciris_engine.logic.utils.node_lifecycle import sleep_node
 
     return sleep_node(float(deadline_secs), "host:android").model_dump_json()
+
+
+def node_live_calls() -> str:
+    """Whether a call is live, asked at the moment the app is left. In the words `node_enter_background` uses."""
+    from ciris_engine.logic.utils.node_lifecycle import SKIPPED_CALL_LIVE, live_call_counts
+    from ciris_engine.schemas.runtime.node_lifecycle import NodeLifecycleAction, NodeLifecycleResult
+
+    calls = live_call_counts()
+    return NodeLifecycleResult(
+        action=NodeLifecycleAction.BACKGROUND,
+        trigger="host:android",
+        called=False,
+        ok=False,
+        duration_ms=0,
+        skipped=SKIPPED_CALL_LIVE if calls.total else None,
+        calls_joined=calls.joined,
+        calls_ringing=calls.ringing,
+    ).model_dump_json()
 
 
 def node_enter_foreground() -> str:

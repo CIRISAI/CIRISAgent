@@ -670,11 +670,11 @@ class AdapterDiscoveryService:
         """Build a human-readable reason string from eligibility result."""
         reasons = []
         if result.missing_binaries:
-            reasons.append(f"missing binaries: {', '.join(set(result.missing_binaries))}")
+            reasons.append(f"missing binaries: {', '.join(sorted(set(result.missing_binaries)))}")
         if result.missing_env_vars:
-            reasons.append(f"missing env vars: {', '.join(set(result.missing_env_vars))}")
+            reasons.append(f"missing env vars: {', '.join(sorted(set(result.missing_env_vars)))}")
         if result.missing_config:
-            reasons.append(f"missing config: {', '.join(set(result.missing_config))}")
+            reasons.append(f"missing config: {', '.join(sorted(set(result.missing_config)))}")
         if result.platform_mismatch:
             reasons.append("platform not supported")
         return "; ".join(reasons) if reasons else "unknown"
@@ -755,9 +755,9 @@ class AdapterDiscoveryService:
                     name=info.name,
                     eligible=False,
                     eligibility_reason=info.eligibility.reason,
-                    missing_binaries=list(set(info.eligibility.missing_binaries)),
-                    missing_env_vars=list(set(info.eligibility.missing_env_vars)),
-                    missing_config=list(set(info.eligibility.missing_config)),
+                    missing_binaries=sorted(set(info.eligibility.missing_binaries)),
+                    missing_env_vars=sorted(set(info.eligibility.missing_env_vars)),
+                    missing_config=sorted(set(info.eligibility.missing_config)),
                     platform_supported=not info.eligibility.platform_mismatch,
                     can_install=has_hints,
                     install_hints=info.eligibility.install_hints,
@@ -766,6 +766,10 @@ class AdapterDiscoveryService:
                     is_builtin=is_builtin,
                 )
             )
+
+        # By name: the same answer at every start (CIRISClient#752).
+        eligible_statuses.sort(key=lambda status: status.name.lower())
+        ineligible_statuses.sort(key=lambda status: status.name.lower())
 
         total = len(eligible_statuses) + len(ineligible_statuses)
         installable = sum(1 for s in ineligible_statuses if s.can_install)
@@ -847,9 +851,9 @@ class AdapterDiscoveryService:
             name=adapter_name,
             eligible=False,
             eligibility_reason=info.eligibility.reason,
-            missing_binaries=list(set(info.eligibility.missing_binaries)),
-            missing_env_vars=list(set(info.eligibility.missing_env_vars)),
-            missing_config=list(set(info.eligibility.missing_config)),
+            missing_binaries=sorted(set(info.eligibility.missing_binaries)),
+            missing_env_vars=sorted(set(info.eligibility.missing_env_vars)),
+            missing_config=sorted(set(info.eligibility.missing_config)),
             platform_supported=not info.eligibility.platform_mismatch,
             can_install=has_hints,
             install_hints=info.eligibility.install_hints,

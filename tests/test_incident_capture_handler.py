@@ -46,7 +46,6 @@ def incident_handler(mock_time_service, temp_log_dir):
         log_dir=str(temp_log_dir),
         filename_prefix="test_incidents",
         time_service=mock_time_service,
-        graph_audit_service=None,
     )
     return handler
 
@@ -274,38 +273,3 @@ class TestIncidentCaptureHandler:
         assert "WARNING" in formatted
         assert "test.logger" in formatted
         assert "test.py:80" in formatted
-
-    @pytest.mark.asyncio
-    async def test_save_incident_to_graph(self, incident_handler):
-        """Test _save_incident_to_graph method."""
-        # Mock graph audit service
-        mock_graph = Mock()
-        incident_handler._graph_audit_service = mock_graph
-
-        record = logging.LogRecord(
-            name="test.logger",
-            level=logging.ERROR,
-            pathname="test.py",
-            lineno=90,
-            msg="Test graph save",
-            args=(),
-            exc_info=None,
-        )
-
-        # Add correlation data
-        record.correlation_id = "test-correlation-123"
-        record.task_id = "test-task-456"
-
-        await incident_handler._save_incident_to_graph(record)
-
-        # Note: Implementation of _save_incident_to_graph may need to be completed
-        # This test provides the structure for when it is
-
-    def test_map_log_level_to_severity(self, incident_handler):
-        """Test log level to severity mapping."""
-        # Test the actual mapping from the implementation
-        assert incident_handler._map_log_level_to_severity(logging.DEBUG) == IncidentSeverity.LOW
-        assert incident_handler._map_log_level_to_severity(logging.INFO) == IncidentSeverity.LOW
-        assert incident_handler._map_log_level_to_severity(logging.WARNING) == IncidentSeverity.MEDIUM
-        assert incident_handler._map_log_level_to_severity(logging.ERROR) == IncidentSeverity.HIGH
-        assert incident_handler._map_log_level_to_severity(logging.CRITICAL) == IncidentSeverity.CRITICAL

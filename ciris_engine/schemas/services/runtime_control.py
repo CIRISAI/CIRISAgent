@@ -303,40 +303,6 @@ class CircuitBreakerResetResponse(BaseModel):
     error: Optional[str] = Field(None, description="Error message if operation failed")
 
 
-class ServiceProviderInfo(BaseModel):
-    """Information about a registered service provider."""
-
-    model_config = ConfigDict(defer_build=True)
-
-    name: str = Field(..., description="Provider name")
-    priority: str = Field(..., description="Priority level name")
-    priority_group: int = Field(..., description="Priority group number")
-    strategy: str = Field(..., description="Selection strategy")
-    capabilities: Optional[ConfigMapping] = Field(None, description="Provider capabilities")
-    metadata: Optional[ConfigMapping] = Field(None, description="Provider metadata")
-    circuit_breaker_state: Optional[str] = Field(None, description="Circuit breaker state if available")
-
-
-class ServiceRegistryInfoResponse(BaseModel):
-    """Enhanced service registry information response."""
-
-    model_config = ConfigDict(defer_build=True)
-
-    total_services: int = Field(0, description="Total registered services")
-    services_by_type: Dict[str, int] = Field(default_factory=dict, description="Count by service type")
-    handlers: Dict[str, Dict[str, List[ServiceProviderInfo]]] = Field(
-        default_factory=dict, description="Handlers and their services with details"
-    )
-    global_services: Optional[Dict[str, List[ServiceProviderInfo]]] = Field(
-        None, description="Global services not tied to specific handlers"
-    )
-    healthy_services: int = Field(0, description="Number of healthy services")
-    circuit_breaker_states: Dict[str, str] = Field(
-        default_factory=dict, description="Circuit breaker states by service"
-    )
-    error: Optional[str] = Field(None, description="Error message if query failed")
-
-
 class ConfigBackupData(BaseModel):
     """Data structure for configuration backups."""
 

@@ -192,7 +192,6 @@ class AIRTests:
         import uuid
 
         fresh_channel = f"air_qa_smoke_{uuid.uuid4().hex[:8]}"
-        parallel_mode = os.environ.get("CIRIS_QA_PARALLEL_BACKENDS") == "1"
         # Client timeout MUST stay above the server-side interact deadline
         # (CIRIS_API_INTERACTION_TIMEOUT when set — the QA runner defaults it
         # to 180s — else the LLM budget's 195s for a hosted/mock model).
@@ -206,8 +205,8 @@ class AIRTests:
         interact_timeout = server_deadline + 20.0
 
         # Wall-clock the request so failure diagnostics can tell us
-        # whether we hit the server-side ceiling (~180s under
-        # parallel) vs. the client ceiling (200s).
+        # whether we hit the server-side ceiling (~180s) vs. the client
+        # ceiling (200s).
         t0 = time.monotonic()
         async with httpx.AsyncClient(timeout=interact_timeout) as client:
             response = await client.post(
@@ -232,7 +231,6 @@ class AIRTests:
             data = body.get("data") or {}
             diag_lines.append(f"channel_id={fresh_channel}")
             diag_lines.append(f"client_timeout={interact_timeout}s")
-            diag_lines.append(f"parallel_backends={parallel_mode}")
             diag_lines.append(f"wall_clock={elapsed:.1f}s")
             diag_lines.append(f"server_processing_time_ms={data.get('processing_time_ms')}")
             diag_lines.append(f"server_message_id={data.get('message_id')}")
@@ -264,7 +262,7 @@ class AIRTests:
                 "incidents), not an AIR bug.\n"
                 f"  Diagnostics:\n  {diag}\n"
                 "  Compare wall_clock to the server-side window: ~180s "
-                "under parallel-backends means [INTERACT_TIMEOUT] "
+                "means [INTERACT_TIMEOUT] "
                 "(asyncio.wait_for fired); much less than that with a "
                 "valid message_id present means [STORE_RESPONSE] "
                 "(response stored on a channel without a registered waiter)."

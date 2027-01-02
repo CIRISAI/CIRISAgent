@@ -53,8 +53,6 @@ def _env(home: Path) -> Dict[str, str]:
         CIRIS_HOME=str(home),
         CIRIS_DB_PATH=str(data / "ciris_engine.db"),
         CIRIS_DATA_DIR=str(data),
-        SECRETS_DB_PATH=str(data / "secrets.db"),
-        AUDIT_LOG_PATH=str(data / "audit_logs.jsonl"),
         PYTHONUNBUFFERED="1",
     )
     return env

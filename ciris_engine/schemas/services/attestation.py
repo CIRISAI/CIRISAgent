@@ -144,6 +144,14 @@ class AttestationResult(BaseModel):
         default=None, description="Key storage mode: SOFTWARE, HARDWARE_BACKED, or specific provider"
     )
     hardware_backed: bool = Field(default=False, description="Whether the key is hardware-backed")
+    boundary_degraded: Optional[bool] = Field(
+        default=None,
+        description=(
+            "True when the key is kept in software because this device has no hardware key store. Verify's own "
+            "finding (5.0.0 and later), distinct from hardware_trust_degraded, which is hardware that is there and "
+            "not trusted. None when Verify did not say: never derived from hardware_backed (CIRISAgent#816)."
+        ),
+    )
     target_triple: Optional[str] = Field(
         default=None, description="Target triple being checked against registry (e.g., aarch64-linux-android)"
     )
@@ -335,6 +343,10 @@ class VerifyAttestationContext(BaseModel):
         None, description="Key storage: SOFTWARE, HARDWARE_BACKED, or specific provider"
     )
     hardware_backed: bool = Field(False, description="Whether the signing key is hardware-backed")
+    boundary_degraded: Optional[bool] = Field(
+        None,
+        description="Verify's finding that the key is in software for lack of a hardware key store; None: not said",
+    )
     hardware_type: Optional[str] = Field(None, description="Hardware security type (TPM_2_0, TEE, SOFTWARE_ONLY)")
 
     # Check results (boolean flags)
@@ -408,6 +420,7 @@ class VerifyAttestationContext(BaseModel):
             ed25519_fingerprint=result.ed25519_fingerprint,
             key_storage_mode=result.key_storage_mode,
             hardware_backed=result.hardware_backed,
+            boundary_degraded=result.boundary_degraded,
             hardware_type=result.hardware_type,
             binary_ok=result.binary_ok,
             env_ok=result.env_ok,

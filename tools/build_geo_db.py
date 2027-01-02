@@ -13,16 +13,15 @@ more, and what a new list says of big towns is printed to be looked at.
 
 import argparse
 import re
-import sqlite3
 import unicodedata
 import zipfile
-from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 
-from ciris_engine.logic.utils.place_names import as_compared, beginning
-from ciris_engine.logic.utils.places import GEO_DB_PATH, Place, distance_km
+from ciris_engine.logic.utils.place_names import as_compared
+from ciris_engine.logic.utils.places import TOWNS_PATH, Place, distance_km
+from ciris_engine.logic.utils.town_list import BETWEEN_SPELLINGS, FORMAT, TownList
 
 #: In the list of 31 December 2026, and not so.
 _NOT_SO = {
@@ -60,7 +59,7 @@ def names_of(own: str, ascii_name: str, others: Iterable[str]) -> Dict[str, List
     names: Dict[str, List[str]] = {}
     for at, entry in enumerate([own, ascii_name, *others]):
         for part in re.split(r" {2,}|\t", entry):  # "Erivan  Erevan  Ereun": several in one
-            name = re.sub(r"\[[^\]]*\]?|\([^)]*\)?", "", part).strip()
+            name = " ".join(re.sub(r"\[[^\]]*\]?|\([^)]*\)?", "", part).split())
             latin = [c for c in name if c.isalpha() and "LATIN" in unicodedata.name(c, "")]
             if at > 1 and (len(name) > _LONGEST or latin and not any(c.isupper() for c in latin)):
                 continue
@@ -103,29 +102,23 @@ def read_towns(source: Path) -> List[Town]:
     return [town for town in towns if town.id not in _NOT_SO]
 
 
-def towns_we_have(database: Path) -> List[Town]:
-    with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as old:
-        tables = {name for (name,) in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        said = dict(old.execute("SELECT city, said FROM names")) if "names" in tables else {}
-        rows = old.execute(
-            "SELECT id, name, ascii_name, country_code, admin1_code, latitude, longitude, population, timezone"
-            " FROM cities ORDER BY id"
-        ).fetchall()
-    return [
-        Town(
-            i,
-            name,
-            plain,
-            country,
-            region,
-            north,
-            east,
-            people,
-            zone,
-            names_of(name, plain, said.get(i, "").split("\n")),
-        )
-        for i, name, plain, country, region, north, east, people, zone in rows
-    ]
+def towns_we_have(path: Path) -> List[Town]:
+    with TownList(path) as ours:
+        return [
+            Town(
+                id=t.number,
+                name=t.name,
+                ascii_name=t.ascii_name,
+                country=t.country,
+                region=t.region or None,
+                latitude=t.latitude,
+                longitude=t.longitude,
+                population=t.population,
+                timezone=t.timezone,
+                names=names_of(t.name, t.ascii_name, re.split(rf"[|{BETWEEN_SPELLINGS}]", t.said)),
+            )
+            for t in ours.towns()
+        ]
 
 
 def _apart(a: Town, b: Town) -> float:
@@ -168,86 +161,58 @@ def _lines(source: Path) -> List[List[str]]:
     return [line.split("\t") for line in text.split("\n") if line.strip() and not line.startswith("#")]
 
 
-def build(folder: Path, database: Path) -> None:
-    ours = towns_we_have(database)
+def build(folder: Path, path: Path) -> None:
+    ours = towns_we_have(path)
     new = read_towns(folder / "cities15000.zip")
     kept = left_out(ours, new)
-    with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as old:
-        countries = old.execute("SELECT code, name, currency_code, currency_name, languages FROM countries").fetchall()
-        regions = old.execute("SELECT code, name, country_code FROM admin1").fetchall()
+    with TownList(path) as old:
+        countries, regions = [list(country) for country in old.countries().values()], old.regions()
     if (folder / "countryInfo.txt").exists():
-        countries = [(f[0], f[4], f[10], f[11], f[15]) for f in _lines(folder / "countryInfo.txt")]
+        countries = [[f[0], f[4], f[10], f[11], f[15]] for f in _lines(folder / "countryInfo.txt")]
     if (folder / "admin1CodesASCII.txt").exists():
-        regions = [(f[0], f[1], f[0].split(".")[0]) for f in _lines(folder / "admin1CodesASCII.txt")]
-
-    built = database.with_suffix(".new")
-    built.unlink(missing_ok=True)
-    with closing(sqlite3.connect(built)) as db:
-        db.executescript(_TABLES)
-        db.executemany("INSERT INTO countries VALUES (?, ?, ?, ?, ?)", sorted(countries))
-        db.executemany("INSERT INTO admin1 VALUES (?, ?, ?)", sorted(regions))
-        for t in sorted(new + kept):
-            own = {as_compared(name) for name in (t.name, t.ascii_name)}
-            others = {name: spelled for name, spelled in t.names.items() if name not in own}
-            words = {beginning(word) for name in t.names for word in name.split()}
-            said = "\n".join("\t".join(spelled) for spelled in others.values())
-            db.execute("INSERT INTO cities VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", t[:9])
-            db.execute("INSERT INTO names VALUES (?, ?, ?, ?)", (t.id, _lined(sorted(own)), _lined(others), said))
-            db.execute("INSERT INTO begins (rowid, words) VALUES (?, ?)", (t.id, " ".join(sorted(words))))
-        db.execute("INSERT INTO begins (begins) VALUES ('optimize')")
-        db.commit()
-        db.execute("VACUUM")
-    built.replace(database)
+        regions = {f[0]: f[1] for f in _lines(folder / "admin1CodesASCII.txt")}
+    write(path, countries, regions, new + kept)
 
     print(f"{len(new):,} towns of the new list, {len(kept)} of ours that it doesn't have")
     spelled = sum(len(s) for t in new + kept for s in t.names.values())
-    print(f"{spelled:,} names, {database.stat().st_size / 1e6:.1f} MB")
+    print(f"{spelled:,} names, {path.stat().st_size / 1e6:.1f} MB")
     print("New and big, is that so?", *to_be_looked_at(ours, new), sep="\n")
 
 
-def _lined(compared: Iterable[str]) -> str:
-    """A name a line, and a space before each word: so a word begins after a space, and a name after a line's end."""
-    return "".join(f"\n {name}" for name in compared) + "\n"
+def _between_bars(compared: Iterable[str]) -> str:
+    """ "| new york| new york city|": see town_list.py."""
+    return "".join(f"| {name}" for name in compared) + "|"
 
 
-#: ``names``: ``own`` and ``others`` are the names as they are compared (place_names.as_compared), ``said`` the others as
-#: people write them, line for line, with a tab between two spellings of one. ``begins``: the first letters of every word
-#: of every name (place_names.beginning).
-_TABLES = """
-    CREATE TABLE countries (
-        code TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        currency_code TEXT,
-        currency_name TEXT,
-        languages TEXT
-    );
-    CREATE TABLE admin1 (
-        code TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        country_code TEXT NOT NULL
-    );
-    CREATE TABLE cities (
-        id INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        ascii_name TEXT NOT NULL,
-        country_code TEXT NOT NULL REFERENCES countries(code),
-        admin1_code TEXT,
-        latitude REAL NOT NULL,
-        longitude REAL NOT NULL,
-        population INTEGER NOT NULL,
-        timezone TEXT
-    );
-    CREATE TABLE names (
-        city INTEGER PRIMARY KEY REFERENCES cities(id),
-        own TEXT NOT NULL,
-        others TEXT NOT NULL,
-        said TEXT NOT NULL
-    );
-    CREATE VIRTUAL TABLE begins USING fts5(words, content='', detail=none, columnsize=0, tokenize='ascii');
-"""
+def write(path: Path, countries: Iterable[Iterable[str]], regions: Dict[str, str], towns: Iterable[Town]) -> None:
+    """The file that ``town_list.TownList`` reads."""
+    names, rows, latitudes, at = [], [], [], 0
+    for t in sorted(towns, key=lambda town: (-town.population, town.id)):
+        own = {as_compared(name) for name in (t.name, t.ascii_name)}
+        others = {name: spelled for name, spelled in t.names.items() if name not in own}
+        said = "|".join(BETWEEN_SPELLINGS.join(spelled) for spelled in others.values())
+        names.append(
+            [_between_bars(sorted(own)), _between_bars(others), str(t.population), t.region or t.country, str(at)]
+        )
+        row = [str(t.id), t.name, t.ascii_name, t.country, t.region or "", repr(t.latitude), repr(t.longitude)]
+        rows.append([*row, str(t.population), t.timezone, said])
+        latitudes.append([f"{t.latitude + 90:09.5f} {t.longitude + 180:09.5f} {at:08d}"])
+        at += len("\t".join(rows[-1]).encode()) + 1
+    parts = {
+        "countries": sorted(list(country) for country in countries),
+        "regions": [[code, name] for code, name in sorted(regions.items())],
+        "names": names,
+        "towns": rows,
+        "latitudes": sorted(latitudes),
+    }
+    for field in (field for part in parts.values() for line in part for field in line):
+        assert not set("\t\n") & set(field), field
+    texts = {name: "".join("\t".join(line) + "\n" for line in lines).encode() for name, lines in parts.items()}
+    head = " ".join([FORMAT, *(f"{name} {len(text)}" for name, text in texts.items())])
+    path.write_bytes(b"\n".join([head.encode(), b"".join(texts.values())]))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, help="where the downloaded files are")
-    build(parser.parse_args().folder, GEO_DB_PATH)
+    build(parser.parse_args().folder, TOWNS_PATH)

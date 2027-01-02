@@ -12,14 +12,12 @@ Focuses on:
 
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock, patch
-from uuid import uuid4
 
 import pytest
 
 from ciris_engine.logic.services.governance.consent.service import ConsentNotFoundError, ConsentService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
-from ciris_engine.schemas.consent.core import ConsentCategory, ConsentImpactReport, ConsentStatus, ConsentStream
-from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
+from ciris_engine.schemas.consent.core import ConsentCategory, ConsentStatus, ConsentStream
 
 
 @pytest.fixture(autouse=True)
@@ -310,88 +308,6 @@ class TestPartnershipRequestStatus:
         ):
             status = await consent_service.get_partnership_request_status("no_pending_user")
         assert status.value == "none"
-
-
-class TestGetImpactReport:
-    """Test get_impact_report() with TSDB data."""
-
-    @pytest.mark.asyncio
-    async def test_get_impact_report_no_memory_bus(self, consent_service):
-        """Test get_impact_report fails without memory bus."""
-        # First mock get_consent to return a valid status
-        status = ConsentStatus(
-            user_id="user",
-            stream=ConsentStream.TEMPORARY,
-            categories=[ConsentCategory.INTERACTION],
-            granted_at=datetime.now(timezone.utc),
-            expires_at=datetime.now(timezone.utc) + timedelta(days=14),
-            last_modified=datetime.now(timezone.utc),
-            impact_score=0.0,
-            attribution_count=0,
-        )
-        consent_service.get_consent = AsyncMock(return_value=status)
-
-        # Now set memory_bus to None
-        consent_service._memory_bus = None
-
-        with pytest.raises(ValueError, match="Memory bus required"):
-            await consent_service.get_impact_report("user")
-
-    @pytest.mark.asyncio
-    async def test_get_impact_report_with_data(self, consent_service, mock_time_service):
-        """Test get_impact_report with real TSDB data."""
-        # Mock consent
-        status = ConsentStatus(
-            user_id="impact_user",
-            stream=ConsentStream.TEMPORARY,
-            categories=[ConsentCategory.INTERACTION],
-            granted_at=mock_time_service.now() - timedelta(days=5),
-            expires_at=mock_time_service.now() + timedelta(days=9),
-            last_modified=mock_time_service.now(),
-            impact_score=2.5,
-            attribution_count=15,
-        )
-        consent_service.get_consent = AsyncMock(return_value=status)
-
-        # Mock conversation summaries
-        conv1 = Mock()
-        conv1.attributes = {
-            "participants": {
-                "impact_user": {"user_id": "impact_user", "message_count": 10},
-                "other_user": {"user_id": "other_user", "message_count": 5},
-            }
-        }
-        conv2 = Mock()
-        conv2.attributes = {
-            "participants": {
-                "impact_user": {"user_id": "impact_user", "message_count": 8},
-            }
-        }
-
-        # Mock task summaries
-        task1 = Mock()
-        task1.attributes = {"author_id": "impact_user", "task_type": "improvement"}
-        task2 = Mock()
-        task2.attributes = {"author_id": "other_user", "task_type": "research"}
-
-        # Mock memory bus to return different data for different calls
-        async def mock_search(query, filters):
-            if filters.node_type == NodeType.CONVERSATION_SUMMARY.value:
-                return [conv1, conv2]
-            elif filters.node_type == NodeType.TASK_SUMMARY.value:
-                return [task1, task2]
-            return []
-
-        consent_service._memory_bus.search = AsyncMock(side_effect=mock_search)
-        consent_service._get_example_contributions = AsyncMock(return_value=["Example contribution"])
-
-        report = await consent_service.get_impact_report("impact_user")
-
-        assert isinstance(report, ConsentImpactReport)
-        assert report.user_id == "impact_user"
-        assert report.total_interactions == 18  # 10 + 8 from conversations
-        assert report.patterns_contributed == 1  # 1 task by impact_user
-        assert len(report.example_contributions) == 1
 
 
 class TestServiceInfrastructure:

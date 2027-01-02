@@ -83,17 +83,23 @@ if [ "$SYNC" = true ]; then
     step "Syncing source from repo..."
 
     # Sync ciris_engine (exclude desktop-only dirs)
+    # tests/ and examples/ stay out: the build manifest is made from the canonical staging
+    # (tools/dev/stage_runtime.py), which leaves them out, and Verify refuses an install that holds
+    # Python files its manifest doesn't list (CIRISAgent#1573).
     rsync -a --delete \
         --exclude='__pycache__' \
         --exclude='gui_static' \
         --exclude='desktop_app' \
         --exclude='desktop_launcher.py' \
         --exclude='cli.py' \
+        --exclude='tests/' \
+        --exclude='examples/' \
         "$CIRIS_ROOT/ciris_engine/" "$RESOURCES_DIR/app/ciris_engine/"
     ok "ciris_engine synced"
 
     # Sync ciris_adapters (never bundle local dev _build_secrets.py)
     rsync -a --delete --exclude='__pycache__' --exclude='*_build_secrets*' \
+        --exclude='tests/' --exclude='examples/' \
         "$CIRIS_ROOT/ciris_adapters/" "$RESOURCES_DIR/app/ciris_adapters/"
     find "$RESOURCES_DIR/app" -name '*_build_secrets*' -delete
     ok "ciris_adapters synced"
@@ -143,6 +149,16 @@ PYCACHE_COUNT=$(find "$RESOURCES_DIR" -type d -name "__pycache__" 2>/dev/null | 
 find "$RESOURCES_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 find "$RESOURCES_DIR" -name "*.pyc" -delete 2>/dev/null || true
 ok "Removed $PYCACHE_COUNT __pycache__ directories"
+
+# The agent's tests/ and examples/ are not in the build manifest (CIRISAgent#1573). The copy above leaves
+# them out, but it does not remove what is already there: an earlier run's copy, or with --no-sync
+# whatever the folder holds. So they are taken out here, in every mode, before the zip is written.
+for AGENT_CODE in "$RESOURCES_DIR/app/ciris_engine" "$RESOURCES_DIR/app/ciris_adapters"; do
+    if [ -d "$AGENT_CODE" ]; then
+        find "$AGENT_CODE" -type d \( -name tests -o -name examples \) -prune -exec rm -rf {} +
+    fi
+done
+ok "No tests/ or examples/ in the agent's code"
 
 # -----------------------------------------------------------
 # Step 5: Build Resources.zip

@@ -109,8 +109,7 @@ def clock() -> Clock:
 
 @pytest.fixture
 def scheduler(clock: Clock, tmp_path: Path) -> TaskSchedulerService:
-    path = tmp_path / "scheduled_tasks.default.json"
-    return TaskSchedulerService(db_path=":memory:", time_service=clock, store_path=path)  # type: ignore[arg-type]
+    return TaskSchedulerService(time_service=clock, occurrence="default")  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -288,9 +287,7 @@ async def test_a_restart_loses_none_and_keeps_whose_clock_it_goes_by(
 ) -> None:
     await ada.set(text="water the plants", at="09:30", repeat="daily")
     await ada.set(text="eggs", in_minutes=10)
-    again = TaskSchedulerService(
-        db_path=":memory:", time_service=clock, store_path=scheduler._store_path  # type: ignore[arg-type]
-    )
+    again = TaskSchedulerService(time_service=clock, occurrence="default")  # type: ignore[arg-type]
     await again._load_active_tasks()
     assert {task.name: task.timezone for task in again._active_tasks.values()} == {
         "water the plants": "Africa/Nairobi",
@@ -316,7 +313,7 @@ async def test_a_timer_of_a_quarter_second_does_not_take_a_minute(tmp_path: Path
         def now(self) -> datetime:
             return datetime.now(timezone.utc)
 
-    service = TaskSchedulerService(db_path=":memory:", time_service=RealClock())  # type: ignore[arg-type]
+    service = TaskSchedulerService(time_service=RealClock())  # type: ignore[arg-type]
     fired: List[float] = []
     start = time.monotonic()
 
@@ -340,7 +337,7 @@ async def test_a_timer_of_a_quarter_second_does_not_take_a_minute(tmp_path: Path
 
 async def test_what_is_held_does_not_keep_the_scheduler_busy(clock: Clock) -> None:
     """Under a halt a due task stays due. Waiting for "the next one" must not mean not waiting at all."""
-    service = TaskSchedulerService(db_path=":memory:", time_service=clock, check_interval_seconds=60)  # type: ignore[arg-type]
+    service = TaskSchedulerService(time_service=clock, check_interval_seconds=60)  # type: ignore[arg-type]
     await service.schedule_task("x", "x", "x", "x", defer_until=(SIX - timedelta(hours=1)).isoformat())
     waiting = service._wait_for_next_run()
     with pytest.raises(asyncio.TimeoutError):

@@ -9,14 +9,12 @@ import argparse
 import asyncio
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 import random
 import time
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
@@ -135,7 +133,9 @@ async def is_first_run(base_url: str) -> bool:
     return await needs_setup(base_url)
 
 
-async def complete_setup(base_url: str, port: int, homes: Optional[List[Optional[str]]] = None, since: Optional[float] = None) -> bool:
+async def complete_setup(
+    base_url: str, port: int, homes: Optional[List[Optional[str]]] = None, since: Optional[float] = None
+) -> bool:
     """Complete first-run setup for benchmark environments."""
     import httpx
 
@@ -451,88 +451,6 @@ async def send_messages(
     return result
 
 
-def _extract_task_ids_from_payload(payload_text: str) -> set[str]:
-    """Extract all task_id values from a serialized payload."""
-    found: set[str] = set()
-    try:
-        payload = json.loads(payload_text)
-    except Exception:
-        return found
-
-    def walk(value: object) -> None:
-        if isinstance(value, dict):
-            maybe_task_id = value.get("task_id")
-            if isinstance(maybe_task_id, str):
-                found.add(maybe_task_id)
-            for nested in value.values():
-                walk(nested)
-        elif isinstance(value, list):
-            for nested in value:
-                walk(nested)
-
-    walk(payload)
-    return found
-
-
-def verify_task_processing(
-    task_ids: list[str],
-    expected_count: int,
-    start_time_iso: str,
-    timeout_seconds: int = 180,
-) -> tuple[bool, int, int]:
-    """Verify submitted tasks reached SPEAK and TASK_COMPLETE in local audit DB."""
-    submitted = set(task_ids)
-
-    deadline = time.time() + timeout_seconds
-    speak_count = 0
-    task_complete_count = 0
-    while time.time() < deadline:
-        speak_ids: set[str] = set()
-        complete_ids: set[str] = set()
-        try:
-            conn = sqlite3.connect("data/ciris_audit.db")
-            cursor = conn.cursor()
-            cursor.execute(
-                """
-                SELECT event_type, event_payload
-                FROM audit_log
-                WHERE event_timestamp >= ?
-                AND event_type IN ('speak', 'task_complete')
-                """,
-                (start_time_iso,),
-            )
-            rows = cursor.fetchall()
-            conn.close()
-
-            speak_count = 0
-            task_complete_count = 0
-            for event_type, event_payload in rows:
-                if event_type == "speak":
-                    speak_count += 1
-                elif event_type == "task_complete":
-                    task_complete_count += 1
-
-                if isinstance(event_payload, str):
-                    ids = _extract_task_ids_from_payload(event_payload)
-                    if event_type == "speak":
-                        speak_ids.update(ids)
-                    elif event_type == "task_complete":
-                        complete_ids.update(ids)
-
-            if submitted and submitted.issubset(speak_ids) and submitted.issubset(complete_ids):
-                return True, task_complete_count, speak_count
-
-            required = expected_count if expected_count > 0 else len(submitted)
-            if speak_count >= required and task_complete_count >= required:
-                return True, task_complete_count, speak_count
-        except Exception:
-            pass
-
-        time.sleep(2.0)
-
-    return False, task_complete_count, speak_count
-
-
 def dump_composition(pid: int, json_path: Optional[str] = None) -> None:
     """Print what the resident set is actually made of.
 
@@ -578,7 +496,7 @@ def report_results(
     """Print the results banner; return the exit code (non-zero below ``min_success_rate``).
 
     ``processed`` is what the run actually got the agent to do: accepted
-    submissions, or with --verify-audit the ones the audit trail shows done.
+    submissions.
     Growth is reported per processed message, because growth divided by
     messages *submitted* reads as a tiny per-message cost exactly when the
     agent refused most of them.
@@ -625,7 +543,6 @@ def main(
     adapter: str = "api",
     port: int = 8080,
     concurrency: int = 20,
-    verify_audit: bool = False,
     idle_seconds: int = 0,
     composition: bool = False,
     composition_json: Optional[str] = None,
@@ -748,7 +665,6 @@ def main(
         shutdown_process()
         return 1
 
-    benchmark_start_time = datetime.now(timezone.utc).isoformat()
     print(f"\n[4/4] Sending {messages} messages (concurrency={concurrency})...")
     samples = []
     send = SendResult()
@@ -760,7 +676,7 @@ def main(
                 messages,
                 token,
                 concurrency,
-                process_tasks=verify_audit,
+                process_tasks=False,
                 per_message_deadline=per_message_deadline,
                 overall_deadline=overall_deadline,
                 locked_grace=locked_grace,
@@ -777,22 +693,6 @@ def main(
             print("  Refusals/errors seen (every attempt, incl. retried):")
             for reason, count in send.response_reasons.most_common():
                 print(f"    {count:>4}× {reason}")
-
-        if verify_audit and success > 0:
-            verified, task_complete_count, speak_count = verify_task_processing(
-                send.task_ids, success, benchmark_start_time
-            )
-            if verified:
-                print(
-                    f"  Audit verification: TASK_COMPLETE={task_complete_count}, SPEAK={speak_count} "
-                    f"(expected >= {success})"
-                )
-            else:
-                print(
-                    "  ERROR: Not all submitted tasks reached SPEAK/TASK_COMPLETE in audit trail "
-                    f"(TASK_COMPLETE={task_complete_count}, SPEAK={speak_count}, expected={success})"
-                )
-                processed = min(success, task_complete_count, speak_count)
 
         for _ in range(5):
             mem = get_children_memory(pid)
@@ -880,7 +780,6 @@ def parse_args() -> argparse.Namespace:
         default=20,
         help="Number of concurrent submit workers (default: 20)",
     )
-    parser.add_argument("--verify-audit", action="store_true", help="Verify SPEAK/TASK_COMPLETE entries in audit log")
     parser.add_argument(
         "--idle-seconds",
         type=int,
@@ -936,8 +835,7 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=DEFAULT_MIN_SUCCESS_RATE,
         help=(
-            "Exit non-zero when processed/messages is below this fraction "
-            f"(default: {DEFAULT_MIN_SUCCESS_RATE:g})"
+            "Exit non-zero when processed/messages is below this fraction " f"(default: {DEFAULT_MIN_SUCCESS_RATE:g})"
         ),
     )
     parser.add_argument(
@@ -956,7 +854,6 @@ if __name__ == "__main__":
             adapter=args.adapter,
             port=args.port,
             concurrency=max(1, args.concurrency),
-            verify_audit=args.verify_audit,
             idle_seconds=max(0, args.idle_seconds),
             composition=args.composition,
             composition_json=args.composition_json,

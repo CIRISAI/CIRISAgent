@@ -25,20 +25,8 @@ from ciris_engine.logic.persistence.models.tickets import (
 from ciris_engine.logic.services.governance.consent import ConsentNotFoundError, ConsentService
 from ciris_engine.logic.services.governance.consent.dsar_automation import DSARAutomationService
 from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
-from ciris_engine.schemas.consent.core import (
-    ConsentDecayStatus,
-    ConsentStream,
-    DSARAccessPackage,
-    DSARExportFormat,
-    DSARExportPackage,
-)
-from ciris_engine.schemas.services.budget_envelope import (
-    PROPOSAL_METADATA_KEY,
-    PROPOSAL_TICKET_STATUS,
-    PROPOSED_BY_UNKNOWN_SENDER,
-    TicketProposal,
-    is_unapproved_proposal,
-)
+from ciris_engine.schemas.consent.core import (ConsentDecayStatus, DSARAccessPackage, DSARExportFormat, DSARExportPackage)
+from ciris_engine.schemas.services.budget_envelope import (PROPOSAL_METADATA_KEY, PROPOSAL_TICKET_STATUS, is_unapproved_proposal)
 
 from ..auth import get_current_user, optional_current_user
 from ..models import StandardResponse, TokenData
@@ -236,10 +224,7 @@ def _initialize_services(req: Request) -> tuple[ConsentService, DSARAutomationSe
         dsar_automation = req.app.state.dsar_automation
     else:
         time_service = TimeService()
-        memory_bus = getattr(req.app.state, "memory_bus", None)
-        dsar_automation = DSARAutomationService(
-            time_service=time_service, consent_service=consent_manager, memory_bus=memory_bus
-        )
+        dsar_automation = DSARAutomationService(time_service=time_service, consent_service=consent_manager)
 
     return consent_manager, dsar_automation
 
@@ -780,10 +765,7 @@ async def get_deletion_status(
     else:
         # Create instance with available services
         time_service = TimeService()
-        memory_bus = getattr(req.app.state, "memory_bus", None)
-        dsar_automation = DSARAutomationService(
-            time_service=time_service, consent_service=consent_manager, memory_bus=memory_bus
-        )
+        dsar_automation = DSARAutomationService(time_service=time_service, consent_service=consent_manager)
 
     # Get deletion status from automation service
     try:

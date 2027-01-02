@@ -30,8 +30,8 @@ ELSEWHERE = "another-place"
 
 
 @pytest_asyncio.fixture
-async def home(test_db: str, tmp_path: Path, owner_is: Dict[str, Optional[bool]]) -> AsyncIterator[Home]:  # noqa: F811
-    made = Home(Clock(), tmp_path)
+async def home(test_db: str, owner_is: Dict[str, Optional[bool]]) -> AsyncIterator[Home]:  # noqa: F811
+    made = Home(Clock())
     made.consent.forgetting.places = lambda: 2
     await made.consent.start()
     yield made
@@ -86,13 +86,13 @@ async def test_an_agent_that_runs_here_alone_forgets_whoever_ran_out(home: Home,
 
 @pytest.mark.asyncio
 async def test_what_another_place_decided_is_done_here_too(home: Home) -> None:  # noqa: F811
-    task, archived = await home.talk(ANA), home.archived("a", ANA)
+    task = await home.talk(ANA)
     bens = await home.talk(BEN)
     home.clock.forward(15)
     # The other place has seen her time run out, and says from when on nothing earlier is hers.
     await home.consent.on_agent_graph_changes(_brings(home, ANA, renewed_in=ELSEWHERE, forget_before=home.clock.now()))
     await home.consent.forgetting.finished()
-    assert get_task_by_id(task) is None and home.notes_of(ANA) == [] and not archived.exists()
+    assert get_task_by_id(task) is None and home.notes_of(ANA) == []
     agreement = agreement_of(ANA)
     assert agreement is not None and agreement.forgotten()
     assert get_task_by_id(bens) is not None and len(home.notes_of(BEN)) == 3

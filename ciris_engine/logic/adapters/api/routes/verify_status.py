@@ -20,7 +20,9 @@ WHO WINS WHICH FIELD.
 
   * The node's value stands for what the node says about itself, :data:`NODE_OWNED`: that verify is linked and up
     (`loaded`, `version`), its key (`key_status`, `key_id`,
-    `ed25519_fingerprint`), its custody (`hardware_type`, `hardware_backed`, `key_storage_mode`), its registration
+    `ed25519_fingerprint`), its custody (`hardware_type`, `hardware_backed`, `key_storage_mode`, and
+    `boundary_degraded` when it sends one: Verify's finding that a key is in software for lack of a hardware key
+    store, which nobody here works out from `hardware_backed`), its registration
     and audit chain (`registry_ok`, `audit_ok`), its platform (`platform_os`, `platform_arch`) and its own `checks`
     map. Keys the agent's result has no field for (`role`, `disclaimer`, anything the node adds later) pass through.
   * The agent's value stands for every other field of its :class:`AttestationResult`, including the binary
@@ -36,8 +38,8 @@ WHO WINS WHICH FIELD.
   * A node-owned field the node did not send is filled from the agent's result when the agent has it. Never one of
     :data:`KEY_FIELDS`: they describe ONE key, and half of each would be a key that nobody has.
   * `key_owner` says whose key these fields describe: `node`, or `assistant` when the node did not answer.
-  * `assistant_key` is the agent's own signing key, whoever owns the top level: its `fingerprint`, `hardware_backed`
-    and `key_storage_mode`. Absent when the agent holds none or does not know yet. The two keys can be kept in two
+  * `assistant_key` is the agent's own signing key, whoever owns the top level: its `fingerprint`, `hardware_backed`,
+    `key_storage_mode` and, when Verify said it, `boundary_degraded`. Absent when the agent holds none or does not know yet. The two keys can be kept in two
     places, and the app, which shows the node's alone, was read as if it spoke of the assistant's (2026-12-31). The
     fingerprints are of two forms: the node's is the end of its key id, the
     agent's the SHA-256 of its public key.
@@ -92,6 +94,7 @@ NODE_OWNED: FrozenSet[str] = frozenset(
         "key_storage_mode",
         "hardware_type",
         "hardware_backed",
+        "boundary_degraded",
         "registry_ok",
         "audit_ok",
         "platform_os",
@@ -102,7 +105,15 @@ NODE_OWNED: FrozenSet[str] = frozenset(
 
 #: What describes the key itself and where it is kept. All of it is the node's, or all of it the agent's.
 KEY_FIELDS: FrozenSet[str] = frozenset(
-    {"key_status", "key_id", "ed25519_fingerprint", "key_storage_mode", "hardware_type", "hardware_backed"}
+    {
+        "key_status",
+        "key_id",
+        "ed25519_fingerprint",
+        "key_storage_mode",
+        "hardware_type",
+        "hardware_backed",
+        "boundary_degraded",
+    }
 )
 
 #: Left out of this answer (the raw attestation: a second copy of the rest).
@@ -204,6 +215,8 @@ def _assistant_key(result: Optional[AttestationResult]) -> JSONDict:
     key: JSONDict = {"fingerprint": result.ed25519_fingerprint, "hardware_backed": result.hardware_backed}
     if result.key_storage_mode:
         key["key_storage_mode"] = result.key_storage_mode
+    if result.boundary_degraded is not None:  # Verify said so; when it did not, nothing is said here either
+        key["boundary_degraded"] = result.boundary_degraded
     return {"assistant_key": key}
 
 

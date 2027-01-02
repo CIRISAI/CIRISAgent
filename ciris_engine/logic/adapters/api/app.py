@@ -24,10 +24,8 @@ from .routes import (
     auth_proxy,
     billing,
     config,
-    connectors,
     consent,
     dsar,
-    dsar_multi_source,
     emergency,
     memory,
     my_data,
@@ -390,10 +388,8 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
         users.router,
         consent.router,
         dsar.router,
-        dsar_multi_source.router,
         my_data.router,
         node_identity.router,
-        connectors.router,
         tickets.router,
         scheduler.router,
         verification.router,
@@ -413,7 +409,11 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
     # The emergency routes under /v1 as well, BEFORE the catch-all: the folded
     # node forwards /v1/emergency/* to this listener unchanged.
     app.include_router(emergency.router, prefix="/v1")
+    before_the_node = len(app.router.routes)
     app.include_router(node_proxy.router, prefix="/v1")
+    app.state.catch_all = app.router.routes[
+        before_the_node
+    ]  # an adapter's routes go in front of it (adapter_routes.py)
 
     # Emergency shutdown at root level (no /v1 prefix): a seated-WA hybrid
     # signature is the authentication.

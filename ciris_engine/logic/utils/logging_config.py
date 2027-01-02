@@ -268,15 +268,7 @@ def setup_basic_logging(
     if enable_incident_capture:
         from ciris_engine.logic.utils.incident_capture_handler import add_incident_capture_handler
 
-        # Note: Graph audit service will be set later if available
-        # Cannot use async service lookup in sync function
-
-        _incident_handler = add_incident_capture_handler(
-            target_logger,
-            log_dir=log_dir,
-            time_service=time_service,
-            graph_audit_service=None,  # Will be set later by runtime
-        )
+        add_incident_capture_handler(target_logger, log_dir=log_dir, time_service=time_service)
 
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("discord").setLevel(logging.WARNING)

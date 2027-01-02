@@ -9,7 +9,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Tuple, Union
+from typing import (TYPE_CHECKING, Any, Dict, List, Literal, Optional, Tuple)
 
 from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
@@ -31,7 +31,7 @@ from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.runtime.agent_conditions import AgentConditions
 from ciris_engine.schemas.runtime.accord_halt import AccordHaltState, AccordRowForward
 from ciris_engine.schemas.runtime.messages import IncomingMessage
-from ciris_engine.schemas.services.credit_gate import CreditAccount, CreditContext
+from ciris_engine.schemas.services.credit_gate import (CreditContext)
 from ciris_engine.schemas.types import JSONDict
 
 from ..constants import (
@@ -1537,11 +1537,7 @@ async def get_history(
     # Get communication service
     comm_service = getattr(request.app.state, "communication_service", None)
     if not comm_service:
-        # Fallback: query from memory
-        memory_service = getattr(request.app.state, "memory_service", None)
-        if memory_service:
-            history = await _get_history_from_memory(memory_service, channel_id, limit)
-            return SuccessResponse(data=history)
+        raise HTTPException(status_code=503, detail="Communication service not available")
 
     try:
         history = await _get_history_from_communication_service(comm_service, channels_to_query, limit, before)
@@ -1759,38 +1755,6 @@ async def _get_history_from_mock(
         total_count=len(user_messages),
         has_more=len(user_messages) > len(limited_messages),
     )
-
-
-async def _get_history_from_memory(memory_service: Any, channel_id: str, limit: int) -> ConversationHistory:
-    """Query conversation history from memory service."""
-    from ciris_engine.schemas.services.graph_core import GraphScope, NodeType
-    from ciris_engine.schemas.services.operations import MemoryQuery
-
-    query = MemoryQuery(
-        node_id=f"conversation_{channel_id}",
-        scope=GraphScope.LOCAL,
-        type=NodeType.CONVERSATION_SUMMARY,
-        include_edges=True,
-        depth=1,
-    )
-
-    nodes = await memory_service.recall(query)
-
-    # Convert to conversation messages
-    messages = []
-    for node in nodes:
-        attrs = node.attributes
-        messages.append(
-            ConversationMessage(
-                id=attrs.get("message_id", node.id),
-                author=attrs.get("author", "unknown"),
-                content=attrs.get("content", ""),
-                timestamp=datetime.fromisoformat(attrs.get("timestamp", node.created_at)),
-                is_agent=attrs.get("is_agent", False),
-            )
-        )
-
-    return ConversationHistory(messages=messages, total_count=len(messages), has_more=len(messages) == limit)
 
 
 def _safe_convert_message_timestamp(msg: Any) -> datetime:

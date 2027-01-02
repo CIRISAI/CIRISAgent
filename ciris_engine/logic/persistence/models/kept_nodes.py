@@ -4,7 +4,7 @@ One agent can run on several devices of its owner's, each with a store of its ow
 same in all of them: each such node has a record, a row signed by the agent and sealed to it and its owner, and
 ciris-server carries those rows between the devices the way it carries a person's own content between theirs.
 
-What one running process notes about itself stays on its device: measurements, audit entries, summaries, when it started,
+What one running process notes about itself stays on its device: measurements, errors, when it started,
 where its adapters listen, which models it calls and with which keys. That is most of what is written, about forty nodes
 for each thought, and no other place has a use for it.
 
@@ -19,15 +19,10 @@ from typing import Dict, FrozenSet, Pattern
 from ciris_engine.schemas.config.essential import EssentialConfig
 from ciris_engine.schemas.services.graph_core import NodeType
 
-#: Types whose nodes are measurements, what is worked out from those, or the audit trail.
+#: Types whose nodes are measurements, or say when something happened here.
 _NOTES: FrozenSet[NodeType] = frozenset(
     {
         NodeType.TSDB_DATA,
-        NodeType.TSDB_SUMMARY,
-        NodeType.CONVERSATION_SUMMARY,
-        NodeType.TRACE_SUMMARY,
-        NodeType.AUDIT_SUMMARY,
-        NodeType.TASK_SUMMARY,
         NodeType.AUDIT_ENTRY,
         NodeType.IDENTITY_SNAPSHOT,
     }
@@ -75,9 +70,12 @@ _NOTE_IDS: Dict[NodeType, Pattern[str]] = {
     NodeType.CONSENT: re.compile(
         r"consent_forgetting(@[^/]+)?/.+|consent_forgetting_(began|took_over)|consent_owed/.+"
     ),
-    # Peers this device knows, what it has sent, and what of the agent's it has put into records
-    # (runtime/bootstrap_peers.py, the accord metrics adapter, persistence/models/agent_graph.py).
-    NodeType.CONFIG: re.compile(r"(canonical_peer|organic_peer|accord_metrics|agent_records)/.+"),
+    # Peers this device knows, what it has sent, what of the agent's it has put into records, the timers that run in it,
+    # which would go off in every place, adapters somebody is building on it, and the stop or pause of this process (runtime/bootstrap_peers.py, the accord
+    # metrics adapter, persistence/models/agent_graph.py, lifecycle/scheduler/service.py, skill_import/builder.py).
+    NodeType.CONFIG: re.compile(
+        r"(canonical_peer|organic_peer|accord_metrics|agent_records|planned_tasks|skill_draft|standing)/.+"
+    ),
 }
 
 _SETTING = "config:"

@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import AsyncIterator, Collection, Dict, List, Optional, Set
@@ -26,6 +25,7 @@ from ciris_engine.logic.persistence.models import graph as graph_module
 from ciris_engine.logic.persistence.models.agreements import agreement_of, all_agreements
 from ciris_engine.logic.persistence.models.graph import delete_graph_node, get_nodes_by_type, get_persist_engine
 from ciris_engine.logic.persistence.models.tasks import update_task_status
+from ciris_engine.logic.persistence.store_size import store_size
 from ciris_engine.logic.services.governance.consent import ConsentService
 from ciris_engine.logic.services.governance.consent import forgetting as forgetting_module
 from ciris_engine.logic.services.governance.consent import service as service_module
@@ -105,8 +105,8 @@ class Secrets:
 class Home:
     """What an agent has after somebody talked with it."""
 
-    def __init__(self, clock: Clock, archive: Path) -> None:
-        self.clock, self.archive = clock, archive
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
         self.filter, self.secrets = Filter(), Secrets()
         self.consent = self.service()
         self._n = 0
@@ -116,7 +116,6 @@ class Home:
             time_service=self.clock,
             filter_service=self.filter,  # type: ignore[arg-type]
             secrets_service=self.secrets,  # type: ignore[arg-type]
-            archive_dir=self.archive,
         )
 
     def note(
@@ -202,24 +201,6 @@ class Home:
             self.clock,
         )
 
-    def archived(self, name: str, *people: str) -> Path:
-        path = self.archive / f"archive_thoughts_{name}.jsonl"
-        lines = [
-            json.dumps(
-                {
-                    "thought_id": f"old-{person}",
-                    "source_task_id": "gone",
-                    "channel_id": f"api_{person}",
-                    "created_at": self.clock.now().isoformat(),
-                    "content": f"{WORDS} of {person}",
-                    "context": {"verified_sender": {"user_id": person}},
-                }
-            )
-            for person in people
-        ]
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        return path
-
     async def talk(self, person: str) -> str:
         await self.consent.they_wrote(person)
         task = self.message(person, f"{WORDS} {person}")
@@ -253,8 +234,8 @@ def owner_is(monkeypatch: pytest.MonkeyPatch) -> Dict[str, Optional[bool]]:
 
 
 @pytest_asyncio.fixture
-async def home(test_db: str, tmp_path: Path, owner_is: Dict[str, Optional[bool]]) -> AsyncIterator[Home]:
-    made = Home(Clock(), tmp_path)
+async def home(test_db: str, owner_is: Dict[str, Optional[bool]]) -> AsyncIterator[Home]:
+    made = Home(Clock())
     await made.consent.start()
     yield made
     await made.consent.stop()
@@ -268,7 +249,6 @@ async def home(test_db: str, tmp_path: Path, owner_is: Dict[str, Optional[bool]]
 @pytest.mark.asyncio
 async def test_after_14_days_without_a_word_nothing_of_theirs_is_left(home: Home, store_that_cannot: None) -> None:
     task = await home.talk(ANA)
-    only_hers, of_both = home.archived("a", ANA), home.archived("b", ANA, BEN)
     home.clock.forward(8)
     bens = await home.talk(BEN)
     home.clock.forward(7)
@@ -277,7 +257,6 @@ async def test_after_14_days_without_a_word_nothing_of_theirs_is_left(home: Home
 
     assert home.notes_of(ANA) == [] and home.chat(ANA) == []
     assert get_task_by_id(task) is None and get_thoughts_by_task_id(task) == []
-    assert not only_hers.exists() and [ANA in line for line in of_both.read_text().splitlines()] == [False]
     assert ANA not in home.filter.profiles
     record = agreement_of(ANA)
     assert record is not None and record.forgotten() and record.chat_rows_owed, "the record itself stays"
@@ -404,16 +383,15 @@ async def test_a_name_that_is_no_one_persons_does_not_run_out(home: Home, name: 
     whoever sits at the agent's own keyboard."""
     wakeup = home.message(name, "are you awake", channel="home", origin=TaskOrigin.ENGINE_WAKEUP)
     home.note(f"user/{name}", NodeType.USER, created_by="UserEnrichment")
-    archive = home.archived("a", name)
     home.clock.forward(15)
     assert await home.consent.cleanup_expired() == 0
-    assert get_task_by_id(wakeup) is not None and archive.exists()
+    assert get_task_by_id(wakeup) is not None
     assert get_graph_node(f"user/{name}", GraphScope.LOCAL) is not None
     record = agreement_of(name)
     assert record is not None and record.expires_at is None, "not looked at again every hour"
     await home.consent.forgetting.let_go(name)
     await home.consent.forgetting.finished()
-    assert get_task_by_id(wakeup) is not None and archive.exists()
+    assert get_task_by_id(wakeup) is not None
 
 
 @pytest.mark.asyncio
@@ -483,8 +461,8 @@ async def test_the_agents_own_id_has_no_end(home: Home) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_record_that_cannot_be_read_is_not_written_over(test_db: str, tmp_path: Path, owner_is) -> None:
-    home = Home(Clock(), tmp_path)
+async def test_a_record_that_cannot_be_read_is_not_written_over(test_db: str, owner_is) -> None:
+    home = Home(Clock())
     home.note(f"consent/{ANA}", NodeType.CONSENT, stream="something else")
     home.note(f"consent_user/{ANA}", NodeType.CONSENT, stream="temporary")
     await home.consent.start()
@@ -495,9 +473,9 @@ async def test_a_record_that_cannot_be_read_is_not_written_over(test_db: str, tm
 
 
 @pytest.mark.asyncio
-async def test_the_first_start_gives_everybody_14_days(test_db: str, tmp_path: Path, owner_is) -> None:
+async def test_the_first_start_gives_everybody_14_days(test_db: str, owner_is) -> None:
     clock = Clock()
-    old = Home(clock, tmp_path)
+    old = Home(clock)
     long_ago = (clock.now() - timedelta(days=60)).isoformat()
     for person, more in ((ANA, {}), (BEN, {"revoked": True, "decay_initiated": long_ago})):
         old.note(f"consent/{person}", NodeType.CONSENT, stream="temporary", expires_at=long_ago, **more)
@@ -556,7 +534,6 @@ async def test_a_withdrawal_forgets_at_once(home: Home) -> None:
 async def test_a_service_that_does_not_know_every_place_leaves_it_to_the_one_that_does(home: Home) -> None:
     """A route makes one for itself when it is asked before the agent's services are up."""
     await home.talk(ANA)
-    archive = home.archived("a", ANA)
     home.clock.forward(0.1)
     stand_in = ConsentService(time_service=home.clock)
     await stand_in.revoke_consent(ANA, "forget me")
@@ -566,7 +543,7 @@ async def test_a_service_that_does_not_know_every_place_leaves_it_to_the_one_tha
     record = agreement_of(ANA)
     assert record is not None and record.broken_off(), "it does not say that everything is gone"
     assert await home.consent.cleanup_expired() == 1
-    assert home.notes_of(ANA) == [] and not archive.exists() and ANA not in home.filter.profiles
+    assert home.notes_of(ANA) == [] and ANA not in home.filter.profiles
 
 
 @pytest.mark.asyncio
@@ -669,14 +646,13 @@ async def test_an_old_withdrawal_does_not_count_against_a_new_agreement(home: Ho
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("before", ["_delete_tasks", "_delete_notes", "_delete_archived_thoughts", "_finish"])
+@pytest.mark.parametrize("before", ["_delete_tasks", "_delete_notes", "_finish"])
 @pytest.mark.parametrize("store, owed", [("store_that_cannot", 1), ("store_that_deletes", 0)])
 async def test_a_stop_in_the_middle_is_finished_at_the_next_start(
     home: Home, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, before: str, store: str, owed: int
 ) -> None:
     request.getfixturevalue(store)
     await home.talk(ANA)
-    archived = home.archived("a", ANA)
     home.clock.forward(15)
 
     def stopped(*_: object) -> None:
@@ -692,7 +668,7 @@ async def test_a_stop_in_the_middle_is_finished_at_the_next_start(
     home.clock.forward(1)
     again = home.service()
     await again.start()
-    assert await again.cleanup_expired() == 1 and home.notes_of(ANA) == [] and not archived.exists()
+    assert await again.cleanup_expired() == 1 and home.notes_of(ANA) == []
     record = agreement_of(ANA)
     assert record is not None and record.forgotten()
     assert len(_written_down()) == owed, "doing it twice writes down once which rows are owed"
@@ -715,63 +691,6 @@ async def test_everybody_has_a_moment_of_their_own(home: Home, monkeypatch: pyte
     assert get_task_by_id(new) is not None and get_graph_node(f"note-new-{ANA[-6:]}", GraphScope.LOCAL) is not None
     assert get_task_by_id("task-1") is None and home.notes_of(ANA) == [] and home.notes_of(BEN) == []
     assert home.chat(ANA) == ["hello again", "about hello again"]
-
-
-@pytest.mark.asyncio
-async def test_a_broken_letter_in_the_archive_stops_nothing(home: Home) -> None:
-    """A line that a power failure cut off in the middle of a letter. What is not Ana's stays as it is, byte by byte."""
-    await home.talk(ANA)
-    cut_off = b'{"thought_id": "x", "content": "caf\xc3'
-    alone, among = home.archive / "archive_thoughts_a.jsonl", home.archived("b", ANA, BEN)
-    alone.write_bytes(cut_off)
-    bens = among.read_bytes().splitlines(keepends=True)[1].replace(b"\n", b"\r\n")
-    among.write_bytes(among.read_bytes().splitlines(keepends=True)[0] + bens + cut_off)
-    home.clock.forward(15)
-    assert await home.consent.cleanup_expired() == 1
-    assert alone.read_bytes() == cut_off and among.read_bytes() == bens + cut_off
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("fails", ["reading", "replacing"])
-@pytest.mark.parametrize("store_can_delete_rows", [False, True])
-async def test_an_archive_file_in_use_does_not_stop_the_rest(
-    home: Home, monkeypatch, request, fails: str, store_can_delete_rows: bool
-) -> None:
-    """On Windows somebody else can hold it open. Everything else goes, and the file is tried again an hour later."""
-    request.getfixturevalue("store_that_deletes" if store_can_delete_rows else "store_that_cannot")
-    await home.talk(ANA)
-    in_use, other, foreign = home.archived("a", ANA, BEN), home.archived("b", ANA), home.archived("c", BEN)
-    with open(in_use, "a", encoding="utf-8") as file:  # an old thought says whose it is only by its task
-        thought = {"thought_id": "t", "source_task_id": "task-1", "channel_id": "discord_1", "content": "no sender"}
-        file.write(json.dumps({**thought, "created_at": home.clock.now().isoformat()}) + "\n")
-    emptied: List[int] = []
-    monkeypatch.setattr(forgetting_module, "empty_the_side_log", lambda *_: emptied.append(1))
-    home.clock.forward(15)
-    with monkeypatch.context() as broken:
-        real_open, real_replace = open, os.replace
-
-        def is_open_elsewhere(path: object, *more: object, **named: object) -> object:
-            if fails == "reading" and str(path) == str(in_use):
-                raise PermissionError("in use")
-            return real_open(path, *more, **named)  # type: ignore[call-overload]
-
-        def is_replaced(beside: object, path: object) -> None:
-            if fails == "replacing" and str(path) == str(in_use):
-                raise PermissionError("in use")
-            real_replace(beside, path)  # type: ignore[arg-type]
-
-        broken.setattr(forgetting_module, "open", is_open_elsewhere, raising=False)
-        broken.setattr(forgetting_module.os, "replace", is_replaced)
-        assert await home.consent.cleanup_expired() == 0
-        record = agreement_of(ANA)
-        assert record is not None and record.broken_off() and ANA.encode() in in_use.read_bytes()
-        assert home.notes_of(ANA) == [] and get_task_by_id("task-1") is None and not other.exists()
-        assert foreign.exists() and [path.name for path in home.archive.glob("*.tmp")] == []
-        assert await home.consent.cleanup_expired() == 0 and emptied == [1], "nothing more was deleted"
-    assert await home.consent.cleanup_expired() == 1
-    assert ANA.encode() not in in_use.read_bytes() and BEN.encode() in in_use.read_bytes()
-    assert b"no sender" not in in_use.read_bytes(), "its task was gone, but written down"
-    assert bool(_written_down()) is not store_can_delete_rows
 
 
 @pytest.mark.asyncio
@@ -846,28 +765,24 @@ async def test_who_came_back_keeps_the_answer_and_no_hour_adds_a_record(home: Ho
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("ends", ["runs out", "withdraws"])
-async def test_each_process_forgets_what_it_has_itself(
-    home: Home, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ends: str
-) -> None:
-    """The notes and the tasks are in the store. The archive, the keys and the filter are each process's own."""
+async def test_each_process_forgets_what_it_has_itself(home: Home, monkeypatch: pytest.MonkeyPatch, ends: str) -> None:
+    """The notes and the tasks are in the store. The keys and the filter are each process's own."""
     await home.talk(ANA)
-    (tmp_path / "second").mkdir()
-    second = Home(home.clock, tmp_path / "second")
-    first_archive, second_archive = home.archived("a", ANA), second.archived("a", ANA)
+    second = Home(home.clock)
     home.clock.forward(15 if ends == "runs out" else 1)
     if ends == "runs out":
         assert await home.consent.cleanup_expired() == 1
     else:
         await home.consent.revoke_consent(ANA, "forget me")
         await home.consent.forgetting.finished()
-    assert not first_archive.exists() and second_archive.exists()
+    assert ANA not in home.filter.profiles and ANA in second.filter.profiles
 
     home.clock.forward(0.01)
     await home.talk(ANA)  # back again before the second process has looked
     monkeypatch.setenv("AGENT_OCCURRENCE_ID", "second")
     assert len(home.chat(ANA)) == 2, "the old chat is shown by neither of them"
     assert await second.consent.cleanup_expired() == 1
-    assert not second_archive.exists() and ANA not in second.filter.profiles
+    assert ANA not in second.filter.profiles
     assert len(home.notes_of(ANA)) == 3 and len(home.chat(ANA)) == 2, "what is new stays"
     assert await second.consent.cleanup_expired() == 0
     monkeypatch.delenv("AGENT_OCCURRENCE_ID")
@@ -949,9 +864,8 @@ def test_a_short_id_does_not_reach_into_the_notes_of_others() -> None:
 def _stored_rows() -> Dict[str, str]:
     """Every row in the store by id, with what it is about."""
     found = {}
-    for page in rows._correlation_pages({}):
-        for row in page:
-            found[row["correlation_id"]] = json.dumps(row.get("request_data"))
+    for row in rows._correlation_rows({}):
+        found[row["correlation_id"]] = json.dumps(row.get("request_data"))
     return found
 
 
@@ -1199,21 +1113,8 @@ async def test_a_large_store_is_written_anew_only_for_somebody_who_asked(
         home.clock.forward(0.1)
 
 
-def test_the_size_is_that_of_the_database_file(test_db: str) -> None:
-    assert forgetting_module._store_size() == Path(test_db).stat().st_size > 0
-
-
-def test_postgres_is_left_to_its_own_vacuum(test_db: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    from ciris_engine.logic.persistence.models import graph
-
-    asked: List[object] = []
-    monkeypatch.setattr(graph, "_engine", type("E", (), {"maintain": lambda self, force: asked.append(force)})())
-    monkeypatch.setattr(graph, "_engine_dsn", "postgresql://u:p@h/db")
-    forgetting_module.empty_the_side_log(True)
-    assert asked == []
-    monkeypatch.setattr(graph, "_engine_dsn", "sqlite:///x.db")
-    forgetting_module.empty_the_side_log(True)
-    assert asked == [True]
+def test_the_size_is_that_of_the_store(test_db: str) -> None:
+    assert forgetting_module._store_size() == store_size(test_db) > 0
 
 
 @pytest.mark.asyncio

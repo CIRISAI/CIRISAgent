@@ -400,6 +400,7 @@ from tests.fixtures.runtime_control import (  # noqa: E402
     mock_step_result_perform_dmas,
     single_step_control_response,
 )
+from tests.fixtures.second_try import pytest_runtest_logreport  # noqa: E402, F401
 from tests.fixtures.settings_file import nobodys_settings_change, own_home  # noqa: E402, F401
 
 
@@ -484,6 +485,15 @@ def pytest_runtest_setup(item):  # noqa: ARG001
 
 
 @pytest.fixture(autouse=True)
+def _a_finished_setup_stays_in_the_test(monkeypatch):
+    """That a setup has finished is one flag for the whole process (CIRISAgent#1195): left set, it would keep
+    CIRIS_FORCE_FIRST_RUN from forcing a first run in every later test of the worker."""
+    from ciris_engine.logic.setup import first_run
+
+    monkeypatch.setattr(first_run, "_FORCED_FIRST_RUN_OVER", False)
+
+
+@pytest.fixture(autouse=True)
 def _a_shutdown_request_stays_in_the_test():
     """A shutdown request is one flag for the whole process. A test that asks for one and does not clear it makes every
     later test in its worker read "shutdown requested". 3.1.0's release run failed on that: a paused processor rightly
@@ -501,12 +511,15 @@ def _owner_stop_records_stay_in_the_test(monkeypatch, tmp_path_factory):
     an agent must never leave one in a real home (the next start there would come up held), so both paths point
     into a directory of this test's own. A test that sets CIRIS_HOME itself and wants the real resolution patches
     these back."""
+    from ciris_engine.logic.persistence import standing
     from ciris_engine.logic.utils import agent_conditions, emergency_stop
 
     home = tmp_path_factory.mktemp("owner_stop")
     monkeypatch.setattr(emergency_stop, "emergency_stop_path", lambda: home / emergency_stop.EMERGENCY_STOP_FILENAME)
     monkeypatch.setattr(agent_conditions, "_revision_path", lambda: home / agent_conditions.REVISION_FILENAME)
     monkeypatch.setattr(emergency_stop, "_unrecorded_stop", None)
+    # No store: a mock one cannot be read, and what cannot be read holds the agent. test_standing.py has real ones.
+    monkeypatch.setattr(standing, "_store", lambda: None)
     monkeypatch.setattr(emergency_stop, "_hold_hooks", [])
     monkeypatch.setattr(agent_conditions, "_first_seen", {})
     yield
@@ -609,8 +622,14 @@ def clear_asyncio_module_state():
        - reasoning_event_stream._sequence_number: int - Counter that should reset
        - reasoning_event_stream._recent_events: list - Buffer that should clear
 
+    3. error_emitter:
+       - _error_callback - the one callback an API adapter registers in start()
+       - _last_emit_times - when each kind of error was last shown (one every five seconds)
+
     Without this cleanup, asyncio primitives created in one test's event loop persist
-    and cause RuntimeError when accessed from a different test's event loop.
+    and cause RuntimeError when accessed from a different test's event loop. And a callback
+    left by a test that started an API adapter is called by every later LLM failure in the
+    worker: it logged two errors of its own into tests/test_llm_bus.py, which counts them.
     """
 
     def _clear_state():
@@ -630,6 +649,15 @@ def clear_asyncio_module_state():
             reasoning_event_stream._subscribers.clear()
             reasoning_event_stream._sequence_number = 0
             reasoning_event_stream._recent_events.clear()
+        except ImportError:
+            pass  # Module not yet available during collection
+
+        # Clear the error emitter's callback and its rate limits
+        try:
+            from ciris_engine.logic.utils import error_emitter
+
+            error_emitter.clear_error_callback()
+            error_emitter._last_emit_times.clear()
         except ImportError:
             pass  # Module not yet available during collection
 

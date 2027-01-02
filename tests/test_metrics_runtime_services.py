@@ -172,7 +172,7 @@ async def task_scheduler_service(mock_time_service):
     no longer imported by the migrated module. Tests below assert on
     in-memory counters, so the DB layer is transparent.
     """
-    service = TaskSchedulerService(db_path=":memory:", time_service=mock_time_service, check_interval_seconds=60)
+    service = TaskSchedulerService(time_service=mock_time_service, check_interval_seconds=60)
     if True:
 
         # Simulate some activity

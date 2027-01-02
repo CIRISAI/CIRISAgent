@@ -19,6 +19,10 @@
 >   was applied to, and unexpired grants should be looked at when a spender returns.
 > - The issuance side is unchanged and still works: the `propose_budget` tool, the WA-signed grant
 >   route, and the per-ticket ledger.
+>
+> **Status, 2027-01-01 (the owner's decision, CIRISAgent#1575):** the envelope stays. The agent ships
+> no wallet backed by its own key store; the envelope can be used through a third-party wallet, which
+> would be the spender the points above wait for.
 
 ---
 

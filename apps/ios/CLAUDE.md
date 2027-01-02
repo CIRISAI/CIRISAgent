@@ -286,8 +286,13 @@ iOS CI uses** — so the two repos' runtimes stay byte-identical; keep
 in `.github/actions/ios-sim-app/action.yml` (each side's note points at the
 other). No CIRISAgent-published asset is needed.
 `CIRISVerify.xcframework` and the server `_native.abi3.so` are committed, so they
-need no fetch. A fresh machine with network + an authenticated `gh` now fully
-self-preps for `pull`+Archive.
+need no fetch. A fresh machine with network + an authenticated `gh` is meant to
+prepare itself for `pull`+Archive.
+
+**From the command line that did not hold (CIRISAgent#1558).** On a fresh checkout
+`xcodebuild archive` failed until `python3 tools/prepare_ios_build.py` had been run
+by hand. Run it once before the first archive on a machine. Whether Archive in
+Xcode's own window has the same gap was not tried.
 
 ### For Simulator
 
@@ -314,6 +319,19 @@ xcrun simctl launch booted ai.ciris.mobile
 ```
 
 ### For Physical Device — CLI Build & Deploy (Preferred)
+
+**`rebuild_and_deploy.sh --device` asks what becomes of the app's home on the phone**
+(CIRISAgent#1558). Uninstalling the app deletes its home there: what the assistant
+remembers and the keys kept on the phone. The script used to uninstall without a word.
+It now needs one of two words and stops without either, before anything is built:
+
+```bash
+apps/ios/scripts/rebuild_and_deploy.sh --device --keep-home    # install over the app, its home stays
+apps/ios/scripts/rebuild_and_deploy.sh --device --erase-home   # uninstall first: the home on the phone is deleted
+```
+
+With `--keep-home`, raise the build number: the app unpacks its Python again only
+when that number changed (CIRISAgent#1434), so the phone would go on running the old one.
 
 CLI builds work with the developer account configured in Xcode (Team `MHX9MGJ62V`):
 

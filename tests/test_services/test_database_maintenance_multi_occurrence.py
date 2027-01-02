@@ -727,29 +727,6 @@ class TestMultiOccurrenceRaceConditionProtection:
         )
 
 
-class TestDialectAdapterInitialization:
-    """Test that dialect adapter is initialized correctly for database operations."""
-
-    async def test_cleanup_duplicate_temporal_edges_uses_correct_placeholders(
-        self,
-        clean_db,
-        database_maintenance_service,
-        mock_time_service,
-    ):
-        """Post-2.9.0 `_cleanup_duplicate_temporal_edges` is a no-op shim.
-
-        The v1.5.5 Postgres dedupe cleanup it targeted is no longer needed —
-        persist >=1.6.0 fixed the underlying edge_manager bug. The original
-        test inserted raw graph_nodes/graph_edges and asserted DELETE-based
-        cleanup; with the production method now a no-op (deliberate), the
-        test contract is reduced to verifying the call completes without
-        raising. The placeholder-mismatch regression it guarded against
-        is no longer reachable.
-        """
-        # Should not raise on either backend; the body is a debug log only.
-        await database_maintenance_service._cleanup_duplicate_temporal_edges()
-
-
 class TestConfigPreservationLogic:
     """Test the config preservation helper methods for runtime config cleanup."""
 

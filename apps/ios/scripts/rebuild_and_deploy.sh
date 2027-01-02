@@ -5,6 +5,8 @@
 #   ./rebuild_and_deploy.sh                # Full rebuild (prepare + zip + xcodegen + build + deploy)
 #   ./rebuild_and_deploy.sh --quick        # Quick: overlay source + zip + build + deploy (skip prepare_python_bundle)
 #   ./rebuild_and_deploy.sh --source-only  # Fastest: overlay source + zip + deploy (skip xcodebuild, hot-swap zip)
+#   ./rebuild_and_deploy.sh --device --keep-home   # A real phone: install over the app, its home stays
+#   ./rebuild_and_deploy.sh --device --erase-home  # A real phone: uninstall first. DELETES the app's home there
 #
 # This script:
 #   1. Overlays latest ciris_engine + ciris_verify source into Resources/
@@ -70,6 +72,27 @@ step() { echo -e "${BLUE}==> $1${NC}"; }
 ok()   { echo -e "${GREEN}  ✓ $1${NC}"; }
 warn() { echo -e "${YELLOW}  ⚠ $1${NC}"; }
 fail() { echo -e "${RED}  ✗ $1${NC}"; exit 1; }
+
+# --device puts the build on a real phone. Uninstalling the app first deletes its home on that phone: what the
+# assistant remembers and the keys kept there (CIRISAgent#1558). The script used to do that without a word.
+# The caller now says which of the two is wanted, and without a choice nothing is built or installed.
+#   --keep-home    install over the app; its home stays. The app unpacks its Python again only when the build
+#                  number changed (CIRISAgent#1434): raise it, or the phone goes on running the old Python.
+#   --erase-home   uninstall first: a clean app, and nothing of the old one is left on the phone.
+KEEP_HOME=false
+ERASE_HOME=false
+for _arg in "$@"; do
+    [ "$_arg" = "--keep-home" ] && KEEP_HOME=true
+    [ "$_arg" = "--erase-home" ] && ERASE_HOME=true
+done
+if $IS_DEVICE; then
+    if $KEEP_HOME && $ERASE_HOME; then
+        fail "--keep-home and --erase-home were both given. Nothing was built or installed."
+    fi
+    if ! $KEEP_HOME && ! $ERASE_HOME; then
+        fail "--device needs --keep-home (install over the app, its home stays) or --erase-home (uninstall first, which DELETES the app's home on the phone). Nothing was built or installed."
+    fi
+fi
 
 echo ""
 echo "================================================"
@@ -412,10 +435,17 @@ ok "Old app terminated"
 # Step 8: Install and launch
 step "Installing and launching..."
 if $IS_DEVICE; then
-    xcrun devicectl device uninstall app -d "$DEVICE_UUID" ai.ciris.mobile 2>/dev/null || true
-    sleep 1
+    if $ERASE_HOME; then
+        warn "Uninstalling first, as asked with --erase-home: the app's home on the phone is deleted"
+        xcrun devicectl device uninstall app -d "$DEVICE_UUID" ai.ciris.mobile 2>/dev/null || true
+        sleep 1
+    fi
     xcrun devicectl device install app -d "$DEVICE_UUID" "$APP_PATH" 2>&1 | tail -3
-    ok "App installed"
+    if $ERASE_HOME; then
+        ok "App installed"
+    else
+        ok "App installed over the old one; its home is kept"
+    fi
     sleep 1
     xcrun devicectl device process launch -d "$DEVICE_UUID" ai.ciris.mobile 2>&1 | tail -2
     ok "App launched"

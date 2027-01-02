@@ -197,7 +197,7 @@ class NavigationToolService:
     async def stop(self) -> None:  # NOSONAR - the tool service's interface is async
         self._running = False
 
-    async def is_healthy(self) -> bool:
+    async def is_healthy(self) -> bool:  # NOSONAR - the tool service's interface is async
         """Started, and not stopped. That a service outside doesn't answer is no fault of the agent's: the tools say it."""
         return self._running
 

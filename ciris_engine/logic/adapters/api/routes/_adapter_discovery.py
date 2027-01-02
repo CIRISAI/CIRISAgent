@@ -600,6 +600,9 @@ async def discover_adapters(
     user_adapters = await discover_user_adapters(filter_by_platform, skip_adapters)
     adapters.extend(user_adapters)
 
+    # By name. A folder's listing has no order of its own, and an app that draws the list as it comes showed another
+    # order at every start (CIRISClient#752).
+    adapters.sort(key=lambda adapter: adapter.module_id.lower())
     return adapters
 
 

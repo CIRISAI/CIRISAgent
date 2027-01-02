@@ -117,9 +117,7 @@ class TestSetupBasicLogging:
         setup_basic_logging(
             logger_instance=clean_logger, log_dir=log_dir, time_service=mock_time_service, enable_incident_capture=True
         )
-        mock_add_incident.assert_called_once_with(
-            clean_logger, log_dir=log_dir, time_service=mock_time_service, graph_audit_service=None
-        )
+        mock_add_incident.assert_called_once_with(clean_logger, log_dir=log_dir, time_service=mock_time_service)
 
     def test_sets_library_log_levels(self, mock_get_env, mock_add_incident):
         setup_basic_logging(log_to_file=False, enable_incident_capture=False)

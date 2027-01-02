@@ -1746,7 +1746,7 @@ class StreamingVerificationModule:
         # THIS task's prompts only. The stream is shared, and a thought left in
         # flight by an earlier (English) test streams its prompts here too; taking
         # whichever arrived first read a localized agent as "NOT localized to am"
-        # on slower backends (2.18.0, PostgreSQL only, intermittently). Thought
+        # on slower machines (2.18.0, intermittently). Thought
         # ids carry their task's 8-char prefix: th_seed_<task8>_..., th_followup_<task8>_...
         own_prefix = f"_{own_task[:8]}_" if own_task else None
 

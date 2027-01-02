@@ -5,6 +5,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
+
 
 @pytest.fixture(autouse=True)
 def clear_ciris_adapter_env():
@@ -15,174 +17,67 @@ def clear_ciris_adapter_env():
         os.environ["CIRIS_ADAPTER"] = old_value
 
 
+def _starting(
+    identity: MagicMock, first_run: bool = False, update: bool = False, named: str | None = None
+) -> MagicMock:
+    """A runtime about to take the step, with this identity manager."""
+    runtime = MagicMock(_identity_update=update, _template_name=named, _create_startup_node=AsyncMock())
+    runtime._first_run_this_boot.return_value = first_run
+    runtime._ensure_config.return_value.default_template = "config_template"
+    runtime.identity_manager = identity
+    return runtime
+
+
+def _identity_manager(refreshed: bool = True) -> MagicMock:
+    return MagicMock(
+        initialize_identity=AsyncMock(return_value=MagicMock(agent_id="test_agent")),
+        refresh_identity_from_template=AsyncMock(return_value=refreshed),
+        verify_identity_integrity=AsyncMock(return_value=True),
+    )
+
+
+async def _initialize_identity(runtime: MagicMock) -> None:
+    with patch("ciris_engine.logic.runtime.ciris_runtime.IdentityManager", return_value=runtime.identity_manager):
+        await CIRISRuntime._initialize_identity(runtime)
+
+
 class TestInitializeIdentity:
-    """Tests for the initialize_identity function."""
+    """The start with `--identity-update` and without it."""
 
     @pytest.mark.asyncio
-    async def test_initialize_identity_with_identity_update_flag(self) -> None:
-        """Test that identity refresh is called when _identity_update is True."""
-        from ciris_engine.logic.runtime.initialization_steps import initialize_identity
-
-        runtime = MagicMock()
-        runtime.essential_config = MagicMock()
-        runtime.essential_config.default_template = "config_default"
-        runtime.time_service = MagicMock()
-        runtime._identity_update = True
-        runtime._template_name = "scout"
-
-        mock_identity_manager = MagicMock()
-        mock_identity = MagicMock()
-        mock_identity.agent_id = "test_agent"
-        mock_identity_manager.initialize_identity = AsyncMock(return_value=mock_identity)
-        mock_identity_manager.refresh_identity_from_template = AsyncMock(return_value=True)
-        mock_identity_manager.agent_identity = mock_identity
-
-        with patch(
-            "ciris_engine.logic.runtime.identity_manager.IdentityManager",
-            return_value=mock_identity_manager,
-        ), patch(
-            "ciris_engine.logic.setup.first_run.is_first_run",
-            return_value=False,
-        ):
-            runtime._create_startup_node = AsyncMock()
-
-            await initialize_identity(runtime)
-
-            # Verify refresh was called with correct template
-            mock_identity_manager.refresh_identity_from_template.assert_called_once_with(
-                template_name="scout",
-                updated_by="admin",
-            )
+    @pytest.mark.parametrize("named, used", [("scout", "scout"), (None, "config_template")])
+    async def test_the_identity_is_refreshed_from_the_template_when_asked(self, named: str | None, used: str) -> None:
+        identity = _identity_manager()
+        await _initialize_identity(_starting(identity, update=True, named=named))
+        identity.refresh_identity_from_template.assert_called_once_with(template_name=used, updated_by="admin")
 
     @pytest.mark.asyncio
-    async def test_initialize_identity_without_identity_update_flag(self) -> None:
-        """Test that identity refresh is NOT called when _identity_update is False."""
-        from ciris_engine.logic.runtime.initialization_steps import initialize_identity
-
-        runtime = MagicMock()
-        runtime.essential_config = MagicMock()
-        runtime.time_service = MagicMock()
-        runtime._identity_update = False
-        runtime._template_name = None
-
-        mock_identity_manager = MagicMock()
-        mock_identity = MagicMock()
-        mock_identity.agent_id = "test_agent"
-        mock_identity_manager.initialize_identity = AsyncMock(return_value=mock_identity)
-        mock_identity_manager.refresh_identity_from_template = AsyncMock(return_value=True)
-
-        with patch(
-            "ciris_engine.logic.runtime.identity_manager.IdentityManager",
-            return_value=mock_identity_manager,
-        ), patch(
-            "ciris_engine.logic.setup.first_run.is_first_run",
-            return_value=False,
-        ):
-            runtime._create_startup_node = AsyncMock()
-
-            await initialize_identity(runtime)
-
-            # Verify refresh was NOT called
-            mock_identity_manager.refresh_identity_from_template.assert_not_called()
+    async def test_and_left_alone_when_not(self) -> None:
+        identity = _identity_manager()
+        runtime = _starting(identity)
+        await _initialize_identity(runtime)
+        identity.refresh_identity_from_template.assert_not_called()
+        runtime._create_startup_node.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_initialize_identity_template_fallback_to_config(self) -> None:
-        """Test that template_name falls back to config.default_template."""
-        from ciris_engine.logic.runtime.initialization_steps import initialize_identity
-
-        runtime = MagicMock()
-        runtime.essential_config = MagicMock()
-        runtime.essential_config.default_template = "config_template"
-        runtime.time_service = MagicMock()
-        runtime._identity_update = True
-        runtime._template_name = None  # Not set via CLI
-
-        mock_identity_manager = MagicMock()
-        mock_identity = MagicMock()
-        mock_identity.agent_id = "test_agent"
-        mock_identity_manager.initialize_identity = AsyncMock(return_value=mock_identity)
-        mock_identity_manager.refresh_identity_from_template = AsyncMock(return_value=True)
-        mock_identity_manager.agent_identity = mock_identity
-
-        with patch(
-            "ciris_engine.logic.runtime.identity_manager.IdentityManager",
-            return_value=mock_identity_manager,
-        ), patch(
-            "ciris_engine.logic.setup.first_run.is_first_run",
-            return_value=False,
-        ):
-            runtime._create_startup_node = AsyncMock()
-
-            await initialize_identity(runtime)
-
-            # Verify refresh was called with config template
-            mock_identity_manager.refresh_identity_from_template.assert_called_once_with(
-                template_name="config_template",
-                updated_by="admin",
-            )
+    async def test_a_refresh_that_fails_ends_the_start(self) -> None:
+        with pytest.raises(RuntimeError, match="Identity update failed"):
+            await _initialize_identity(_starting(_identity_manager(refreshed=False), update=True))
 
     @pytest.mark.asyncio
-    async def test_initialize_identity_update_failure_raises(self) -> None:
-        """Test that identity update failure raises RuntimeError."""
-        from ciris_engine.logic.runtime.initialization_steps import initialize_identity
-
-        runtime = MagicMock()
-        runtime.essential_config = MagicMock()
-        runtime.essential_config.default_template = "default"
-        runtime.time_service = MagicMock()
-        runtime._identity_update = True
-        runtime._template_name = "scout"
-
-        mock_identity_manager = MagicMock()
-        mock_identity = MagicMock()
-        mock_identity.agent_id = "test_agent"
-        mock_identity_manager.initialize_identity = AsyncMock(return_value=mock_identity)
-        mock_identity_manager.refresh_identity_from_template = AsyncMock(return_value=False)
-
-        with patch(
-            "ciris_engine.logic.runtime.identity_manager.IdentityManager",
-            return_value=mock_identity_manager,
-        ), patch(
-            "ciris_engine.logic.setup.first_run.is_first_run",
-            return_value=False,
-        ):
-            with pytest.raises(RuntimeError, match="Identity update failed"):
-                await initialize_identity(runtime)
+    async def test_before_the_setup_there_is_no_identity_yet(self) -> None:
+        identity = _identity_manager()
+        runtime = _starting(identity, first_run=True)
+        await _initialize_identity(runtime)
+        identity.initialize_identity.assert_not_called()
+        assert await CIRISRuntime._verify_identity_integrity(runtime) is True
+        identity.verify_identity_integrity.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_initialize_identity_skips_in_first_run_mode(self) -> None:
-        """Test that identity seeding is skipped in first-run mode."""
-        from ciris_engine.logic.runtime.initialization_steps import initialize_identity
-
-        runtime = MagicMock()
-        runtime.essential_config = MagicMock()
-        runtime.time_service = MagicMock()
-
-        mock_identity_manager = MagicMock()
-
-        with patch(
-            "ciris_engine.logic.runtime.identity_manager.IdentityManager",
-            return_value=mock_identity_manager,
-        ), patch(
-            "ciris_engine.logic.setup.first_run.is_first_run",
-            return_value=True,
-        ):
-            await initialize_identity(runtime)
-
-            # Verify identity was NOT initialized (first-run mode skips seeding)
-            mock_identity_manager.initialize_identity.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_initialize_identity_no_time_service_raises(self) -> None:
-        """Test that missing TimeService raises RuntimeError."""
-        from ciris_engine.logic.runtime.initialization_steps import initialize_identity
-
-        runtime = MagicMock()
-        runtime.essential_config = MagicMock()
-        runtime.time_service = None
-
-        with pytest.raises(RuntimeError, match="TimeService not available"):
-            await initialize_identity(runtime)
+    async def test_without_an_identity_manager_the_check_fails(self) -> None:
+        runtime = _starting(_identity_manager())
+        runtime.identity_manager = None
+        assert await CIRISRuntime._verify_identity_integrity(runtime) is False
 
 
 class TestLoadSavedAdaptersFromGraph:
@@ -476,36 +371,3 @@ class TestLoadSavedAdaptersFromGraph:
 
         # Cleanup
         os.environ.pop("CIRIS_LENS_ENDPOINT", None)
-
-
-class TestVerifyIdentityIntegrity:
-    """Tests for the verify_identity_integrity function."""
-
-    @pytest.mark.asyncio
-    async def test_verify_identity_integrity_first_run_mode(self) -> None:
-        """Test that verification passes in first-run mode without seeding."""
-        from ciris_engine.logic.runtime.initialization_steps import verify_identity_integrity
-
-        runtime = MagicMock()
-        runtime.identity_manager = MagicMock()
-
-        with patch(
-            "ciris_engine.logic.setup.first_run.is_first_run",
-            return_value=True,
-        ):
-            result = await verify_identity_integrity(runtime)
-
-            assert result is True
-            runtime.identity_manager.verify_identity_integrity.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_verify_identity_integrity_no_identity_manager(self) -> None:
-        """Test that verification fails without identity manager."""
-        from ciris_engine.logic.runtime.initialization_steps import verify_identity_integrity
-
-        runtime = MagicMock()
-        runtime.identity_manager = None
-
-        result = await verify_identity_integrity(runtime)
-
-        assert result is False

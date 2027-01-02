@@ -7,7 +7,6 @@ Handles the initialization of all core services.
 import json
 import logging
 import os
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import aiofiles
@@ -28,7 +27,6 @@ from ciris_engine.logic.config.llm_addresses import (
 )
 from ciris_engine.logic.config.llm_budget import classify_provider, primary_provider_declaration, resolve_budget
 from ciris_engine.logic.persistence import get_sqlite_db_full_path
-from ciris_engine.logic.persistence.stores.carried_accounts import switch_off_carried_accounts
 from ciris_engine.logic.registries.base import Priority, ServiceRegistry
 
 # Removed AuditSinkManager - audit is consolidated, no sink needed
@@ -36,8 +34,6 @@ from ciris_engine.logic.runtime.llm_order import put_in_order
 from ciris_engine.logic.runtime.startup_logging import (
     FIRST_RUN_SERVICES,
     RESUME_SERVICES,
-    SERVICE_NAMES,
-    TOTAL_CORE_SERVICES,
     _log_service_started,
     _set_service_phase,
 )
@@ -318,8 +314,6 @@ class ServiceInitializer:
         self.secrets_tool_service = CoreToolService(
             secrets_service=self.secrets_service,
             time_service=self.time_service,
-            # Don't pass db_path - let persistence layer use current config
-            # This allows runtime database switching (SQLite → PostgreSQL via CIRIS_DB_URL)
         )
         await self.secrets_tool_service.start()
         self._services_started_count += 1
@@ -457,10 +451,6 @@ class ServiceInitializer:
         await self.auth_service.start()
         self._services_started_count += 1
         _log_service_started(15, "AuthenticationService")
-
-        # Before the node starts: it takes a ROOT account for an owner, and agents 3.0.0 to 3.1.1 brought one along from
-        # a 2.x home. After the auth service, which has the store open.
-        switch_off_carried_accounts(self.essential_config)
 
         # Initialize WA authentication system with TimeService and AuthService
         # Use the main database path - WiseAuthority needs access to tasks table
@@ -726,13 +716,10 @@ class ServiceInitializer:
         # Initialize task scheduler service
         from ciris_engine.logic.services.lifecycle.scheduler import TaskSchedulerService
 
-        # Get the correct db path from our essential config
-        db_path = get_sqlite_db_full_path(self.essential_config)
         self.task_scheduler_service = TaskSchedulerService(
-            db_path=db_path,
             time_service=self.time_service,
-            # Beside the store, one file for each occurrence: they share a store and each keeps its own timers.
-            store_path=get_data_dir() / f"scheduled_tasks.{get_current_occurrence_id()}.json",
+            occurrence=get_current_occurrence_id(),
+            old_file=get_data_dir() / f"scheduled_tasks.{get_current_occurrence_id()}.json",
         )
         await self.task_scheduler_service.start()
         self._services_started_count += 1
@@ -740,26 +727,11 @@ class ServiceInitializer:
         if self.secrets_tool_service is not None:
             self.secrets_tool_service.reminders.scheduler = self.task_scheduler_service
 
-        # Initialize TSDB consolidation service BEFORE maintenance
-        # This ensures we consolidate any missed windows before maintenance runs
+        # The one that lets old measurements go
         from ciris_engine.logic.services.graph.tsdb_consolidation import TSDBConsolidationService
 
-        assert self.bus_manager is not None
         assert self.time_service is not None
-
-        # Get configuration from essential config
-        config = self.essential_config
-        graph_config = config.graph if hasattr(config, "graph") else None
-
-        # Get the correct db path from our essential config
-        db_path = get_sqlite_db_full_path(self.essential_config)
-        self.tsdb_consolidation_service = TSDBConsolidationService(
-            memory_bus=self.bus_manager.memory,  # Use memory bus, not direct service
-            time_service=self.time_service,  # Pass time service
-            consolidation_interval_hours=6,  # Fixed for calendar alignment
-            raw_retention_hours=graph_config.tsdb_raw_retention_hours if graph_config else 24,
-            db_path=db_path,
-        )
+        self.tsdb_consolidation_service = TSDBConsolidationService(time_service=self.time_service)
         await self.tsdb_consolidation_service.start()
         self._services_started_count += 1
         _log_service_started(11, "TSDBConsolidation")
@@ -769,26 +741,16 @@ class ServiceInitializer:
             service_type=ServiceType.TSDB_CONSOLIDATION,
             provider=self.tsdb_consolidation_service,
             priority=Priority.NORMAL,
-            capabilities=["consolidate_data", "get_summaries"],
-            metadata={"consolidation_interval": "6h", "type": "tsdb"},
+            capabilities=["delete_old_measurements"],
+            metadata={"type": "tsdb"},
         )
         logger.info("TSDBConsolidationService registered in ServiceRegistry")
 
-        # Initialize maintenance service AFTER consolidation
-        archive_dir_config = getattr(config, "data_archive_dir", "data_archive")
-        # Resolve relative paths to absolute (critical for Android where CWD is read-only)
-        archive_path = Path(archive_dir_config)
-        if not archive_path.is_absolute():
-            archive_path = get_data_dir() / archive_dir_config
-        archive_dir = str(archive_path)
-        archive_hours = getattr(config, "archive_older_than_hours", 24)
         assert self.time_service is not None
         assert self.config_service is not None
         assert self.bus_manager is not None
         self.maintenance_service = DatabaseMaintenanceService(
             time_service=self.time_service,
-            archive_dir_path=archive_dir,
-            archive_older_than_hours=archive_hours,
             config_service=self.config_service,
             bus_manager=self.bus_manager,
         )
@@ -845,7 +807,6 @@ class ServiceInitializer:
             # What else holds something about a person, so that it is forgotten with them.
             filter_service=self.adaptive_filter_service,
             secrets_service=self.secrets_service,
-            archive_dir=archive_path,
         )
         await self.consent_service.start()
         self.bus_manager.consent_service = self.consent_service
@@ -1603,38 +1564,12 @@ class ServiceInitializer:
             logger.warning(f"Failed to load persisted runtime LLM providers: {e}")
 
     async def _initialize_audit_services(self, config: Any, agent_id: str) -> None:
-        """Initialize the consolidated audit service with three storage backends.
-
-        The single GraphAuditService writes to three places:
-        1. SQLite hash chain database (cryptographic integrity)
-        2. Graph memory via MemoryBus (primary storage, searchable)
-        3. File export (optional, for compliance)
-        """
-        # Initialize the consolidated GraphAuditService
-        logger.info("Initializing consolidated GraphAuditService...")
-
-        # The GraphAuditService combines all audit functionality:
-        # - Graph-based storage (primary)
-        # - Optional file export for compliance
-        # - Cryptographic hash chain for integrity
-        # - Time-series capabilities built-in
-        # Use config accessor for audit configuration
-        assert self.config_accessor is not None
-        audit_db_path = await self.config_accessor.get_path("database.audit_db", Path("data/ciris_audit.db"))
-        retention_days = await self.config_accessor.get_int("security.audit_retention_days", 90)
-
+        """Start the audit service, and the one that looks for patterns in the errors of this run."""
         from ciris_engine.logic.services.graph.audit_service import GraphAuditService
 
-        # Use platform-aware path for audit log export (critical for Android)
-        audit_export_path = get_data_dir() / "audit_logs.jsonl"
         graph_audit = GraphAuditService(
             memory_bus=None,  # Will be set via service registry
             time_service=self.time_service,
-            export_path=str(audit_export_path),  # Platform-aware audit log path
-            export_format="jsonl",
-            enable_hash_chain=True,
-            db_path=str(audit_db_path),
-            retention_days=retention_days,
         )
         # Runtime will be set later when available
         # Attach service registry using protocol pattern
@@ -1651,12 +1586,6 @@ class ServiceInitializer:
             self.bus_manager.audit_service = self.audit_service
             logger.info(f"Updated BusManager with audit_service: {self.audit_service}")
 
-        # Inject graph audit service into incident capture handlers
-        from ciris_engine.logic.utils.incident_capture_handler import inject_graph_audit_service_to_handlers
-
-        updated_handlers = inject_graph_audit_service_to_handlers(self.audit_service)
-        logger.info(f"Injected graph audit service into {updated_handlers} incident capture handler(s)")
-
         # Refusals the constitutional halt makes outside the act gate are audited here.
         from ciris_engine.logic.utils.halt_latch import bind_refusal_audit
 
@@ -1665,7 +1594,7 @@ class ServiceInitializer:
         # Audit sink manager removed - GraphAuditService handles its own lifecycle
         logger.info("GraphAuditService handles its own retention and cleanup")
 
-        # Initialize incident management service (processes audit events as incidents)
+        # Looks for patterns in the errors of this run
         from ciris_engine.logic.services.graph.incident_service import IncidentManagementService
 
         assert self.bus_manager is not None

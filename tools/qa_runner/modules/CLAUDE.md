@@ -80,7 +80,6 @@ python3 -m tools.qa_runner <module> --no-auto-start # use existing server
 | `setup_e2e` | `setup_e2e_tests.py` | End-to-end setup wizard flow |
 | `licensed_agent` | `licensed_agent_tests.py` | Licensed agent device auth (RFC 8628) |
 | `identity_update` | `identity_update_tests.py` | Identity update integration |
-| `multi_occurrence` | `multi_occurrence_tests.py` | Multi-occurrence horizontal scaling |
 | `cirisnode` | `cirisnode_tests.py` | CIRISNode deferral routing, trace forwarding |
 
 ### Billing

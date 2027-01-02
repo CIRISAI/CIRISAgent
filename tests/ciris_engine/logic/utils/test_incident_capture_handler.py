@@ -1,24 +1,19 @@
-import asyncio
 import logging
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import timedelta
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
 from ciris_engine.logic.utils.incident_capture_handler import (
+    MOST_INCIDENTS,
     IncidentCaptureHandler,
     _cleanup_old_incident_logs,
     add_incident_capture_handler,
-    inject_graph_audit_service_to_handlers,
 )
-from ciris_engine.schemas.services.graph.incident import IncidentNode, IncidentSeverity, IncidentStatus
-from ciris_engine.schemas.services.graph_core import GraphScope, NodeType
-from ciris_engine.schemas.services.operations import MemoryOpResult, MemoryOpStatus
+from ciris_engine.schemas.services.graph.incident import IncidentSeverity, IncidentStatus
 
 # Use centralized fixtures from conftest.py files
 
@@ -95,123 +90,41 @@ class TestIncidentCaptureHandler:
             assert "Exception Traceback:" in content
             assert "ValueError: Test exception" in content
 
-    @pytest.mark.asyncio
-    async def test_save_incident_to_graph(self, mock_time_service, mock_graph_audit_service):
-        """D1-full: _save_incident_to_graph routes to engine.incident_record."""
-        from unittest.mock import MagicMock, patch
-
-        mock_engine = MagicMock()
-        handler = IncidentCaptureHandler(time_service=mock_time_service, graph_audit_service=mock_graph_audit_service)
-
-        record = logging.LogRecord("test.component", logging.ERROR, "test.py", 123, "Graph save test", (), None)
-        record.correlation_id = "corr-123"
-        record.task_id = "task-456"
-
-        with patch(
-            "ciris_engine.logic.persistence.models.graph.get_persist_engine",
-            return_value=mock_engine,
-        ):
-            await handler._save_incident_to_graph(record)
-
-        mock_engine.incident_record.assert_called_once()
-        payload_json = mock_engine.incident_record.call_args.args[0]
-        import json as _json
-
-        payload = _json.loads(payload_json)
-
-        # severity error from logging.ERROR (HIGH → "error" per persist enum)
-        assert payload["severity"] == "error"
-        assert payload["description"] == "Graph save test"
-        assert payload["title"] == "Graph save test"
-        assert payload["source_component"] == "test.component"
-        # correlation_keys carries the per-record extras
-        assert "corr:corr-123" in payload["correlation_keys"]
-        assert "task:task-456" in payload["correlation_keys"]
-        assert payload["state"] == "open"
-        assert payload["occurrences"] == 1
-
-    @pytest.mark.asyncio
-    async def test_save_incident_to_graph_persist_unavailable(
-        self, mock_time_service, mock_graph_audit_service, caplog
-    ):
-        """When persist isn't wired, the handler drops silently (file is the safety net)."""
-        from unittest.mock import patch
-
-        handler = IncidentCaptureHandler(time_service=mock_time_service, graph_audit_service=mock_graph_audit_service)
-
-        record = logging.LogRecord("test.fail", logging.WARNING, "fail.py", 10, "Pre-bootstrap warn", (), None)
-
-        with patch(
-            "ciris_engine.logic.persistence.models.graph.get_persist_engine",
-            return_value=None,
-        ):
-            with caplog.at_level(logging.ERROR):
-                await handler._save_incident_to_graph(record)
-                # No error log — silent drop, not a failure
-                assert "Failed to save incident to persist" not in caplog.text
-
-    @pytest.mark.asyncio
-    async def test_save_incident_to_graph_persist_raises(
-        self, mock_time_service, mock_graph_audit_service, caplog
-    ):
-        """If engine.incident_record raises, the handler logs + swallows."""
-        from unittest.mock import MagicMock, patch
-
-        mock_engine = MagicMock()
-        mock_engine.incident_record.side_effect = RuntimeError("persist exploded")
-        handler = IncidentCaptureHandler(time_service=mock_time_service, graph_audit_service=mock_graph_audit_service)
-
-        record = logging.LogRecord("test.nombus", logging.CRITICAL, "nombus.py", 20, "Critical", (), None)
-
-        with patch(
-            "ciris_engine.logic.persistence.models.graph.get_persist_engine",
-            return_value=mock_engine,
-        ):
-            with caplog.at_level(logging.ERROR):
-                await handler._save_incident_to_graph(record)
-                assert "Failed to save incident to persist: persist exploded" in caplog.text
-
-    def test_map_log_level_to_severity(self, mock_time_service):
-        handler = IncidentCaptureHandler(time_service=mock_time_service)
-        assert handler._map_log_level_to_severity(logging.CRITICAL) == IncidentSeverity.CRITICAL
-        assert handler._map_log_level_to_severity(logging.ERROR) == IncidentSeverity.HIGH
-        assert handler._map_log_level_to_severity(logging.WARNING) == IncidentSeverity.MEDIUM
-        assert handler._map_log_level_to_severity(logging.INFO) == IncidentSeverity.LOW
-
-    def test_calculate_urgency(self, mock_time_service):
-        handler = IncidentCaptureHandler(time_service=mock_time_service)
-        assert handler._calculate_urgency(IncidentSeverity.CRITICAL) == "IMMEDIATE"
-        assert handler._calculate_urgency(IncidentSeverity.HIGH) == "HIGH"
-        assert handler._calculate_urgency(IncidentSeverity.MEDIUM) == "MEDIUM"
-        assert handler._calculate_urgency(IncidentSeverity.LOW) == "LOW"
-
-    @patch("asyncio.get_running_loop")
-    def test_set_graph_audit_service_with_pending_incidents(
-        self, mock_get_loop, log_dir, mock_time_service, mock_graph_audit_service
-    ):
+    def test_the_errors_of_this_run_are_kept_and_warnings_are_not(self, log_dir, mock_time_service):
         handler = IncidentCaptureHandler(log_dir=str(log_dir), time_service=mock_time_service)
+        try:
+            raise ValueError("no such row")
+        except ValueError:
+            error = logging.LogRecord(
+                "a.part", logging.ERROR, "/x/file.py", 30, "it broke: %s", ("here",), sys.exc_info()
+            )
+        error.thought_id, error.correlation_id = "th_1", "c_1"
+        handler.emit(logging.LogRecord("a.part", logging.WARNING, "/x/file.py", 10, "only a warning", (), None))
+        handler.emit(error)
+        handler.emit(logging.LogRecord("b.part", logging.CRITICAL, "/x/other.py", 7, "", (), None))
 
-        # Create a mock loop that properly closes coroutines passed to create_task
-        mock_loop = MagicMock()
+        worst, kept = handler.incidents(since=mock_time_service.now())
+        assert (kept.severity, kept.urgency, kept.status) == (IncidentSeverity.HIGH, "HIGH", IncidentStatus.OPEN)
+        assert (kept.description, kept.source_component) == ("it broke: here", "a.part"), "without the trace in it"
+        assert (kept.exception_type, kept.filename, kept.line_number) == ("ValueError", "file.py", 30)
+        assert "ValueError: no such row" in str(kept.stack_trace)
+        assert (kept.thought_id, kept.correlation_id, kept.task_id) == ("th_1", "c_1", None)
+        assert (worst.severity, worst.urgency) == (IncidentSeverity.CRITICAL, "IMMEDIATE")
+        assert worst.description == "CRITICAL: b.part", "one that says nothing is named"
+        assert handler.captured == 2
+        assert handler.incidents(since=mock_time_service.now() + timedelta(seconds=1)) == []
 
-        def create_task_side_effect(coro):
-            # Close the coroutine to prevent "never awaited" warning
-            coro.close()
-            return MagicMock()
-
-        mock_loop.create_task.side_effect = create_task_side_effect
-        mock_get_loop.return_value = mock_loop
-
-        # Manually add pending incidents (as the code doesn't do this itself)
-        record1 = logging.LogRecord("pending", logging.WARNING, "p.py", 1, "pending 1", (), None)
-        record2 = logging.LogRecord("pending", logging.ERROR, "p.py", 2, "pending 2", (), None)
-        handler._pending_incidents = [record1, record2]
-
-        handler.set_graph_audit_service(mock_graph_audit_service)
-
-        assert handler._graph_audit_service == mock_graph_audit_service
-        assert mock_loop.create_task.call_count == 2
-        assert len(handler._pending_incidents) == 0
+    def test_a_fault_in_a_loop_fills_no_memory_and_a_key_in_it_is_hidden(self, log_dir, mock_time_service):
+        handler = IncidentCaptureHandler(log_dir=str(log_dir), time_service=mock_time_service)
+        key = "sk-" + "proj-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0"
+        for n in range(MOST_INCIDENTS + 20):
+            handler.emit(
+                logging.LogRecord("loop", logging.ERROR, "f.py", 1, f"{n} refused {key} " + "x" * 9000, (), None)
+            )
+        kept = handler.incidents(since=mock_time_service.now())
+        assert (len(kept), handler.captured) == (MOST_INCIDENTS, MOST_INCIDENTS + 20)
+        assert kept[0].description.startswith(f"{MOST_INCIDENTS + 19} refused"), "the newest are kept"
+        assert all(key not in incident.description and len(incident.description) <= 4000 for incident in kept)
 
 
 class TestHelperFunctions:
@@ -239,58 +152,6 @@ class TestHelperFunctions:
 
         assert len(specific_logger.handlers) == num_initial_handlers + 1
         assert handler in specific_logger.handlers
-
-    @pytest.mark.xdist_group(name="incident_handler_injection")
-    def test_inject_graph_audit_service(
-        self,
-        root_logger,
-        specific_logger,
-        log_dir,
-        mock_time_service,
-        mock_graph_audit_service,
-        clean_all_incident_handlers,
-    ):
-        # Add handlers to multiple loggers
-        handler1 = add_incident_capture_handler(
-            logger_instance=root_logger, log_dir=str(log_dir), time_service=mock_time_service, filename_prefix="root"
-        )
-        handler2 = add_incident_capture_handler(
-            logger_instance=specific_logger,
-            log_dir=str(log_dir),
-            time_service=mock_time_service,
-            filename_prefix="specific",
-        )
-
-        # Add a non-incident handler to ensure it's skipped
-        non_incident_handler = logging.StreamHandler()
-        root_logger.addHandler(non_incident_handler)
-
-        updated_count = inject_graph_audit_service_to_handlers(mock_graph_audit_service)
-
-        assert updated_count == 2
-        assert handler1._graph_audit_service == mock_graph_audit_service
-        assert handler2._graph_audit_service == mock_graph_audit_service
-
-    @pytest.mark.xdist_group(name="incident_handler_injection")
-    def test_inject_graph_audit_service_no_handlers_found(
-        self, root_logger, mock_graph_audit_service, clean_logger_config, caplog, clean_all_incident_handlers
-    ):
-        # Ensure no IncidentCaptureHandlers exist
-        root_logger.handlers = [logging.StreamHandler()]
-
-        # Configure the specific logger to ensure caplog captures it
-        inject_logger = logging.getLogger("ciris_engine.logic.utils.incident_capture_handler")
-        inject_logger.setLevel(logging.WARNING)
-        inject_logger.propagate = True  # Ensure propagation to caplog
-
-        with caplog.at_level(logging.WARNING, logger="ciris_engine.logic.utils.incident_capture_handler"):
-            updated_count = inject_graph_audit_service_to_handlers(mock_graph_audit_service)
-
-        assert updated_count == 0
-        # The warning message should be captured (if not, the function still works correctly)
-        # This is more of a "nice to have" test rather than critical functionality
-        if caplog.records:
-            assert any("No IncidentCaptureHandler instances found" in record.message for record in caplog.records)
 
 
 class TestCleanupOldIncidentLogs:

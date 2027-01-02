@@ -6,11 +6,11 @@ temporary agreement that ran out, 14 days after the last message of its person, 
 Everything of theirs from before one fixed moment goes. That moment, ``forget_before``, is written into their agreement
 before anything is deleted, and ``forgotten_at`` when all of it is gone, so an agent that is stopped in between goes on
 with it at its next start. The end stands beside the agreement and not in it (``persistence/models/agreements.py``): an
-agent can run in several processes, each with an archive, keys and a filter of its own, and each forgets what it has.
+agent can run in several processes, each with keys and a filter of its own, and each forgets what it has.
 What they write after that moment is not touched: somebody who comes back starts from nothing.
 
 WHAT GOES: the node with their name, their settings, the notes made from what they said, their tasks with the thoughts
-about them, archived thoughts, their entry in the filter, keys they wrote into a message.
+about them, their entry in the filter, keys they wrote into a message.
 
 WHAT STAYS: the agreements and their history, the audit trail, moderation, tickets, traces, the account they sign in
 with, what they planned for later, and their own messages in rooms. A question of theirs that waits for a Wise Authority
@@ -24,7 +24,7 @@ was only told about. It can write ``user/Maria`` in its notes. She never wrote t
 IN SEVERAL PLACES (CIRISAgent#840): what the agent forgets of somebody in one place it forgets in all of them. So only
 the place where they wrote last decides that their 14 days are over. One that was off for a month has not heard that
 they went on writing elsewhere, and would delete them everywhere at its first sweep. The others hear its word and then
-forget what is their own: tasks, thoughts, archive, keys, chat. A withdrawal counts at once wherever it is heard.
+forget what is their own: tasks, thoughts, keys, chat. A withdrawal counts at once wherever it is heard.
 
 THE OLD CHAT is shown to nobody from ``forget_before`` on, neither to them nor to the model. Its rows are deleted with a
 store that has a call for it; until then the record says that they are owed, and which tasks they belong to.
@@ -33,12 +33,9 @@ store that has a call for it; until then the record says that they are owed, and
 import asyncio
 import json
 import logging
-import os
-import shutil
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import TYPE_CHECKING, Awaitable, Callable, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, Field
@@ -60,11 +57,11 @@ from ciris_engine.logic.persistence.models.graph import (
     get_graph_node,
     get_nodes_by_type,
     get_persist_engine,
-    on_postgres,
     store_file,
     walk_nodes_with_age,
 )
 from ciris_engine.logic.persistence.models.tasks import delete_task, get_task_by_id_any_occurrence, walk_tasks
+from ciris_engine.logic.persistence.store_size import store_size
 from ciris_engine.logic.secrets.in_chat import REFERENCE
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.agreement import NO_ONE_PERSON, TEMPORARY_TERM, Agreement
@@ -112,7 +109,7 @@ _NOT_THROUGH = frozenset({TaskStatus.PENDING, TaskStatus.ACTIVE, TaskStatus.DEFE
 #: Tasks that a message made. The others are the engine's own, the answer to an old question among them.
 _FROM_A_PERSON = (None, TaskOrigin.USER, TaskOrigin.WISE_AUTHORITY)
 
-#: Which tasks somebody's owed chat rows and archived thoughts belong to, a few hundred to a node: it has a largest size.
+#: Which tasks somebody's owed chat rows belong to, a few hundred to a node: it has a largest size.
 _OWED_PREFIX = "consent_owed/"
 _OWED_PER_NODE = 300
 
@@ -143,18 +140,17 @@ class Forgotten(BaseModel):
     people: int = Field(0, description="People of whom nothing is left that had to go")
     notes: int = Field(0, description="Nodes of the memory")
     tasks: int = Field(0, description="Tasks, each with its thoughts")
-    archived: int = Field(0, description="Archived thoughts")
     profiles: int = Field(0, description="Entries in the filter")
     keys: int = Field(0, description="Keys they had written into a message")
     chat_rows: int = Field(0, description="Rows of the old chat")
     unsure: int = Field(0, description="Nodes that name them beside others, or come from somebody else: left")
 
     def anything(self) -> bool:
-        return bool(self.notes or self.tasks or self.archived or self.profiles or self.keys or self.chat_rows)
+        return bool(self.notes or self.tasks or self.profiles or self.keys or self.chat_rows)
 
 
 class _Work(BaseModel):
-    """One run over what the store and the archive hold of the people who are due."""
+    """One run over what the store holds of the people who are due."""
 
     done: Forgotten = Field(default_factory=Forgotten)
     keys: Set[str] = Field(default_factory=set, description="References of keys in their texts")
@@ -269,15 +265,6 @@ class _Theirs:
                 beside_others = True
         return named, beside_others
 
-    def of_archived_thought(self, thought: JSONDict, person_of_task: Dict[str, str]) -> Optional[str]:
-        context = thought.get("context")
-        sender = context.get("verified_sender") if isinstance(context, dict) else None
-        sent_by = sender.get("user_id") if isinstance(sender, dict) else None
-        if isinstance(sent_by, str) and sent_by:
-            return sent_by if sent_by in self.people else None
-        by_task = person_of_task.get(str(thought.get("source_task_id") or ""))
-        return by_task or self.in_channel(str(thought.get("channel_id") or ""))
-
 
 class Forgetting:
     """Deletes what the agent keeps of people whose agreement has ended. Part of the consent service."""
@@ -291,7 +278,6 @@ class Forgetting:
         on_forgotten: Callable[[str, datetime], None],
         filter_service: Optional["AdaptiveFilterService"] = None,
         secrets_service: Optional["SecretsService"] = None,
-        archive_dir: Optional[Path] = None,
     ) -> None:
         """
         Args:
@@ -308,7 +294,6 @@ class Forgetting:
         self._on_forgotten = on_forgotten
         self._filter = filter_service
         self._secrets = secrets_service
-        self._archive_dir = archive_dir
         self._begun = False
         self._took_over = False
         self._begin_lock = asyncio.Lock()
@@ -537,7 +522,7 @@ class Forgetting:
         try:
             for person, before in due.items():
                 await asyncio.to_thread(self._begun_with, person, before)
-            if self._filter is None or self._secrets is None or self._archive_dir is None:
+            if self._filter is None or self._secrets is None:
                 # A route makes a consent service of its own when it is asked before the agent's services are up. It does
                 # not know every place, and what it left out would count as gone.
                 logger.warning("It is written down who is to be forgotten; the agent's own consent service does it")
@@ -568,13 +553,11 @@ class Forgetting:
             return Forgotten()
         done.people = len(due) - len(work.failed)
         logger.info(
-            "Forgotten: %d person(s), with %d note(s), %d task(s), %d archived thought(s), %d filter profile(s), "
-            "%d key(s), %d chat row(s). Left because they may be somebody else's: %d note(s). Not finished, and taken up "
-            "again: %d person(s).",
+            "Forgotten: %d person(s), with %d note(s), %d task(s), %d filter profile(s), %d key(s), %d chat row(s). Left "
+            "because they may be somebody else's: %d note(s). Not finished, and taken up again: %d person(s).",
             done.people,
             done.notes,
             done.tasks,
-            done.archived,
             done.profiles,
             done.keys,
             done.chat_rows,
@@ -602,7 +585,6 @@ class Forgetting:
         for _, task in tasks:
             work.keys.update(_references(task.description, task.updated_info_content))
         person_of_task = {**_owed_tasks(due)[0], **{task.task_id: person for person, task in tasks}}
-        self._delete_archived_thoughts(theirs, due, person_of_task, work)
         settled: Set[str] = set()
         if correlations.can_delete_correlations():
             rows = correlations.correlations_of(due, person_of_task)
@@ -616,7 +598,7 @@ class Forgetting:
         return work
 
     def _tasks_of(self, theirs: _Theirs, due: Dict[str, datetime]) -> List[Tuple[str, Task]]:
-        """Their tasks from before their moment, newest first."""
+        """Their tasks from before their moment, newest first: a child is made after its parent, and goes before it."""
         found: List[Tuple[str, Task]] = []
         for task in walk_tasks(created_before=max(due.values())):
             self._go_on()
@@ -624,7 +606,7 @@ class Forgetting:
             made = moment(task.created_at)
             if person is not None and made is not None and made < due[person]:
                 found.append((person, task))
-        return found
+        return sorted(found, key=lambda one: moment(one[1].created_at) or due[one[0]], reverse=True)
 
     def _delete_tasks(self, tasks: List[Tuple[str, Task]], work: _Work) -> None:
         for person, task in tasks:
@@ -658,36 +640,6 @@ class Forgetting:
         if isinstance(references, list):
             work.keys.update(str(reference).lower() for reference in references if reference)
         return True
-
-    def _delete_archived_thoughts(
-        self, theirs: _Theirs, due: Dict[str, datetime], person_of_task: Dict[str, str], work: _Work
-    ) -> None:
-        """Take their lines out of the archive. Everything else in it stays as it is, byte by byte."""
-        if self._archive_dir is None or not self._archive_dir.is_dir():
-            return
-        for path in sorted(self._archive_dir.glob("archive_thoughts_*.jsonl")):
-            self._go_on()
-            found: Set[str] = set(due)  # until it has been read, anybody's lines can be in it
-            try:
-                kept: List[str] = []
-                in_it: List[str] = []
-                with open(path, encoding="utf-8", errors="surrogateescape", newline="") as lines:
-                    for line in lines:
-                        thought = _json_object(line)
-                        person = theirs.of_archived_thought(thought, person_of_task) if thought else None
-                        made = moment(thought.get("created_at")) if thought and person else None
-                        if person is not None and (made is None or made < due[person]):
-                            in_it.append(person)
-                            work.keys.update(_references(line))
-                        else:
-                            kept.append(line)
-                found = set(in_it)
-                if in_it:
-                    _write_anew(path, kept)
-                    work.done.archived += len(in_it)
-            except OSError as e:  # on Windows somebody else can hold it open; the next hour tries it again
-                logger.warning("A file of the archive could not be read or replaced: %s", type(e).__name__)
-                work.failed.update(found)
 
     # ------------------------------------------------------------------
     # The old chat
@@ -823,22 +775,6 @@ def _named_after(node_id: str) -> List[str]:
     return [who for who in (name, name[len("api_") :] if name.startswith("api_") else "") if who]
 
 
-def _write_anew(path: Path, lines: List[str]) -> None:
-    """Replace a file by these lines of it: they are written beside it first, then the new file takes its place."""
-    if not lines:
-        path.unlink()
-        return
-    beside = path.with_suffix(".tmp")
-    try:
-        with open(beside, "w", encoding="utf-8", errors="surrogateescape", newline="") as file:
-            file.writelines(lines)
-        shutil.copymode(path, beside)
-        os.replace(beside, path)
-    except OSError:
-        beside.unlink(missing_ok=True)
-        raise
-
-
 def _names_of(person: str) -> List[str]:
     """What names this person where it stands alone."""
     return [f"user/{person}", f"api_{person}", *([person] if len(person) >= _TELLING_LENGTH else [])]
@@ -889,14 +825,13 @@ def _references(*texts: Optional[str]) -> Set[str]:
 
 
 def _store_size() -> int:
-    file = store_file()
-    return file.stat().st_size if file is not None and file.is_file() else 0
+    return store_size(store_file())
 
 
 def empty_the_side_log(asked_for: bool) -> None:
     engine = get_persist_engine()
-    if engine is None or on_postgres():
-        return  # PostgreSQL takes deleted rows out by itself
+    if engine is None:
+        return
     if not asked_for and _store_size() >= _SMALL_STORE:
         logger.info(
             "The side log is left to be overwritten by the next writes: the database is too large to write it anew"

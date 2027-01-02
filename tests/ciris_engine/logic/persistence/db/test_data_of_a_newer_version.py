@@ -10,9 +10,19 @@ FROM_THE_STORE = (
 )
 
 
+#: The words of the store of Persist 64.0.0, named by Persist on 2027-01-01 and held there by a test. What stands
+#: around them is made up.
+FROM_THE_NEW_STORE = "store: a newer version wrote this store (format 3, this version reads up to 2)"
+
+
 @pytest.mark.parametrize(
     "said, newer",
-    [(FROM_THE_STORE, True), ("migrations: migration: database is locked", False), ("disk I/O error", False)],
+    [
+        (FROM_THE_STORE, True),
+        (FROM_THE_NEW_STORE, True),
+        ("migrations: migration: database is locked", False),
+        ("disk I/O error", False),
+    ],
 )
 def test_the_start_says_that_the_data_is_newer_than_this_version(monkeypatch, tmp_path, said: str, newer: bool) -> None:
     def refuses(_db_path: str) -> None:

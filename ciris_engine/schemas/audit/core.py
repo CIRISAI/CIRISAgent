@@ -44,6 +44,15 @@ class AuditEventType(str, Enum):
     WALLET_SECURITY_EVENT = "wallet_security_event"
 
 
+def chain_kind(event: str) -> str:
+    """The kind the signed chain files an event under. Persist takes these 21 and no other; the event's own name
+    ("speak", "agent_stopped_by_owner") is in the entry's payload."""
+    for kind in (event, f"handler_action_{event}"):
+        if kind in {known.value for known in AuditEventType}:
+            return kind
+    return AuditEventType.SYSTEM_EVENT.value
+
+
 class EventOutcome(str, Enum):
     """Outcome of an audited event"""
 
@@ -140,6 +149,7 @@ class AuditQuery(BaseModel):
 
 __all__ = [
     "AuditEventType",
+    "chain_kind",
     "EventOutcome",
     "EventPayload",
     "AuditEvent",

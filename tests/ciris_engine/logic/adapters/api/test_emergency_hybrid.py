@@ -750,3 +750,68 @@ async def test_an_owner_stop_is_recorded_while_a_non_hold_stop_is_in_hand_and_af
     finally:
         emergency_stop._hold_hooks[:] = [h for h in emergency_stop._hold_hooks if h is not hook]
         emergency_stop.clear_emergency_stop()
+
+
+# ------------------------------------------------------------------- a device the owner added (CIRISAgent#1571)
+
+from ciris_engine.schemas.services.shutdown import EmergencyCommandType  # noqa: E402
+
+DEVICE = "owner-device-2"
+
+
+def _the_server_knows_the_owners_list(monkeypatch: pytest.MonkeyPatch, *live: str, readable: bool = True) -> None:
+    """What ``ciris_server.owner_key`` answers from the release after 0.7.13 on."""
+    import ciris_server
+
+    def owner_key(identity_ref: str) -> dict:
+        if not readable:
+            raise RuntimeError("the owner's list could not be read")
+        return {"owner": OWNER, "live": identity_ref in live}
+
+    monkeypatch.setattr(ciris_server, "owner_key", owner_key, raising=False)
+
+
+def test_a_device_the_owner_added_stops_and_resumes_the_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = _engine(OWNER, DEVICE)
+    _the_server_knows_the_owners_list(monkeypatch, OWNER, DEVICE)
+    emergency.verify_command(engine, _signed(engine, signer=DEVICE), now=NOW)
+    emergency.verify_command(engine, _signed(engine), now=NOW)  # the first key as before
+    resume = _resume(engine, signer=DEVICE, issued=NOW)
+    emergency.verify_command(engine, resume, now=NOW, expected=EmergencyCommandType.RESUME)
+
+
+def test_a_device_that_was_taken_off_the_list_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its key record is still held and its signature still verifies: the list is what says no."""
+    engine = _engine(OWNER, DEVICE)
+    _the_server_knows_the_owners_list(monkeypatch, OWNER)
+    assert _refusal(engine, _signed(engine, signer=DEVICE)).reason_id == Rid.SIGNER_NOT_OWNER
+    with pytest.raises(emergency.EmergencyRefused) as told:
+        resume = _resume(engine, signer=DEVICE, issued=NOW)
+        emergency.verify_command(engine, resume, now=NOW, expected=EmergencyCommandType.RESUME)
+    assert told.value.reason_id == Rid.SIGNER_NOT_OWNER
+
+
+def test_a_list_that_cannot_be_read_is_not_a_no(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner themselves is answered 503 then, not "you are not the owner"."""
+    engine = _engine(OWNER)
+    _the_server_knows_the_owners_list(monkeypatch, OWNER, readable=False)
+    refused = _refusal(engine, _signed(engine))
+    assert (refused.reason_id, refused.status) == (Rid.ENGINE_UNAVAILABLE, 503)
+
+
+def test_the_signature_is_checked_before_the_list_is_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key on the list does not make a changed command pass."""
+    engine = _engine(OWNER, DEVICE)
+    _the_server_knows_the_owners_list(monkeypatch, OWNER, DEVICE)
+    assert _refusal(engine, _signed(engine, signer=DEVICE, reason="other")).reason_id == Rid.BAD_SIGNATURE
+
+
+def test_a_server_without_the_call_knows_the_first_key_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ciris-server up to 0.7.13: as before, and a device the owner added is refused."""
+    import ciris_server
+
+    monkeypatch.delattr(ciris_server, "owner_key", raising=False)
+    engine = _engine(OWNER, DEVICE)
+    emergency.verify_command(engine, _signed(engine), now=NOW)
+    assert _refusal(engine, _signed(engine, signer=DEVICE)).reason_id == Rid.SIGNER_NOT_OWNER
+

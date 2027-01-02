@@ -15,11 +15,10 @@ import asyncio
 import os
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict
-from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
+from typing import Dict
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import pytest_asyncio
 
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.infrastructure.authentication import AuthenticationService
@@ -480,19 +479,15 @@ class TestDatabaseMaintenanceServiceMetrics(BaseMetricsTest):
         "cleanup_runs",
         "records_deleted",
         "vacuum_runs",
-        "archive_runs",
         "database_size_mb",
         "last_cleanup_duration_s",
         "cleanup_due",
-        "archive_due",
     }
 
     @pytest.fixture
     def db_maintenance_service(self, mock_time_service):
         """Create DatabaseMaintenanceService for testing."""
-        return DatabaseMaintenanceService(
-            time_service=mock_time_service, archive_dir_path=tempfile.mkdtemp(), archive_older_than_hours=24
-        )
+        return DatabaseMaintenanceService(time_service=mock_time_service)
 
     def test_database_maintenance_service_metrics_exist(self, db_maintenance_service):
         """Test that DatabaseMaintenanceService has all expected metrics."""
@@ -537,7 +532,6 @@ class TestDatabaseMaintenanceServiceMetrics(BaseMetricsTest):
         db_maintenance_service._cleanup_runs = 3
         db_maintenance_service._records_deleted = 150
         db_maintenance_service._vacuum_runs = 2
-        db_maintenance_service._archive_runs = 1
         db_maintenance_service._last_cleanup_duration = 5.5
 
         # Create a mock config service with essential config
@@ -559,7 +553,6 @@ class TestDatabaseMaintenanceServiceMetrics(BaseMetricsTest):
         assert metrics["cleanup_runs"] == 3.0
         assert metrics["records_deleted"] == 150.0
         assert metrics["vacuum_runs"] == 2.0
-        assert metrics["archive_runs"] == 1.0
         assert metrics["last_cleanup_duration_s"] == 5.5
 
     @pytest.mark.asyncio
@@ -705,9 +698,7 @@ class TestInfrastructureServicesIntegration(BaseMetricsTest):
         try:
             services.append(ResourceMonitorService(budget=budget, db_path=db_path, time_service=mock_time_service))
 
-            services.append(
-                DatabaseMaintenanceService(time_service=mock_time_service, archive_dir_path=tempfile.mkdtemp())
-            )
+            services.append(DatabaseMaintenanceService(time_service=mock_time_service))
 
             # AuthenticationService needs special handling
             with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as auth_tmp:

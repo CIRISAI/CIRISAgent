@@ -16,16 +16,18 @@ import logging
 import os
 import threading
 from datetime import datetime, timedelta, timezone
+from itertools import islice
 from typing import Annotated, Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.audit import trail
 from ciris_engine.logic.services.governance.consent.trace_sharing import OWNER_SWITCHES_ON_NODE, capture_refusal
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.consent.trace_sharing import CaptureSwitchRefusalBody
+from ciris_engine.schemas.services.graph.audit import AuditQuery
 
 from ..auth import get_current_user
 from ..models import StandardResponse, TokenData
@@ -1019,53 +1021,11 @@ SIGMA_TARGET_COMPLETIONS = 30
 SIGMA_FLOOR = 0.30
 
 
-def _count_recent_task_completes_sqlite(days: int = SIGMA_WINDOW_DAYS) -> int:
-    """Count ``task_complete`` events in the audit SQLite DB over the last
-    ``days`` days. Synchronous; called via run_in_executor.
-
-    Routes through persist's `audit_list_entries` substrate filtering on
-    `action_type='task_complete'` and `recorded_after`. The 2.9.0 A3
-    cutover moved every audit write to `cirislens_audit_log`; the legacy
-    `audit_log` table (in `ciris_audit.db`) is empty on fresh deployments.
-    """
-    try:
-        import json as _json
-        import os
-
-        from ciris_engine.logic.persistence.models.graph import get_persist_engine
-
-        engine = get_persist_engine()
-        if engine is None:
-            return 0
-        tenant_id = os.environ.get("CIRIS_AGENT_TENANT", "agent-default")
-        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-        filter_json = _json.dumps(
-            {
-                "tenant_id": tenant_id,
-                "action_type": "task_complete",
-                "recorded_after": since,
-            }
-        )
-
-        # Page through and count. The σ proxy caps at ~30 completions, so
-        # a single page of 500 is more than sufficient as a fast bound.
-        cursor_json: Optional[str] = None
-        count = 0
-        for _ in range(20):  # hard ceiling — sigma proxy bounded at 30
-            raw = engine.audit_list_entries(filter_json, cursor_json, 500)
-            parsed = _json.loads(raw) if isinstance(raw, (bytes, str)) else raw
-            items = parsed.get("items", []) if isinstance(parsed, dict) else []
-            count += len(items)
-            if len(items) < 500:
-                break
-            next_cursor = next_page_cursor(parsed)
-            if not next_cursor:
-                break
-            cursor_json = next_cursor if isinstance(next_cursor, str) else _json.dumps(next_cursor)
-        return count
-    except Exception as e:
-        logger.debug(f"[capacity.sigma] persist audit count failed: {type(e).__name__}: {e}")
-        return 0
+def _count_recent_task_completes(days: int = SIGMA_WINDOW_DAYS) -> int:
+    """How many tasks the agent completed in that time, by its audit trail. More than the target are not counted."""
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    completed = trail.walk(AuditQuery(event_type="task_complete", start_time=since))
+    return sum(1 for _ in islice(completed, SIGMA_TARGET_COMPLETIONS))
 
 
 async def _sigma_from_positive_moments(request: Request) -> float:
@@ -1082,7 +1042,7 @@ async def _sigma_from_positive_moments(request: Request) -> float:
       * 15 completions  → σ ≈ 0.65
       * ≥ 30 completions → σ = 1.00 (target — fully-matured operation)
 
-    Linear ramp. One bounded COUNT on the audit SQLite DB, ~ms, run in
+    Linear ramp. A few rows of the audit trail, ~ms, read in
     the default executor so we never block the event loop. Degrades to
     the floor on any error.
 
@@ -1094,7 +1054,7 @@ async def _sigma_from_positive_moments(request: Request) -> float:
     """
     try:
         loop = asyncio.get_event_loop()
-        successes = await loop.run_in_executor(None, _count_recent_task_completes_sqlite, SIGMA_WINDOW_DAYS)
+        successes = await loop.run_in_executor(None, _count_recent_task_completes, SIGMA_WINDOW_DAYS)
         logger.debug(
             f"[capacity.sigma] {successes} task_complete(s) in last {SIGMA_WINDOW_DAYS}d "
             f"(target={SIGMA_TARGET_COMPLETIONS})"

@@ -6,74 +6,16 @@ Provides compatibility functions for getting database paths.
 
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlparse, urlunparse
 
 from ciris_engine.schemas.config.essential import EssentialConfig
 
-
-def _get_config_from_registry() -> Optional[EssentialConfig]:
-    """Get EssentialConfig from the service registry.
-
-    Returns:
-        EssentialConfig instance or None if not available
-    """
-    try:
-        from ciris_engine.logic.registries.base import ServiceRegistry
-        from ciris_engine.schemas.runtime.enums import ServiceType
-
-        registry = ServiceRegistry()
-        config_services = registry.get_services_by_type(ServiceType.CONFIG)
-
-        if config_services:
-            config_service = config_services[0]
-            if hasattr(config_service, "essential_config"):
-                config: Optional[EssentialConfig] = getattr(config_service, "essential_config", None)
-                return config
-            elif hasattr(config_service, "_config"):
-                config = getattr(config_service, "_config", None)
-                return config
-
-        return None
-    except (ImportError, AttributeError):
-        return None
-
-
-def _modify_database_name_in_url(base_url: str, suffix: str) -> str:
-    """Modify the database name in a PostgreSQL URL while preserving query parameters.
-
-    Args:
-        base_url: Original PostgreSQL URL (e.g., postgresql://user:pass@host:port/dbname?sslmode=require)
-        suffix: Suffix to append to database name (e.g., "_secrets", "_auth")
-
-    Returns:
-        Modified URL with suffix added to database name, query params preserved
-
-    Example:
-        >>> _modify_database_name_in_url("postgresql://user:pass@host:5432/db?sslmode=require", "_secrets")
-        "postgresql://user:pass@host:5432/db_secrets?sslmode=require"
-    """
-    parsed = urlparse(base_url)
-
-    # Extract database name from path (remove leading /)
-    db_name = parsed.path.lstrip("/")
-
-    # Add suffix to database name
-    new_db_name = f"{db_name}{suffix}"
-
-    # Reconstruct path with leading /
-    new_path = f"/{new_db_name}"
-
-    # Reconstruct URL with new path, preserving all other components
-    return urlunparse(
-        (
-            parsed.scheme,  # scheme (postgresql)
-            parsed.netloc,  # netloc (user:pass@host:port)
-            new_path,  # path (/db_secrets)
-            parsed.params,  # params (empty for PostgreSQL URLs)
-            parsed.query,  # query (sslmode=require)
-            parsed.fragment,  # fragment (empty for PostgreSQL URLs)
-        )
-    )
+#: What somebody reads who still names a database by its address, in CIRIS_DB_URL or as `database_url`. The address
+#: itself is not in it: there is a password in one.
+NO_DATABASE_BY_ADDRESS = (
+    "CIRIS_DB_URL names a database by its address, and this version doesn't read one any more: it keeps its data in a "
+    "folder of its own. Nothing was changed. CIRIS 3.1 is the last version that reads a PostgreSQL database. To begin "
+    "anew without it, take CIRIS_DB_URL out of the settings."
+)
 
 
 def get_sqlite_db_full_path(config: Optional[EssentialConfig] = None) -> str:
@@ -119,76 +61,10 @@ def get_sqlite_db_full_path(config: Optional[EssentialConfig] = None) -> str:
                 f"Cannot access config service: {e}. " "The system must be properly initialized with configuration."
             )
 
-    # Prefer database_url if set (supports PostgreSQL), otherwise use main_db path
+    # Never passed over in silence: the agent would begin anew, and look as if it had forgotten everything.
     if config.database.database_url:
-        return config.database.database_url
+        raise RuntimeError(NO_DATABASE_BY_ADDRESS)
 
     db_path = Path(config.database.main_db)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     return str(db_path.resolve())
-
-
-def get_secrets_db_full_path(config: Optional[EssentialConfig] = None) -> str:
-    """
-    Get the full path to the secrets database.
-
-    For PostgreSQL: Modifies the database name in the URL (e.g., ciris_db -> ciris_db_secrets)
-    For SQLite: Returns the configured secrets_db path
-
-    Args:
-        config: Optional EssentialConfig instance. If not provided, will attempt
-                to get from the config service via ServiceRegistry.
-
-    Returns:
-        Full path to the secrets database file or modified PostgreSQL URL
-    """
-    if config is None:
-        config = _get_config_from_registry()
-        if config is None:
-            # For secrets db, we can fall back to defaults as it's less critical
-            config = EssentialConfig()
-
-    # If using PostgreSQL (database_url is set), modify the database name
-    if config.database.database_url:
-        return _modify_database_name_in_url(config.database.database_url, "_secrets")
-
-    # SQLite: use configured path
-    db_path = Path(config.database.secrets_db)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    return str(db_path.resolve())
-
-
-def get_audit_db_full_path(config: Optional[EssentialConfig] = None) -> str:
-    """
-    Get the full path to the audit database.
-
-    For PostgreSQL: Modifies the database name in the URL (e.g., ciris_db -> ciris_db_auth)
-    For SQLite: Returns the configured audit_db path
-
-    Args:
-        config: Optional EssentialConfig instance. If not provided, will attempt
-                to get from the config service via ServiceRegistry.
-
-    Returns:
-        Full path to the audit database file or modified PostgreSQL URL
-    """
-    if config is None:
-        config = _get_config_from_registry()
-        if config is None:
-            # For audit db, we can fall back to defaults as it's less critical
-            config = EssentialConfig()
-
-    # If using PostgreSQL (database_url is set), modify the database name
-    if config.database.database_url:
-        return _modify_database_name_in_url(config.database.database_url, "_auth")
-
-    # SQLite: use configured path
-    db_path = Path(config.database.audit_db)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    return str(db_path.resolve())
-
-
-# For backward compatibility - uses defaults
-def get_graph_memory_full_path() -> str:
-    """Legacy function - graph memory is now in the main database."""
-    return get_sqlite_db_full_path()

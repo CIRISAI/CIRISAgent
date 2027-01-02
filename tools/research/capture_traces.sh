@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Capture signed CEG traces from a live model run.
+# Capture the sealed traces of a live model run.
 #
 #   PROVIDER=openrouter API_KEY=sk-... MODEL=qwen/qwen3.6-35b-a3b \
 #     ./tools/research/capture_traces.sh
@@ -18,15 +18,12 @@
 # Run it directly on a dev box, or via docker/docker-compose.research.yml to get
 # an isolated database and port (recommended when sharing a machine).
 #
-# WHAT YOU GET, per sealed trace, at three detail levels:
-#   $OUT_DIR/<backend>/default/ceg-seal-<trace_id>.json          generic
-#   $OUT_DIR/<backend>/accord_detailed/ceg-seal-<trace_id>.json  + actionable lists
-#   $OUT_DIR/<backend>/accord_full/ceg-seal-<trace_id>.json      + raw prompts/completions
+# WHAT YOU GET, for each trace that was sealed, at three detail levels:
+#   $OUT_DIR/default/trace-<n>.json          generic
+#   $OUT_DIR/accord_detailed/trace-<n>.json  + actionable lists
+#   $OUT_DIR/accord_full/trace-<n>.json      + raw prompts/completions
 #
-# Each file is the CEG carrier AS IT WOULD SHIP: the full federation_attestations
-# row, all 22 columns, including scrub_signature_classical / scrub_signature_pqc
-# / original_content_hash. Byte columns are hex-encoded as {"__hex__": "..."}.
-# Written on SEAL, so an unreachable canonical does not cost you the corpus.
+# The node writes them when it seals the trace, whether or not it reaches anybody.
 set -euo pipefail
 
 PROVIDER="${PROVIDER:-openrouter}"
@@ -143,40 +140,7 @@ echo "  OK: $PROVIDER / $MODEL"
 mkdir -p "$OUT_DIR"
 export CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR="$OUT_DIR"
 
-# CEG SEAL TEE — OPT-IN, because it costs completed turns.
-#
-# The tee reads the live persist DB through a SECOND SQLite handle while the
-# Rust writer holds the WAL. This script's own comment already recorded that
-# this "took the staged-QA sqlite leg down" — and it was then exported
-# unconditionally anyway, on every run, which is the contradiction this fixes.
-#
-# Measured cost with it on: 4/10 turns completed. With it off: 10/10. So the
-# default was losing well over half the turns of a run that had already been
-# paid for, in order to collect a by-product most runs never look at.
-#
-# The ceg-seal-*.json carriers are a real artifact and worth having when you
-# want them, so the switch stays — it just stops being the default:
-#
-#   SEAL_TEE=1 ./tools/research/capture_traces.sh
-#
-# Only enable it on a run whose seal carriers you actually intend to read, and
-# prefer it on Postgres, where the second handle is not contending for a WAL.
-SEAL_TEE="${SEAL_TEE:-0}"
-case "$SEAL_TEE" in
-  1|true|yes|on)
-    export CIRIS_ACCORD_METRICS_CEG_SEAL_TEE="true"
-    echo "── seal tee ──────────────────────────────────────────────"
-    echo "  ENABLED. Expect turn loss on SQLite: measured 4/10 completed"
-    echo "  with the tee on vs 10/10 with it off. Unset SEAL_TEE to disable."
-    ;;
-  *)
-    # Explicitly false, not merely unset — so a stale value in the environment
-    # cannot silently re-enable it.
-    export CIRIS_ACCORD_METRICS_CEG_SEAL_TEE="false"
-    ;;
-esac
-
-BEFORE=$(find "$OUT_DIR" -name 'ceg-seal-*.json' 2>/dev/null | wc -l)
+BEFORE=$(find "$OUT_DIR" -name 'trace-*.json' 2>/dev/null | wc -l)
 
 # Common to every module. The per-module flags below are NOT interchangeable:
 # `--model-eval-languages` does not exist for safety_battery and vice versa, so
@@ -215,14 +179,12 @@ python3 -u -m tools.qa_runner "${ARGS[@]}"
 RC=$?
 set -e
 
-AFTER=$(find "$OUT_DIR" -name 'ceg-seal-*.json' 2>/dev/null | wc -l)
+AFTER=$(find "$OUT_DIR" -name 'trace-*.json' 2>/dev/null | wc -l)
 NEW=$((AFTER - BEFORE))
-SIGNED=$(grep -l '"scrub_signature_pqc"' $(find "$OUT_DIR" -name 'ceg-seal-*.json' 2>/dev/null) 2>/dev/null | wc -l)
 
 echo "── result ────────────────────────────────────────────────"
 echo "  qa_runner exit : $RC"
 echo "  new traces     : $NEW"
-echo "  PQC-signed     : $SIGNED"
 
 # HARD FAIL ON AN EMPTY CORPUS.
 #
@@ -232,12 +194,8 @@ echo "  PQC-signed     : $SIGNED"
 # and call it a clean result. A capture run with no captures is a failed run.
 if [ "$NEW" -eq 0 ]; then
   echo "  FAIL: the run produced NO trace files."
-  echo "        Check the adapter log for 'Local-copy' / 'CEG seal' lines — every"
-  echo "        path logs its verdict, including why it wrote nothing."
+  echo "        Check the adapter log for 'Local-copy' lines: they say why."
   exit 4
-fi
-if [ "$SIGNED" -eq 0 ]; then
-  echo "  WARN: no PQC signatures present — not mesh-importable as-is."
 fi
 echo "  traces in $OUT_DIR"
 exit $RC

@@ -421,15 +421,7 @@ def _wa_to_persist_payload(wa: WACertificate) -> Dict[str, Any]:
 
 
 def init_auth_database(db_path: str) -> None:
-    """Initialize authentication database tables if needed.
-
-    Routes through `initialize_database` (which wires persist for the path)
-    instead of raw schema-DDL against the legacy table. The legacy
-    `wa_cert` table will still be created as a side effect of the agent's
-    full schema migration so postgres-mode dialect adapters that touch
-    legacy SQL (e.g., during gradual migration) continue to work; the
-    authoritative writes go through persist's `cirislens_wa_cert`.
-    """
+    """Open the store if it isn't open yet. The certificates are in it, like everything else."""
     from ciris_engine.logic.persistence.db.core import initialize_database
 
     initialize_database(db_path)

@@ -9,11 +9,11 @@ Four separate latches, each with its own record and its own way out:
 
 `current_conditions()` reports them as one typed list. It merges nothing and
 decides nothing: every gate still reads its own latch. The two records the
-agent writes itself are files, so the list is right from the first answer
-after a restart, before the processor has run.
+agent writes itself are in its store, so the list is right from the first
+answer after a restart, before the processor has run.
 
-THE REVISION only grows, across restarts too: it is kept in
-`<CIRIS_HOME>/agent_conditions.json` beside a digest of the list last seen,
+THE REVISION only grows, across restarts too: it is kept beside a digest of the
+list last seen,
 and goes up by one whenever a read finds the list changed.
 """
 
@@ -22,7 +22,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +29,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from ciris_engine.logic.persistence.standing import StandingRecord, StandingUnreadable
 from ciris_engine.schemas.runtime.agent_conditions import AgentCondition, AgentConditionKind, AgentConditions
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,9 @@ def _revision_path() -> Path:
     from ciris_engine.logic.utils.path_resolution import get_ciris_home
 
     return get_ciris_home() / REVISION_FILENAME
+
+
+_REVISION = StandingRecord("agent_conditions", lambda: _revision_path())
 
 
 def _seen_since(kind: AgentConditionKind) -> datetime:
@@ -132,26 +135,21 @@ def _next_revision(conditions: List[AgentCondition]) -> int:
     digest = hashlib.sha256(
         json.dumps([c.model_dump(mode="json") for c in conditions], sort_keys=True).encode("utf-8")
     ).hexdigest()
-    path = _revision_path()
     with _lock:
         try:
-            state = _RevisionState.model_validate_json(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            state = _RevisionState()
-        except (OSError, ValueError) as e:
+            text = _REVISION.read()
+            state = _RevisionState() if text is None else _RevisionState.model_validate_json(text)
+        except (StandingUnreadable, ValueError) as e:
             # Unreadable: never go backwards. Seconds since the epoch is above any count kept so far.
-            logger.error("[CONDITIONS] revision file %s unreadable (%s); restarting the count from the clock", path, e)
+            logger.error("[CONDITIONS] revision unreadable (%s); restarting the count from the clock", e)
             state = _RevisionState(revision=int(datetime.now(timezone.utc).timestamp()))
         if state.digest == digest:
             return state.revision
         state = _RevisionState(revision=state.revision + 1, digest=digest)
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(state.model_dump_json(), encoding="utf-8")
-            os.replace(tmp, path)
+            _REVISION.write(state.model_dump_json())
         except OSError as e:
-            logger.error("[CONDITIONS] revision file %s could not be written (%s)", path, e)
+            logger.error("[CONDITIONS] revision could not be written (%s)", e)
         return state.revision
 
 

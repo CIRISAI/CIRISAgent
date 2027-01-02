@@ -89,6 +89,9 @@ class VerifyStatusResponse(BaseModel):
     ed25519_fingerprint: Optional[str] = Field(default=None)
     key_storage_mode: Optional[str] = Field(default=None)
     hardware_backed: bool = Field(default=False)
+    boundary_degraded: Optional[bool] = Field(
+        default=None, description="Verify's finding that the key is in software for lack of a hardware key store"
+    )
     target_triple: Optional[str] = Field(default=None)
     binary_self_check: Optional[str] = Field(default=None)
     binary_hash: Optional[str] = Field(default=None)
@@ -232,6 +235,7 @@ def _attestation_to_response(result: AttestationResult) -> VerifyStatusResponse:
         ed25519_fingerprint=result.ed25519_fingerprint,
         key_storage_mode=result.key_storage_mode,
         hardware_backed=result.hardware_backed,
+        boundary_degraded=result.boundary_degraded,
         target_triple=result.target_triple,
         binary_self_check=result.binary_self_check,
         binary_hash=result.binary_hash,

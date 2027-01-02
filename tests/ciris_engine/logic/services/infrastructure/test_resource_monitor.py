@@ -798,25 +798,6 @@ async def test_resource_monitor_token_refresh_already_processed(temp_db, time_se
                 os.environ.pop("CIRIS_HOME", None)
 
 
-@pytest.mark.asyncio
-async def test_resource_monitor_postgres_connection_string(time_service, signal_bus):
-    """Test that PostgreSQL connection strings skip disk usage."""
-    resource_budget = ResourceBudget()
-    monitor = ResourceMonitorService(
-        budget=resource_budget,
-        db_path="postgresql://user:pass@localhost:5432/ciris",
-        time_service=time_service,
-        signal_bus=signal_bus,
-    )
-
-    # Update snapshot should not raise with postgres URL
-    await monitor._update_snapshot()
-
-    # Disk metrics should be 0 for postgres
-    assert monitor.snapshot.disk_free_mb == 0
-    assert monitor.snapshot.disk_used_mb == 0
-
-
 # ============================================================================
 # CIRIS BILLING PROVIDER ADDITIONAL COVERAGE TESTS
 # ============================================================================

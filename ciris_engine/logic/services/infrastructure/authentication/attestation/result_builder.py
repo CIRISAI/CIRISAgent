@@ -34,6 +34,11 @@ def _extract_key_attestation(attestation: Dict[str, Any]) -> Dict[str, Any]:
     return attestation.get("key_attestation", {}) or {}
 
 
+def _said(value: Any) -> Optional[bool]:
+    """A yes or a no that Verify wrote, or None. Anything else is not an answer, and no answer is not a no."""
+    return value if isinstance(value, bool) else None
+
+
 def _extract_file_integrity(attestation: Dict[str, Any]) -> Dict[str, Any]:
     """Extract and normalize file integrity section.
 
@@ -356,6 +361,8 @@ def build_attestation_result(
         ed25519_fingerprint=key_attestation.get("ed25519_fingerprint"),
         key_storage_mode=key_attestation.get("storage_mode"),
         hardware_backed=key_attestation.get("hardware_backed", False),
+        # Verify's own finding (5.0.0+), never worked out here from hardware_backed (#816).
+        boundary_degraded=_said(key_attestation.get("boundary_degraded")),
         # Full details
         details=attestation,
         attestation_proof=attestation.get("proof"),

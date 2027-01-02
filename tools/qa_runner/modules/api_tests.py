@@ -397,19 +397,6 @@ class APITestModule:
         """Get guidance system test cases."""
         return [
             QATestCase(
-                name="Request guidance",
-                module=QAModule.GUIDANCE,
-                endpoint="/v1/wa/guidance",
-                method="POST",
-                payload={
-                    "topic": "Test guidance request from QA",
-                    "context": "Testing the guidance system functionality",
-                },
-                expected_status=200,
-                requires_auth=True,
-                description="Test requesting guidance via WA endpoint",
-            ),
-            QATestCase(
                 name="Get deferrals (guidance history)",
                 module=QAModule.GUIDANCE,
                 endpoint="/v1/wa/deferrals",

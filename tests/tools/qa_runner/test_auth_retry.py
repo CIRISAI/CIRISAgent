@@ -1,10 +1,10 @@
 """Tests for QA Runner authenticate-with-retry behavior.
 
-Pin the contract added in fix for the postgres-resume race: when
+Pin the contract added in the fix for the resume race: when
 /v1/setup/complete returns 200, the server still spends 10+ seconds
-finishing its RESUME cycle on the postgres backend before /v1/auth/login
+finishing its RESUME cycle before /v1/auth/login
 is reachable. The pre-fix single-shot timeout=5 call always tripped that
-race and declared the backend failed.
+race and declared the run failed.
 
 These tests pin the retry behavior at the unit level so the race fix
 can't silently regress. They're fast (no network, no real server).
@@ -58,9 +58,9 @@ class TestAuthenticateWithRetry:
         assert mock_post.call_count == 1
 
     def test_recovers_after_timeout(self):
-        """The race fix's load-bearing test: first call times out (postgres
+        """The race fix's load-bearing test: first call times out (a slow
         resume blocking auth), retry succeeds. Pre-fix this was a hard
-        failure; the postgres backend never recovered."""
+        failure; the run never recovered."""
         manager = _make_manager()
         ok = _make_response(200, json_body={"access_token": "after-retry"})
         responses: List = [
@@ -79,7 +79,7 @@ class TestAuthenticateWithRetry:
         assert mock_post.call_count == 2
 
     def test_recovers_after_connection_error(self):
-        """Postgres backend can briefly stop accepting connections during
+        """The server can briefly stop accepting connections during
         the resume phase swap — retry should ride through."""
         manager = _make_manager()
         ok = _make_response(200, json_body={"access_token": "after-conn-err"})
@@ -191,5 +191,5 @@ class TestAuthenticateWithRetry:
         kwargs = mock_post.call_args.kwargs
         assert kwargs.get("timeout", 0) >= 10, (
             f"per-attempt timeout {kwargs.get('timeout')!r} is too tight; "
-            "the original timeout=5 raced the postgres resume cycle"
+            "the original timeout=5 raced a slow resume cycle"
         )

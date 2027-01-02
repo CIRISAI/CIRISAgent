@@ -9,10 +9,13 @@ import pytest
 
 from ciris_engine.logic.persistence.db import core
 
+_REAL_PAUSES = core.AGENT_KEY_RETRY_PAUSES  # read before the fixture below shortens them
+
 
 @pytest.fixture(autouse=True)
 def _no_inherited_end(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.delenv(core.IDENTITY_TTL_ENV, raising=False)
+    monkeypatch.setattr(core, "AGENT_KEY_RETRY_PAUSES", (0.001, 0.001))  # the same three tries, without the wait
     core._agent_key_valid_until.cache_clear()
     yield
     core._agent_key_valid_until.cache_clear()
@@ -53,6 +56,47 @@ def test_every_failure_is_logged_as_an_error_and_never_raised(failure: Exception
         core._register_agent_key(_Engine(failure))
     errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
     assert len(errors) == 1 and "was NOT written" in errors[0].getMessage() and type(failure).__name__ in errors[0].getMessage()
+
+
+class _FailsAtFirst:
+    """A store that refuses the write `times` times and then takes it."""
+
+    def __init__(self, times: int, failure: Exception) -> None:
+        self.left, self.failure, self.tries = times, failure, 0
+
+    def register_self_federation_key(self, identity_type: str) -> str:
+        self.tries += 1
+        if self.left:
+            self.left -= 1
+            raise self.failure
+        return "urn:ietf:params:oauth:ckt:sha-256:abc"
+
+
+def test_a_write_that_fails_once_is_tried_again_and_the_record_stands(caplog: pytest.LogCaptureFixture) -> None:
+    """At the first start the node comes up next and registers a key without a record as its own (#1551)."""
+    engine = _FailsAtFirst(1, RuntimeError("database is locked"))
+    with caplog.at_level(logging.DEBUG, logger=core.logger.name):
+        core._register_agent_key(engine)
+    assert engine.tries == 2
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any("agent key record in place" in r.getMessage() for r in caplog.records)
+
+
+def test_a_write_that_keeps_failing_is_tried_three_times_and_then_said_once() -> None:
+    engine = _FailsAtFirst(99, RuntimeError("database is locked"))
+    core._register_agent_key(engine)
+    assert engine.tries == 3
+
+
+def test_a_call_that_is_not_this_one_is_not_tried_again() -> None:
+    engine = _FailsAtFirst(99, TypeError("missing 1 required positional argument"))
+    core._register_agent_key(engine)
+    assert engine.tries == 1
+
+
+def test_the_real_pauses_are_short() -> None:
+    """They are spent inside the start, before anything else may use the store."""
+    assert len(_REAL_PAUSES) == 2 and sum(_REAL_PAUSES) <= 2.0
 
 
 def test_an_engine_without_the_call_is_an_error_too(caplog: pytest.LogCaptureFixture) -> None:

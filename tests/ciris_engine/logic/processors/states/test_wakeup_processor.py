@@ -4,8 +4,9 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from ciris_engine.logic.registries.base import ServiceRegistry
 from ciris_engine.schemas.processors.states import AgentState
-from ciris_engine.schemas.runtime.enums import TaskStatus, ThoughtStatus
+from ciris_engine.schemas.runtime.enums import ServiceType, TaskStatus, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Task, Thought
 
 
@@ -840,25 +841,26 @@ class TestWakeupProcessorMultiOccurrenceCoordination:
         with pytest.raises(RuntimeError, match="Communication bus not available"):
             await wakeup_processor._create_wakeup_tasks()
 
-    @patch("ciris_engine.logic.registries.base.ServiceRegistry")
     @patch("ciris_engine.logic.persistence.models.tasks.is_shared_task_completed")
-    @patch("ciris_engine.logic.persistence.models.tasks.try_claim_shared_task")
-    @patch("ciris_engine.logic.processors.states.wakeup_processor.persistence")
     @pytest.mark.asyncio
-    async def test_create_wakeup_tasks_raises_on_no_default_channel(
-        self, mock_persistence, mock_try_claim, mock_is_completed, mock_registry_class, wakeup_processor
-    ):
-        """Test that _create_wakeup_tasks raises error when no default channel available."""
+    async def test_create_wakeup_tasks_raises_on_no_default_channel(self, mock_is_completed, wakeup_processor):
+        """Without a home channel the error says so, and how many adapters could have had one.
+
+        Until 3.1.6 it asked the registry for a method that no registry has, so the error was about that instead.
+        """
         mock_is_completed.return_value = False
-        wakeup_processor.services.communication_bus.get_default_channel = AsyncMock(return_value=None)
+        registry = ServiceRegistry()
+        registry.register_service(ServiceType.COMMUNICATION, Mock())
+        registry.register_service(ServiceType.LLM, Mock())
+        bus = wakeup_processor.services.communication_bus
+        bus.get_default_channel = AsyncMock(return_value=None)
+        bus.service_registry = registry
 
-        # Mock ServiceRegistry for diagnostic info
-        mock_registry = Mock()
-        mock_registry.get_provider_info.return_value = {"providers": []}
-        mock_registry_class.get_instance.return_value = mock_registry
-
-        with pytest.raises(RuntimeError, match="No communication adapter has a home channel"):
+        with pytest.raises(RuntimeError) as failure:
             await wakeup_processor._create_wakeup_tasks()
+
+        assert "No communication adapter has a home channel" in str(failure.value)
+        assert "Found 1 communication provider(s)" in str(failure.value)
 
 
 class TestWakeupProcessorBlockingMode:

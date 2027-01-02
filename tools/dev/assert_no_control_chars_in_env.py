@@ -34,18 +34,11 @@ import argparse
 import sys
 from pathlib import Path
 
-#: Keys whose value names a filesystem path. Both spellings on purpose — the
-#: wizard writes `SECRETS_DB_PATH`/`AUDIT_LOG_PATH` while the config layer reads
-#: `CIRIS_SECRETS_DB_PATH`/`CIRIS_AUDIT_DB_PATH`, and a list built from either
-#: side alone covers half the keys.
+#: Keys whose value names a filesystem path.
 PATH_KEYS = (
     "CIRIS_HOME",
     "CIRIS_DATA_DIR",
     "CIRIS_DB_PATH",
-    "CIRIS_SECRETS_DB_PATH",
-    "CIRIS_AUDIT_DB_PATH",
-    "SECRETS_DB_PATH",
-    "AUDIT_LOG_PATH",
     "CIRIS_LOG_DIR",
     "CIRIS_AGENT_ROOT",
 )
@@ -132,9 +125,9 @@ def main() -> int:
     # and only the second is the vacuous pass this guard exists to catch.
     #
     # Two setup flows write .env and they write different things. The CLI wizard
-    # (`ciris_engine/logic/setup/wizard.py`) persists CIRIS_DB_PATH /
-    # CIRIS_DATA_DIR / SECRETS_DB_PATH / AUDIT_LOG_PATH — that is the flow that
-    # can produce the WinError 123 corruption, and it is where this guard bites.
+    # (`ciris_engine/logic/setup/wizard.py`) persists CIRIS_DB_PATH and
+    # CIRIS_DATA_DIR — that is the flow that can produce the WinError 123
+    # corruption, and it is where this guard bites.
     # The API/UI setup flow persists only CIRIS_CONFIGURED; paths stay in the
     # environment and are never written, so there is nothing here to corrupt.
     #

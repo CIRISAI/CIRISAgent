@@ -274,14 +274,6 @@ def mock_runtime_with_maintenance(mock_runtime):
     maintenance_service.perform_startup_cleanup = AsyncMock()
     mock_runtime.maintenance_service = maintenance_service
 
-    # Mock TSDB service
-    tsdb_service = AsyncMock()
-    tsdb_service._run_consolidation = AsyncMock()
-
-    service_initializer = Mock()
-    service_initializer.tsdb_consolidation_service = tsdb_service
-    mock_runtime.service_initializer = service_initializer
-
     return mock_runtime
 
 
@@ -297,14 +289,6 @@ def failing_maintenance_runtime(mock_runtime):
     maintenance_service = AsyncMock()
     maintenance_service.perform_startup_cleanup = AsyncMock(side_effect=Exception("Maintenance failed"))
     mock_runtime.maintenance_service = maintenance_service
-
-    # Mock failing TSDB service
-    tsdb_service = AsyncMock()
-    tsdb_service._run_consolidation = AsyncMock(side_effect=Exception("TSDB failed"))
-
-    service_initializer = Mock()
-    service_initializer.tsdb_consolidation_service = tsdb_service
-    mock_runtime.service_initializer = service_initializer
 
     return mock_runtime
 

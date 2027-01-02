@@ -28,7 +28,6 @@ import asyncio
 import json
 import logging
 import os
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -274,17 +273,12 @@ class AccordMetricsTests:
             client: CIRISClient SDK client
             console: Rich console for output
             live_lens: If True, use real Lens server instead of mock logshipper
-            qa_reports_dir: Per-backend trace output dir (e.g.
-                `qa_reports/sqlite/`, `qa_reports/postgres/`). Defaults to
-                `qa_reports/` for backwards compatibility with single-backend
-                runs that don't pass it through.
+            qa_reports_dir: Where the server writes the traces. Defaults to `qa_reports/`.
         """
         self.client = client
         self.console = console
         self.results: List[Dict[str, Any]] = []
         self.live_lens = live_lens or os.environ.get("CIRIS_LIVE_LENS", "").lower() == "true"
-        # Repo-root / qa_reports / <backend> if backend is namespaced;
-        # otherwise repo-root / qa_reports for default single-backend runs.
         # The server-side mock logshipper is configured to write to this same
         # path, so the test always reads what the agent just wrote.
         self.qa_reports_dir: Path = (
@@ -297,7 +291,7 @@ class AccordMetricsTests:
         2.9.6 fold (#857/#866): the bespoke HTTP shipping path is retired,
         so the mock logshipper no longer receives traces. The on-disk
         stream is now the lens-core local tee — the QA server points
-        CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR at qa_reports/<backend>/ and
+        CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR at qa_reports/qa/ and
         the substrate writes <instance>/lens-batch-<seq>.json there, one
         batch per seal, each event carrying the full signed trace dict
         (components / signature / trace_level / ...) — the same shape the
@@ -497,7 +491,7 @@ class AccordMetricsTests:
 
             # Poll for the captured trace files.
             #
-            # Flake fix (CIRISAgent CI, sqlite-leg-only): the VERB_SECOND_PASS
+            # Flake fix (CIRISAgent CI): the VERB_SECOND_PASS
             # event emission and trace assembly are fully DETERMINISTIC — the
             # mock LLM forces TOOL/DEFER, the second pass always fires, and the
             # component is always appended before ACTION_RESULT completes the
@@ -512,15 +506,13 @@ class AccordMetricsTests:
             # were captured correctly; the test had simply stopped looking.
             #
             # The deadline must therefore cover worst-case thought completion
-            # (bounded by the server interaction timeout, raised under
-            # --parallel-backends) + the 5s flush + write margin. The loop
-            # still early-exits the instant both verbs are seen, so the common
-            # case stays fast — only the slow/overloaded leg waits longer.
+            # (bounded by the server interaction timeout) + the 5s flush +
+            # write margin. The loop still early-exits the instant both verbs
+            # are seen, so the common case stays fast.
             # See tools/qa_runner/CLAUDE.md § "SSE-Based Task Completion".
-            parallel_backends = os.environ.get("CIRIS_QA_PARALLEL_BACKENDS") == "1"
             # Wait for flush (server sets CIRIS_ACCORD_METRICS_FLUSH_INTERVAL=5)
             verbs_seen: set[str] = set()
-            max_wait = 120 if parallel_backends else 60
+            max_wait = 120
             waited = 0
             poll_interval = 2
             new_traces: List[Tuple[str, Dict[str, Any]]] = []
@@ -640,13 +632,10 @@ class AccordMetricsTests:
         uses: ethical-faculty fields are legitimately absent on traces whose
         selected_action is exempt (TASK_COMPLETE / RECALL / OBSERVE / DEFER /
         REJECT) because those actions skip the conscience shards (IRIS-V,
-        IRIS-G, IRIS-F) by design. The Postgres
-        backend's `accord_metrics::Verb Second Pass` test now drives $defer
-        through to a real DEFER trace (after the PQC-seed fix landed the audit
-        chain), so DEFER traces appear in the sample window and must skip the
-        ethical-faculty subset of GENERIC_REQUIRED_FIELDS the same way the
-        not-null validator already does. SQLite happened to avoid this by
-        sampling SPEAK-routed traces first; that was luck, not a contract.
+        IRIS-G, IRIS-F) by design. `accord_metrics::Verb Second Pass` drives
+        $defer through to a real DEFER trace, so DEFER traces appear in the
+        sample window and must skip the ethical-faculty subset of
+        GENERIC_REQUIRED_FIELDS the same way the not-null validator does.
         """
         missing: List[str] = []
 

@@ -45,8 +45,6 @@ datas += collect_data_files("ciris_engine", includes=[
     "ciris_templates/*.yaml",
     "logic/dma/prompts/*.yml",
     "logic/dma/prompts/localized/*/*.yml",
-    "logic/persistence/migrations/sqlite/*.sql",
-    "logic/persistence/migrations/postgres/*.sql",
 ])
 # Localization strings live OUTSIDE ciris_engine in the source tree but are
 # copied into ciris_engine/data/localized at build time by the localization
@@ -75,11 +73,9 @@ hiddenimports += [
     "pydantic_core._pydantic_core",
     # Discord adapter
     "discord",
-    # SQLAlchemy + sqlite/postgres drivers
+    # For the adapter external_data_sql: other people's databases
     "sqlalchemy.dialects.sqlite",
     "sqlalchemy.dialects.postgresql",
-    "aiosqlite",
-    "psycopg2",
     # FastAPI / starlette / uvicorn fragments
     "uvicorn.logging",
     "uvicorn.loops.auto",

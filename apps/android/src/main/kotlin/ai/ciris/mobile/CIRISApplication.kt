@@ -44,8 +44,7 @@ class CIRISApplication : Application() {
         extractLlamaServerBinary()
 
         // The node sleeps 30 s after the app is backgrounded and wakes on return.
-        // Process-scoped: the foreground service is kept while the node sleeps,
-        // but Android can stop it (its time limit for the service's kind), so
+        // Process-scoped: Android stops the service of an app that is away, so
         // the observer that wakes the node cannot live in the service.
         NodeLifecycle.install(this)
     }

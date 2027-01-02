@@ -3,7 +3,7 @@ Unit tests for error metric tracking in handlers.
 """
 
 from datetime import datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -78,15 +78,13 @@ async def test_handle_error_tracks_metric(handler_setup):
     # Create test error
     test_error = ValueError("Test error message")
 
-    # Mock audit log to prevent actual logging
-    with patch.object(handler, "_audit_log", new_callable=AsyncMock):
-        # Call _handle_error
-        await handler._handle_error(
-            action_type=HandlerActionType.SPEAK,
-            dispatch_context=dispatch_context,
-            thought_id="test_thought_123",
-            error=test_error,
-        )
+    # Call _handle_error
+    await handler._handle_error(
+        action_type=HandlerActionType.SPEAK,
+        dispatch_context=dispatch_context,
+        thought_id="test_thought_123",
+        error=test_error,
+    )
 
     # Verify memorize_metric was called
     mock_memory_bus.memorize_metric.assert_called_once()
@@ -174,13 +172,12 @@ async def test_handle_error_with_different_action_types(handler_setup):
         dispatch_context = create_test_dispatch_context(thought_id=f"thought_{action_type.value}")
         test_error = Exception(f"Test error for {action_type.value}")
 
-        with patch.object(handler, "_audit_log", new_callable=AsyncMock):
-            await handler._handle_error(
-                action_type=action_type,
-                dispatch_context=dispatch_context,
-                thought_id=f"thought_{action_type.value}",
-                error=test_error,
-            )
+        await handler._handle_error(
+            action_type=action_type,
+            dispatch_context=dispatch_context,
+            thought_id=f"thought_{action_type.value}",
+            error=test_error,
+        )
 
         # Verify metric was tracked for each action type
         mock_memory_bus.memorize_metric.assert_called_once()
@@ -207,13 +204,12 @@ async def test_handle_error_with_different_error_types(handler_setup):
 
         dispatch_context = create_test_dispatch_context(thought_id=f"thought_{type(error).__name__}")
 
-        with patch.object(handler, "_audit_log", new_callable=AsyncMock):
-            await handler._handle_error(
-                action_type=HandlerActionType.SPEAK,
-                dispatch_context=dispatch_context,
-                thought_id=f"thought_{type(error).__name__}",
-                error=error,
-            )
+        await handler._handle_error(
+            action_type=HandlerActionType.SPEAK,
+            dispatch_context=dispatch_context,
+            thought_id=f"thought_{type(error).__name__}",
+            error=error,
+        )
 
         # Verify metric was tracked with correct error type
         mock_memory_bus.memorize_metric.assert_called_once()

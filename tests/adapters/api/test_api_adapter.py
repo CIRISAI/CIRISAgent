@@ -166,6 +166,70 @@ class TestAPIAdapterLifecycle:
         # Verify server was shutdown
         assert api_platform._server.should_exit is True
 
+    @pytest.mark.asyncio
+    async def test_stop_takes_its_error_callback_away(self, api_platform):
+        """The error emitter holds one callback for the whole process: a stopped adapter must not stay in it."""
+        from ciris_engine.logic.utils import error_emitter
+
+        mock_server = Mock()
+        mock_server.serve = AsyncMock()
+        mock_server.should_exit = False
+        with patch("uvicorn.Server", return_value=mock_server), patch("uvicorn.Config"):
+            await api_platform.start()
+        assert api_platform._error_callback is not None
+        assert error_emitter.current_error_callback() is api_platform._error_callback
+
+        await api_platform.stop()
+
+        assert error_emitter.current_error_callback() is None
+        assert api_platform._error_callback is None
+
+    @pytest.mark.asyncio
+    async def test_stop_leaves_the_error_callback_of_a_later_adapter(self, api_platform):
+        """A callback registered after ours belongs to whoever registered it."""
+        from ciris_engine.logic.utils import error_emitter
+
+        mock_server = Mock()
+        mock_server.serve = AsyncMock()
+        mock_server.should_exit = False
+        with patch("uvicorn.Server", return_value=mock_server), patch("uvicorn.Config"):
+            await api_platform.start()
+        later = AsyncMock()
+        error_emitter.set_error_callback(later)
+
+        await api_platform.stop()
+
+        assert error_emitter.current_error_callback() is later
+
+    @pytest.mark.asyncio
+    async def test_a_second_adapter_that_never_came_up_gives_the_errors_back(
+        self, api_platform, mock_runtime, api_config
+    ):
+        """Its port is in use: start() fails after it took the errors. Stopped, it gives them back (#1579)."""
+        from ciris_engine.logic.utils import error_emitter
+
+        mock_server = Mock()
+        mock_server.serve = AsyncMock()
+        mock_server.should_exit = False
+        with patch("uvicorn.Server", return_value=mock_server), patch("uvicorn.Config"):
+            await api_platform.start()
+        running = api_platform._error_callback
+
+        with patch("ciris_engine.logic.adapters.api.adapter.create_app") as mock_create_app:
+            mock_create_app.return_value = Mock(state=Mock())
+            second = ApiPlatform(runtime=mock_runtime, adapter_config=api_config)
+        in_use = RuntimeError(
+            "Port 8888 is already in use on 127.0.0.1"
+        )  # what the port check raises, without its wait
+        with patch.object(second, "_wait_for_port_available", AsyncMock(side_effect=in_use)):
+            with pytest.raises(RuntimeError, match="Port .* is already in use"):
+                await second.start()
+        assert error_emitter.current_error_callback() is second._error_callback
+
+        await second.stop()
+
+        assert error_emitter.current_error_callback() is running
+
 
 class TestAPIServiceRegistration:
     """Test API adapter service registration."""

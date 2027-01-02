@@ -11,10 +11,10 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from datetime import datetime, timedelta
+from datetime import (datetime)
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import (Dict, List, Optional, Tuple)
 
 import pytest
 import yaml

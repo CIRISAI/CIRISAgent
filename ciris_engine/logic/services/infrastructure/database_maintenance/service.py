@@ -7,7 +7,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-import aiofiles
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
@@ -83,16 +82,20 @@ def persist_maintenance_due(stamp: Path, interval_s: float, now: Optional[float]
     return age >= interval_s or age < 0  # a stamp from the future (clock set back) does not hold the pass off
 
 
+#: How long the store keeps a thought, as long as a log file is kept. The audit trail keeps what the agent did.
+THOUGHTS_KEPT = timedelta(days=14)
+#: What agents up to 3.1 wrote into the data folder beside the store: old thoughts, and a copy of the audit trail.
+#: Nobody reads either.
+_FILES_OF_BEFORE = ("data_archive/archive_*.jsonl", "audit_logs.jsonl")
+_TASK_IS_OVER = (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.REJECTED)
+
+
 class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServiceProtocol):
-    """
-    Service for performing database maintenance tasks like cleanup and archiving.
-    """
+    """Keeps the store in order: at the start, and every hour."""
 
     def __init__(
         self,
         time_service: TimeServiceProtocol,
-        archive_dir_path: str = "data_archive",
-        archive_older_than_hours: int = 24,
         config_service: Optional[Any] = None,
         db_path: Optional[str] = None,
         bus_manager: Optional[Any] = None,
@@ -105,18 +108,14 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
             first_run_delay_seconds=60.0,  # Wait 60s before first run to avoid startup race conditions
         )
         self.time_service = time_service
-        self.archive_dir = Path(archive_dir_path)
-        self.archive_older_than_hours = archive_older_than_hours
         self.config_service = config_service
         self.db_path = db_path
         self.bus_manager = bus_manager
-        self._archiving = asyncio.Lock()
 
         # Tracking variables for metrics
         self._cleanup_runs = 0
         self._records_deleted = 0
         self._vacuum_runs = 0
-        self._archive_runs = 0
         self._last_cleanup_duration = 0.0
         self._start_time = time_service.now()
 
@@ -162,20 +161,17 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         await self._cleanup_old_active_tasks()
 
         await self._forget_people()
+        await self._let_old_thoughts_go()
         await self._let_old_logs_go()
 
         logger.info("Periodic maintenance tasks completed.")
 
     async def _forget_people(self) -> None:
-        """Forget everybody whose agreement has ended (consent/forgetting.py).
-
-        The archive is read and written there too, so not while a start is still filling it.
-        """
+        """Forget everybody whose agreement has ended (consent/forgetting.py)."""
         consent = getattr(self.bus_manager, "consent_service", None)
         if consent is not None:
             try:
-                async with self._archiving:
-                    await consent.cleanup_expired()
+                await consent.cleanup_expired()
             except Exception as e:  # noqa: BLE001 - the records say what is left to do; the next hour goes on with it
                 logger.error(f"People whose agreement has ended are not all forgotten yet: {type(e).__name__}: {e}")
 
@@ -250,13 +246,6 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         """Final cleanup before shutdown."""
         logger.info("Final maintenance cleanup executed.")
 
-    def _get_archive_size_mb(self) -> float:
-        """Calculate archive directory size in MB."""
-        if not self.archive_dir.exists():
-            return 0.0
-        total_size = sum(f.stat().st_size for f in self.archive_dir.rglob("*") if f.is_file())
-        return total_size / (1024 * 1024)
-
     def _time_until_next_run(self) -> int:
         """Calculate seconds until next scheduled run."""
         if hasattr(self, "_next_run_time") and self._next_run_time:
@@ -268,8 +257,8 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         """
         Performs database cleanup at startup:
         1. Removes orphaned active tasks and thoughts.
-        2. Archives tasks and thoughts older than the configured threshold.
-        3. Cleans up thoughts with invalid context.
+        2. Cleans up thoughts with invalid context.
+        3. Deletes the files of earlier agents that nobody reads.
         Logs actions taken.
         """
         from datetime import datetime, timedelta, timezone
@@ -277,7 +266,7 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # Use provided time_service or fallback to instance time_service
         ts = time_service or self.time_service
         logger.info("Starting database cleanup")
-        self.archive_dir.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(self._delete_files_of_before)
 
         # --- Reclaim thoughts left PROCESSING by a dead process (#1018) ---
         # FIRST, deliberately: every later step reads thought status, and a
@@ -304,9 +293,6 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
 
         # --- Clean up old active tasks from previous runs ---
         await self._sweep_old_active_tasks_at_startup()
-
-        # --- Clean up duplicate temporal edges (v1.5.6 PostgreSQL bug) ---
-        await self._cleanup_duplicate_temporal_edges()
 
         # --- 1. Remove orphaned active tasks and thoughts ---
         orphaned_tasks_deleted_count = 0
@@ -384,33 +370,38 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # Increment cleanup operations counter
         self._cleanup_runs += 1
 
-        # --- 2. Archive thoughts older than configured hours ---
-        # Tasks are now managed by TSDB consolidator, not archived here
-        logger.info("Task archival skipped - tasks are now managed by TSDB consolidator")
-        async with self._archiving:
-            archived_thoughts_count = await self._archive_old_thoughts(ts.now())
-
-        logger.info(f"Archival: 0 tasks, {archived_thoughts_count} thoughts archived and removed.")
         logger.info("Database cleanup completed")
 
-    async def _archive_old_thoughts(self, now: datetime) -> int:
-        """Move thoughts older than the configured hours into a file of the archive. Returns how many."""
-        older_than_timestamp = (now - timedelta(hours=self.archive_older_than_hours)).isoformat()
-        thoughts_to_archive = get_thoughts_older_than(older_than_timestamp)
-        if not thoughts_to_archive:
-            logger.info(f"No thoughts older than {self.archive_older_than_hours} hours found for archiving.")
-            return 0
+    def _delete_files_of_before(self) -> None:
+        from ciris_engine.logic.utils.path_resolution import get_data_dir
 
-        thought_archive_file = self.archive_dir / f"archive_thoughts_{now.strftime('%Y%m%d_%H%M%S')}.jsonl"
-        async with aiofiles.open(thought_archive_file, "w", encoding="utf-8") as f:
-            for thought in thoughts_to_archive:
-                await f.write(thought.model_dump_json() + "\n")
-        archived = delete_thoughts_by_ids([thought.thought_id for thought in thoughts_to_archive])
-        logger.info(
-            f"Archived and deleted {archived} thoughts older than {self.archive_older_than_hours} hours "
-            f"to {thought_archive_file}."
-        )
-        return archived
+        for pattern in _FILES_OF_BEFORE:
+            for path in get_data_dir().glob(pattern):
+                try:
+                    path.unlink()
+                    logger.info("Deleted %s: written by an earlier version, and read by nobody", path.name)
+                except OSError as e:  # on Windows somebody else can hold it open; the next start tries again
+                    logger.warning("%s could not be deleted: %s", path.name, type(e).__name__)
+
+    async def _let_old_thoughts_go(self) -> None:
+        """A thought stays 14 days, and as long as its task is open: somebody may still have to decide on it."""
+
+        def go() -> int:
+            still_open: Dict[str, bool] = {}
+            over: List[str] = []
+            for thought in get_thoughts_older_than((self.time_service.now() - THOUGHTS_KEPT).isoformat(), None):
+                task_id = thought.source_task_id
+                if task_id not in still_open:
+                    task = get_task_by_id(task_id, thought.agent_occurrence_id)
+                    still_open[task_id] = task is not None and task.status not in _TASK_IS_OVER
+                if not still_open[task_id]:
+                    over.append(thought.thought_id)
+            return delete_thoughts_by_ids(over)
+
+        gone = await asyncio.to_thread(go)
+        if gone:
+            self._records_deleted += gone
+            logger.info("Deleted %d thought(s) older than %d days", gone, THOUGHTS_KEPT.days)
 
     async def _reclaim_orphaned_processing_thoughts(self) -> None:
         """Fail thoughts this occurrence left PROCESSING when it died (#1018).
@@ -923,51 +914,19 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
             # Get current time
             current_time = self.time_service.now()
 
-            # Routed through persist substrate (CIRISAgent#763). Persist's
-            # task_list filter is equality-only, so iterate PENDING and
-            # ACTIVE separately across the known occurrence set. Production
-            # runs `default` and `__shared__` plus occasionally
-            # `occurrence-<id>` for multi-occurrence deployments — we list
-            # the full union via persist's task_list with each status
-            # filter, then aggregate.
+            # Of every occurrence; persist's filter takes one status at a time.
             from ciris_engine.logic.persistence.models.graph import get_persist_engine
-            from ciris_engine.logic.persistence.models.tasks import _persist_row_to_task
+            from ciris_engine.logic.persistence.models.tasks import _list_with_filter
 
-            engine = get_persist_engine()
-            if engine is None:
+            if get_persist_engine() is None:
                 logger.warning("persist engine not initialized — skipping old-active-task cleanup")
                 return
 
-            stale_tasks: List[Any] = []
-            seen_task_ids: set[str] = set()
-
-            for status_val in (TaskStatus.PENDING.value, TaskStatus.ACTIVE.value):
-                # task_list with cursor-pagination over ALL occurrences:
-                # leave occurrence filter unset to scan globally.
-                last_ts = "9999-12-31T23:59:59Z"
-                last_id = ""
-                while True:
-                    cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-                    raw = engine.task_list(json.dumps({"status": status_val}), cursor_json, 200)
-                    parsed = json.loads(raw) if isinstance(raw, str) else raw
-                    items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-                    if not items:
-                        break
-                    for row in items:
-                        if not isinstance(row, dict):
-                            continue
-                        tid = str(row.get("task_id", ""))
-                        if tid in seen_task_ids:
-                            continue
-                        seen_task_ids.add(tid)
-                        try:
-                            stale_tasks.append(_persist_row_to_task(row))
-                        except Exception as inner_e:
-                            logger.warning("Failed to materialize task %s during cleanup: %s", tid, inner_e)
-                        last_ts = str(row.get("created_at", last_ts))
-                        last_id = tid
-                    if len(items) < 200:
-                        break
+            stale_tasks = [
+                task
+                for status in (TaskStatus.PENDING, TaskStatus.ACTIVE)
+                for task in _list_with_filter({"status": status.value})
+            ]
 
             old_task_ids = []
 
@@ -1258,24 +1217,6 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         except Exception as e:
             logger.error(f"Failed to clean up stale wakeup tasks: {e}", exc_info=True)
 
-    async def _cleanup_duplicate_temporal_edges(self) -> None:
-        """No-op shim — the v1.5.5 Postgres dedupe cleanup is no longer
-        needed on 2.9.0 deployments.
-
-        The original code targeted a placeholder-bug in persist v1.5.5
-        edge_manager that produced duplicate TEMPORAL_NEXT/PREV edges on
-        Postgres. CIRISAgent 2.9.0 pins persist >=1.6.0 which has the bug
-        fixed for many minor versions. Any deployment that needed this
-        cleanup ran it long ago when persist was on a 1.5.x line.
-
-        The raw SQL (GROUP BY HAVING + per-source iteration + DELETE IN)
-        was the last remaining `get_db_connection` consumer in
-        database_maintenance. Removing it eliminates that touchpoint.
-        Future dedupe runs (if needed) should ship as a one-off
-        `tools/ops/` script, not runtime maintenance.
-        """
-        logger.debug("_cleanup_duplicate_temporal_edges: no-op on 2.9.0 (v1.5.5 dedupe shim)")
-
     def get_capabilities(self) -> "ServiceCapabilities":
         """Get service capabilities."""
         from ciris_engine.schemas.services.core import ServiceCapabilities
@@ -1305,29 +1246,19 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         metrics = super()._collect_custom_metrics()
 
         # Calculate database size
-        db_size_mb = 0.0
-        try:
-            import os
+        from ciris_engine.logic.persistence import get_sqlite_db_full_path
+        from ciris_engine.logic.persistence.store_size import store_size
 
-            from ciris_engine.logic.persistence import get_sqlite_db_full_path
-
-            db_path = get_sqlite_db_full_path()
-            if os.path.exists(db_path):
-                db_size_mb = os.path.getsize(db_path) / (1024 * 1024)
-        except (OSError, IOError, ImportError):
-            # Ignore file system and import errors when checking database size
-            pass
+        db_size_mb = store_size(get_sqlite_db_full_path()) / (1024 * 1024)
 
         metrics.update(
             {
                 "cleanup_runs": float(self._cleanup_runs),
                 "records_deleted": float(self._records_deleted),
                 "vacuum_runs": float(self._vacuum_runs),
-                "archive_runs": float(self._archive_runs),
                 "database_size_mb": db_size_mb,
                 "last_cleanup_duration_s": self._last_cleanup_duration,
                 "cleanup_due": 1.0 if self._is_cleanup_due() else 0.0,
-                "archive_due": 1.0 if self._is_archive_due() else 0.0,
             }
         )
 
@@ -1338,11 +1269,6 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # Placeholder - implement based on schedule
         return False
 
-    def _is_archive_due(self) -> bool:
-        """Check if archive is due."""
-        # Placeholder - implement based on schedule
-        return False
-
     async def get_metrics(self) -> Dict[str, float]:
         """
         Get all database maintenance metrics including base, custom, and v1.4.3 specific.
@@ -1350,18 +1276,10 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # Get all base + custom metrics
         metrics = self._collect_metrics()
         # Calculate database size
-        db_size_mb = 0.0
-        try:
-            import os
+        from ciris_engine.logic.persistence import get_sqlite_db_full_path
+        from ciris_engine.logic.persistence.store_size import store_size
 
-            from ciris_engine.logic.persistence import get_sqlite_db_full_path
-
-            db_path = get_sqlite_db_full_path()
-            if os.path.exists(db_path):
-                db_size_mb = os.path.getsize(db_path) / (1024 * 1024)
-        except (OSError, IOError, ImportError):
-            # Ignore file system and import errors when checking database size
-            pass
+        db_size_mb = store_size(get_sqlite_db_full_path()) / (1024 * 1024)
 
         # Calculate uptime in seconds
         uptime_seconds = 0.0

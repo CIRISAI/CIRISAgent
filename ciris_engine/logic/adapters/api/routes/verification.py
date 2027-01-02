@@ -12,7 +12,7 @@ The homegrown RSA-PSS signer was deleted in the 2.9.7 DRY purge.
 import base64
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -57,6 +57,15 @@ class SignatureVerificationResult(BaseModel):
     sources_count: int = Field(..., description="Number of sources deleted")
     total_records: int = Field(..., description="Total records deleted")
     message: str = Field(..., description="Verification result message")
+    reason: Optional[str] = Field(
+        None,
+        description=(
+            "Why a proof is not valid. `unknown_key`: it names a key this node does not sign with today, so it "
+            "could not be checked here; a genuine proof from before a key change reads this way, and so does one "
+            "from another node. `unsupported_algorithm`: the signature is of another kind. `invalid_signature`: it "
+            "was checked under this node's key and does not hold."
+        ),
+    )
     verified_at: str = Field(..., description="When verification occurred")
 
 
@@ -146,8 +155,9 @@ def sign_deletion_proof(
 def _verify_proof(proof: DeletionProof) -> SignatureVerificationResult:
     """Verify a deletion proof: this node's composite signature under ``ciris.agent.dsar_proof.v1``.
 
-    A proof naming any signer but this node is invalid: the route attests this node's deletions, not that some
-    identity the directory holds signed something.
+    A proof naming any signer but this node is not valid: the route attests this node's deletions, not that some
+    identity the directory holds signed something. It is answered as `unknown_key` and not as a bad signature, because
+    nothing was checked: a genuine proof from before this node's key changed reads the same way (CIRISAgent#1220).
     """
     engine = _require_engine()
     verified_at = datetime.now(timezone.utc).isoformat()
@@ -164,21 +174,30 @@ def _verify_proof(proof: DeletionProof) -> SignatureVerificationResult:
         proof.deletion_id, proof.user_identifier, proof.sources_deleted, proof.deleted_at
     )
 
-    try:
-        from ciris_engine.logic.utils import substrate_signing
+    from ciris_engine.logic.utils import substrate_signing
 
-        if proof.public_key_id != local_key_id:
-            raise ValueError("verify_unknown_key: the proof names a signer that is not this node")
-        if proof.signature_alg != _SIGNATURE_ALG:
-            raise ValueError(f"verify_composite_invalid: unsupported signature algorithm {proof.signature_alg!r}")
-        substrate_signing.verify_composite(
-            engine, substrate_signing.SigningDomain.DSAR_PROOF, canonical, proof.signature, local_key_id
-        )
-        valid = True
+    reason: Optional[str] = None
+    if proof.public_key_id != local_key_id:
+        reason = "unknown_key"
+    elif proof.signature_alg != _SIGNATURE_ALG:
+        reason = "unsupported_algorithm"
+    else:
+        try:
+            substrate_signing.verify_composite(
+                engine, substrate_signing.SigningDomain.DSAR_PROOF, canonical, proof.signature, local_key_id
+            )
+        except ValueError as e:
+            logger.warning("Signature verification failed for %s: %s", sanitize_for_log(proof.deletion_id), e)
+            reason = "invalid_signature"
+    if reason is not None and reason != "invalid_signature":
+        logger.warning("Deletion proof %s was not checked: %s", sanitize_for_log(proof.deletion_id), reason)
+
+    valid = reason is None
+    if valid:
         message = "Deletion proof verified - signature valid"
-    except ValueError as e:
-        logger.warning("Signature verification failed for %s: %s", sanitize_for_log(proof.deletion_id), e)
-        valid = False
+    elif reason == "unknown_key":
+        message = "Unknown key - this node does not sign with the key the proof names, so it was not checked here"
+    else:
         message = "Invalid signature - deletion proof cannot be verified"
 
     total_records = 0
@@ -197,6 +216,7 @@ def _verify_proof(proof: DeletionProof) -> SignatureVerificationResult:
         sources_count=len(proof.sources_deleted),
         total_records=total_records,
         message=message,
+        reason=reason,
         verified_at=verified_at,
     )
 

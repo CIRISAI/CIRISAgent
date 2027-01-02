@@ -59,51 +59,24 @@ def discover_active_occurrences(within_minutes: int = 10) -> List[str]:
     Returns:
         List of unique occurrence IDs with recent activity, sorted alphabetically
     """
-    from ciris_engine.logic.persistence.models.tasks import get_all_tasks
-
     cutoff_time = datetime.now(timezone.utc) - timedelta(minutes=within_minutes)
     cutoff_iso = cutoff_time.isoformat()
 
     try:
-        # `get_all_tasks` with default occurrence returns only that occurrence,
-        # so we paginate the full set across __shared__ + per-occurrence rows
-        # via a wide list. Persist returns DESC by created_at; for activity
-        # discovery we just need DISTINCT agent_occurrence_id within window.
-        # The current task substrate doesn't expose a cross-occurrence list;
-        # use the existing graph engine's task_list with a wide filter.
+        from ciris_engine.logic.persistence.db.paging import rows_of
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
-        import json
 
         engine = get_persist_engine()
         if engine is None:
             return []
 
         occurrence_ids: set[str] = set()
-        cursor_json = json.dumps({"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""})
-        last_ts = "9999-12-31T23:59:59Z"
-        last_id = ""
-        while True:
-            cur = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-            raw = engine.task_list("{}", cur, 500)
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-            items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-            if not items:
+        for row in rows_of(engine.task_list, {}):  # the one that changed last first
+            if str(row.get("updated_at", "")) < cutoff_iso:
                 break
-            for row in items:
-                if not isinstance(row, dict):
-                    continue
-                updated = str(row.get("updated_at", ""))
-                if updated < cutoff_iso:
-                    # Once we hit a row older than cutoff, persist's DESC ordering
-                    # means everything after is also older — short-circuit.
-                    return sorted(occurrence_ids)
-                occ = row.get("agent_occurrence_id")
-                if occ and occ != "__shared__":
-                    occurrence_ids.add(str(occ))
-                last_ts = updated
-                last_id = str(row.get("task_id", ""))
-            if len(items) < 500:
-                break
+            occurrence = row.get("agent_occurrence_id")
+            if occurrence and occurrence != "__shared__":
+                occurrence_ids.add(str(occurrence))
         result = sorted(occurrence_ids)
         logger.debug(f"Discovered {len(result)} active occurrences: {result}")
         return result

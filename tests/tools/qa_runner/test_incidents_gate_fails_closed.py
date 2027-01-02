@@ -2,18 +2,11 @@
 
 `_has_incidents_occurred` used to `return False` when the incidents log was
 absent — no log, therefore no incidents, therefore PASS. That made the gate a coin
-flip on file existence, and it was observed twice on the same commit:
+flip on file existence, and it was observed twice on the same commit: of two runs of
+the same tests with the same expected errors, the one that found the log failed and
+the other, "NO INCIDENTS LOG FOUND", passed.
 
-    2.9.13 main run : sqlite   found the log -> FAILED
-                      postgres "NO INCIDENTS LOG FOUND" -> PASSED
-    re-run          : postgres found the log -> FAILED
-                      sqlite   "NO INCIDENTS LOG FOUND" -> PASSED
-
-Both runs had **100% test success on both backends** and identical expected,
-test-induced errors (invalid-state transitions, adapter loads without credentials,
-SIGTERM teardown). Which leg failed depended only on which leg's file existed.
-
-The dangerous half is not the flaky red — it is the green. A leg that passes
+The dangerous half is not the flaky red — it is the green. A run that passes
 because the log is absent certifies a run nobody checked, and after the fact there
 is no way to tell which historical greens were real.
 
@@ -24,11 +17,11 @@ because the two need different debugging.
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from tools.qa_runner.config import LOG_DIR
 from tools.qa_runner.runner import QARunner
 
 
@@ -44,22 +37,21 @@ class _Console:
         return "\n".join(self.lines)
 
 
-def _runner(backend: str, tmp_path: Path) -> Any:
+def _runner() -> Any:
     r = QARunner.__new__(QARunner)
     r.console = _Console()
-    r.server_manager = SimpleNamespace(database_backend=backend)
     r._startup_incidents_position = 0
     return r
 
 
 def test_missing_log_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The exact 2.9.13 race: no file must NOT mean clean."""
-    monkeypatch.chdir(tmp_path)  # logs/<backend>/ does not exist here
-    r = _runner("postgres", tmp_path)
+    monkeypatch.chdir(tmp_path)  # logs/qa/ does not exist here
+    r = _runner()
 
     assert r._has_incidents_occurred() is True, (
-        "a missing incidents log reported 'no incidents' and PASSED the leg — this "
-        "is the coin flip that made two runs of the same commit fail on opposite backends"
+        "a missing incidents log reported 'no incidents' and PASSED the run — this "
+        "is the coin flip that made two runs of the same commit end differently"
     )
 
 
@@ -68,12 +60,11 @@ def test_missing_log_is_reported_as_uncertifiable_not_as_incidents(
 ) -> None:
     """'Could not check' and 'found incidents' need different debugging."""
     monkeypatch.chdir(tmp_path)
-    r = _runner("sqlite", tmp_path)
+    r = _runner()
     r._has_incidents_occurred()
 
     out = r.console.text
     assert "CANNOT CERTIFY" in out, "must say the run is uncertified"
-    assert "sqlite" in out, "must name the backend whose log is missing"
     assert "incidents_latest.log" in out, "must name the expected path"
     assert "FIX:" in out, "must state the remedy"
     # And it must be flagged so the summary does not claim incidents were detected.
@@ -89,11 +80,11 @@ def test_present_but_unchanged_log_is_genuinely_clean(
     steady state, and it is distinguishable from absence.
     """
     monkeypatch.chdir(tmp_path)
-    log = tmp_path / "logs" / "sqlite" / "incidents_latest.log"
+    log = tmp_path / LOG_DIR / "incidents_latest.log"
     log.parent.mkdir(parents=True)
     log.write_text("=== header ===\n")
 
-    r = _runner("sqlite", tmp_path)
+    r = _runner()
     r._startup_incidents_position = log.stat().st_size  # nothing new since startup
 
     assert r._has_incidents_occurred() is False

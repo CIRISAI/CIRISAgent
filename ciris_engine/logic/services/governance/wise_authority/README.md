@@ -194,10 +194,6 @@ The service integrates with the CIRIS API v1 through dedicated endpoints:
 - `POST /v1/wa/deferrals/{deferral_id}/resolve` - Resolve deferral
 - `GET /v1/wa/deferrals/{deferral_id}/context` - Get full context
 
-### Guidance Endpoints
-- `POST /v1/wa/guidance` - Provide guidance
-- `GET /v1/wa/guidance/requests` - Pending guidance requests
-
 ## Database Schema
 
 The service uses SQLite with the following key interactions:

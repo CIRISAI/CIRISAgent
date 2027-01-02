@@ -76,10 +76,9 @@ def bus_manager():
 
 
 @pytest.fixture
-def service(clean_db, clock, bus_manager, tmp_path):
+def service(clean_db, clock, bus_manager):
     return DatabaseMaintenanceService(
         time_service=clock,
-        archive_dir_path=str(tmp_path / "archive"),
         config_service=AsyncMock(),
         db_path=clean_db,
         bus_manager=bus_manager,

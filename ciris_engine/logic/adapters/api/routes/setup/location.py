@@ -9,9 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import sqlite3
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Query, Request
@@ -19,7 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ciris_engine.logic.utils.env_file import on_one_line, set_env_values
 from ciris_engine.logic.utils.path_resolution import get_env_file_path
-from ciris_engine.logic.utils.places import towns_are_here, towns_typed
+from ciris_engine.logic.utils.places import countries, towns_are_here, towns_typed
 from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.types import JSONDict
 
@@ -35,9 +33,6 @@ DESC_REGION_NAME = "State/province/region name"
 DESC_COUNTRY_NAME = "Country name"
 DESC_COUNTRY_CODE = "ISO 3166-1 alpha-2 country code"
 DESC_TIMEZONE = "IANA timezone"
-
-# The list of towns: ciris_engine/data/geo/cities.dat (location.py is six folders below ciris_engine/).
-GEO_DB_PATH = Path(__file__).parent.parent.parent.parent.parent.parent / "data" / "geo" / "cities.dat"
 
 
 class LocationResult(BaseModel):
@@ -82,20 +77,6 @@ class CountriesResponse(BaseModel):
     countries: list[CountryInfo] = Field(default_factory=list, description="List of countries")
     count: int = Field(..., description="Number of countries")
     available: bool = Field(True, description="False when this install has no list of towns and countries")
-
-
-def _get_db_connection() -> sqlite3.Connection:
-    """Open the static list of towns (stdlib sqlite3), to read only.
-
-    This is the documented exception to the 2.9.0 "no SQL libs outside
-    ciris_adapters" rule: the list is read-only static reference data
-    that ships with the app, not agent state. Persist is not the right
-    substrate for FTS5-indexed lookup files. It is also one of the files an
-    install is checked by, so it is opened in a way that cannot write.
-    """
-    conn = sqlite3.connect(f"{GEO_DB_PATH.as_uri()}?mode=ro&immutable=1", uri=True)
-    conn.row_factory = sqlite3.Row
-    return conn
 
 
 def _search_locations_impl(
@@ -161,32 +142,16 @@ async def list_countries() -> CountriesResponse:
 
     Returns countries sorted alphabetically by name.
     """
-    if not GEO_DB_PATH.exists():
-        return CountriesResponse(countries=[], count=0, available=False)
-
-    conn = _get_db_connection()
-    cursor = conn.cursor()
-
-    cursor.execute(
-        """
-        SELECT code, name, currency_code, currency_name
-        FROM countries
-        ORDER BY name
-        """
-    )
-
-    countries = [
+    found = [
         CountryInfo(
-            code=row["code"],
-            name=row["name"],
-            currency_code=row["currency_code"] if row["currency_code"] else None,
-            currency_name=row["currency_name"] if row["currency_name"] else None,
+            code=country.code,
+            name=country.name,
+            currency_code=country.currency or None,
+            currency_name=country.currency_name or None,
         )
-        for row in cursor.fetchall()
+        for country in countries()
     ]
-
-    conn.close()
-    return CountriesResponse(countries=countries, count=len(countries))
+    return CountriesResponse(countries=found, count=len(found), available=bool(found))
 
 
 class UpdateLocationRequest(BaseModel):

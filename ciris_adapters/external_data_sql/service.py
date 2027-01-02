@@ -445,22 +445,22 @@ class SQLToolService(BaseService, ToolService):
                 max_retries=int(retries) if isinstance(retries, (int, float, str)) else 3,
             )
 
-            # Update instance configuration
-            self._config = new_config
-            self._connector_id = connector_id
-            self._dialect = get_dialect(sql_dialect.value)
-
-            # Reinitialize engine
+            # The new connection is opened and tried first. Only one that answers replaces what the
+            # service holds: a connector that could not be reached used to take the place of a working
+            # one, and the working one's connection was never closed (CIRISAgent#1222).
+            new_engine: Optional[Engine] = None
             try:
                 from sqlalchemy import create_engine
 
-                self._engine = create_engine(connection_string, connect_args={"timeout": new_config.connection_timeout})
+                new_engine = create_engine(connection_string, connect_args={"timeout": new_config.connection_timeout})
 
                 # Test connection
-                with self._engine.connect() as conn:
+                with new_engine.connect() as conn:
                     conn.execute(text("SELECT 1"))
 
             except Exception as e:
+                if new_engine is not None:
+                    new_engine.dispose()
                 self._logger.error(f"Failed to initialize database engine: {e}")
                 return ToolExecutionResult(
                     tool_name="initialize_sql_connector",
@@ -470,6 +470,14 @@ class SQLToolService(BaseService, ToolService):
                     error=f"Failed to connect to database: {str(e)}",
                     correlation_id=correlation_id,
                 )
+
+            # Update instance configuration
+            if self._engine is not None:
+                self._engine.dispose()
+            self._engine = new_engine
+            self._config = new_config
+            self._connector_id = connector_id
+            self._dialect = get_dialect(sql_dialect.value)
 
             # Return success with configuration details
             self._logger.info(f"Successfully initialized connector: {connector_id}")
@@ -1559,6 +1567,24 @@ class SQLToolService(BaseService, ToolService):
             "privacy_schema_configured": self._config is not None and self._config.privacy_schema is not None,
             "table_count": table_count,
         }
+
+    def forget_connector(self, connector_id: str) -> bool:
+        """Close the connection to `connector_id` and forget how to open it.
+
+        For the adapter's own routes, when a connector is deleted or switched off. Not a tool: nothing
+        that takes a connector away is offered to the model. False when the service holds another
+        connector, or none.
+        """
+        if self._config is None or self._connector_id != connector_id:
+            return False
+        if self._engine is not None:
+            self._engine.dispose()
+        self._engine = None
+        self._config = None
+        self._dialect = None
+        self._connector_id = "sql"
+        self._logger.info("Connector forgotten and its connection closed")
+        return True
 
     async def shutdown(self) -> None:
         """Shutdown service and close database connection."""

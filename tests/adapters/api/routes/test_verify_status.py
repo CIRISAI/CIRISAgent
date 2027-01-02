@@ -171,7 +171,9 @@ def test_the_agents_pending_level_is_what_the_app_is_told(node: _Node) -> None:
 
 def test_the_node_keeps_what_it_says_about_itself(node: _Node) -> None:
     data = _read(_Auth(phone_result()))
-    for name in verify_status.NODE_OWNED:
+    sent = verify_status.NODE_OWNED & set(NODE_0_6_13)
+    assert verify_status.NODE_OWNED - sent == {"boundary_degraded"}, "0.6.13 sends every other field it owns"
+    for name in sent:
         assert data[name] == NODE_0_6_13[name], f"{name} is the node's to say"
     assert data["key_id"] == NODE_KEY_ID
     assert data["audit_ok"] is True, "the audit chain is the node's; the agent finds no audit DB and says false"
@@ -302,6 +304,39 @@ def test_no_field_of_the_nodes_key_is_filled_from_the_agents(node: _Node, missin
     data = _read(_Auth(phone_result(key_storage_mode="HW-AES-256-GCM (Android Keystore)")))
     assert missing not in data
     assert data["key_owner"] == "node"
+
+
+def test_the_nodes_own_boundary_finding_is_passed_on_and_the_assistants_sits_beside_it(node: _Node) -> None:
+    """Verify's finding that a key is in software for lack of a hardware key store (#816). Two keys, two findings."""
+    node.handler = lambda request: httpx.Response(200, json={"data": {**NODE_0_6_13, "boundary_degraded": True}})
+    data = _read(_Auth(phone_result(boundary_degraded=False)))
+    assert data["boundary_degraded"] is True, "the top level describes the node's key"
+    assert data["assistant_key"]["boundary_degraded"] is False
+    assert data["key_owner"] == "node"
+
+
+def test_a_node_that_says_nothing_about_the_boundary_is_not_answered_for_by_the_assistant(node: _Node) -> None:
+    """0.6.13 sends no such field. The assistant's yes about its own key is not a yes about the node's."""
+    data = _read(_Auth(phone_result(boundary_degraded=True)))
+    assert "boundary_degraded" not in data
+    assert data["assistant_key"]["boundary_degraded"] is True
+
+
+def test_what_verify_did_not_say_about_the_boundary_is_not_said(node: _Node) -> None:
+    """Not worked out from `hardware_backed`: a key in software is not by that alone a device without a key store."""
+    data = _read(_Auth(phone_result(hardware_backed=False)))
+    assert "boundary_degraded" not in data
+    assert "boundary_degraded" not in data["assistant_key"]
+    node.down()
+    alone = _read(_Auth(phone_result(hardware_backed=False)))
+    assert "boundary_degraded" not in alone and "boundary_degraded" not in alone["assistant_key"]
+
+
+def test_with_the_node_unreachable_the_assistants_boundary_finding_is_the_top_level(node: _Node) -> None:
+    node.down()
+    data = _read(_Auth(phone_result(boundary_degraded=True)))
+    assert data["key_owner"] == "assistant"
+    assert data["boundary_degraded"] is True and data["assistant_key"]["boundary_degraded"] is True
 
 
 def test_with_the_node_unreachable_the_top_level_is_the_assistants_and_says_so(node: _Node) -> None:

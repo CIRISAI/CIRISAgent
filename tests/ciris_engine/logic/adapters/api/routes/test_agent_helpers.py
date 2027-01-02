@@ -4,10 +4,8 @@ Comprehensive unit tests for agent.py helper functions.
 Tests all refactored helper functions to achieve 80%+ coverage.
 """
 
-import asyncio
 from datetime import datetime, timezone
-from typing import List
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import (AsyncMock, Mock, patch)
 
 import pytest
 from fastapi import WebSocket
@@ -31,7 +29,6 @@ from ciris_engine.logic.adapters.api.routes.agent import (
     _get_current_cognitive_state,
     _get_current_task_info,
     _get_history_from_communication_service,
-    _get_history_from_memory,
     _get_history_from_mock,
     _get_memory_usage,
     _get_version_info,
@@ -477,31 +474,6 @@ class TestHistoryFunctions:
         assert result.has_more is False
 
     @pytest.mark.asyncio
-    async def test_get_history_from_memory(self):
-        """Test getting history from memory service."""
-        memory_service = Mock()
-        node1 = Mock()
-        node1.id = "node1"
-        node1.attributes = {
-            "message_id": "msg1",
-            "author": "user1",
-            "content": "Memory content",
-            "timestamp": "2025-09-27T16:30:00+00:00",
-            "is_agent": False,
-        }
-        node1.created_at = "2025-09-27T16:30:00+00:00"
-
-        memory_service.recall = AsyncMock(return_value=[node1])
-
-        result = await _get_history_from_memory(memory_service, "test_channel", 10)
-
-        assert isinstance(result, ConversationHistory)
-        assert len(result.messages) == 1
-        assert result.messages[0].id == "msg1"
-        assert result.messages[0].author == "user1"
-        assert result.messages[0].content == "Memory content"
-
-    @pytest.mark.asyncio
     async def test_get_history_from_communication_service(self):
         """Test getting history from communication service."""
         comm_service = Mock()
@@ -873,17 +845,6 @@ class TestEdgeCases:
         assert len(result.messages) == 0
         assert result.total_count == 0
         assert result.has_more is False
-
-    @pytest.mark.asyncio
-    async def test_get_history_from_memory_empty_nodes(self):
-        """Test getting history from memory with no nodes."""
-        memory_service = Mock()
-        memory_service.recall = AsyncMock(return_value=[])
-
-        result = await _get_history_from_memory(memory_service, "test_channel", 10)
-
-        assert len(result.messages) == 0
-        assert result.total_count == 0
 
     def test_sort_and_filter_messages_with_invalid_timestamps(self):
         """Test sorting messages with some invalid timestamps."""

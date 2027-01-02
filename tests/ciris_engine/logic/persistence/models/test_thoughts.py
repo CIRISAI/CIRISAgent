@@ -646,9 +646,10 @@ def test_get_thoughts_older_than_basic(temp_db: str):
     newer_time = (now - timedelta(hours=1)).isoformat()
 
     thoughts = [
-        create_test_thought("old1", "occ1", created_at=old_time, db_path=temp_db),
-        create_test_thought("old2", "occ1", created_at=old_time, db_path=temp_db),
-        create_test_thought("new1", "occ1", created_at=newer_time, db_path=temp_db),
+        create_test_thought("old1", "occ1", created_at=old_time, updated_at=old_time, db_path=temp_db),
+        create_test_thought("old2", "occ1", created_at=old_time, updated_at=old_time, db_path=temp_db),
+        create_test_thought("new1", "occ1", created_at=newer_time, updated_at=newer_time, db_path=temp_db),
+        create_test_thought("still-going-on", "occ1", created_at=old_time, updated_at=newer_time, db_path=temp_db),
     ]
     for t in thoughts:
         add_thought(t)
@@ -666,8 +667,8 @@ def test_get_thoughts_older_than_occurrence_isolation(temp_db: str):
     old_time = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
 
     thoughts = [
-        create_test_thought("old1", "occ1", created_at=old_time, db_path=temp_db),
-        create_test_thought("old2", "occ2", created_at=old_time, db_path=temp_db),
+        create_test_thought("old1", "occ1", created_at=old_time, updated_at=old_time, db_path=temp_db),
+        create_test_thought("old2", "occ2", created_at=old_time, updated_at=old_time, db_path=temp_db),
     ]
     for t in thoughts:
         add_thought(t)

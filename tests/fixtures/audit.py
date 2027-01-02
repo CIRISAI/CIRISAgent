@@ -1,11 +1,4 @@
-"""
-Central fixtures for audit service testing.
-
-Provides comprehensive mock audit service with triple backend support:
-1. Graph storage (via memory_bus)
-2. File export (optional)
-3. Hash chain (cryptographic integrity)
-"""
+"""A stand-in for the audit service, which remembers what was logged."""
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -19,17 +12,7 @@ from ciris_engine.schemas.services.graph.audit import AuditEventData, Verificati
 
 @pytest.fixture
 def mock_audit_service() -> AsyncMock:
-    """
-    Create a fully-configured mock audit service for testing.
-
-    The audit service has three backends:
-    1. Graph storage (everything is memory) via memory_bus
-    2. Optional file export for compliance
-    3. Hash chain (cryptographic integrity)
-
-    Returns:
-        AsyncMock: Configured audit service mock with all methods
-    """
+    """An audit service whose `logged_events` say what was logged."""
     from uuid import uuid4
 
     mock = AsyncMock()
@@ -99,14 +82,6 @@ def mock_audit_service() -> AsyncMock:
         )
 
     mock.verify_audit_integrity = AsyncMock(side_effect=mock_verify_audit_integrity)
-    mock.get_verification_report = AsyncMock(side_effect=mock_verify_audit_integrity)
-
-    # Export methods
-    async def mock_export_to_file(file_path: str, format: str = "jsonl") -> bool:
-        """Mock file export."""
-        return True
-
-    mock.export_to_file = AsyncMock(side_effect=mock_export_to_file)
 
     # Service lifecycle methods
     async def mock_initialize() -> bool:

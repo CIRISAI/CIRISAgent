@@ -36,7 +36,6 @@ class TestConfigNodeHandling:
         dependencies = ActionHandlerDependencies(bus_manager=mock_bus_manager, time_service=mock_time_service)
 
         handler = MemorizeHandler(dependencies)
-        handler._audit_log = AsyncMock()
         handler.complete_thought_and_create_followup = MagicMock(return_value="follow_up_123")
         return handler
 

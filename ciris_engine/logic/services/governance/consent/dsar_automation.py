@@ -10,6 +10,7 @@ Handles automated responses for Data Subject Access Requests:
 Philosophy: Real automation, real data, real compliance.
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -18,11 +19,10 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from ciris_engine.logic.buses.memory_bus import MemoryBus
+from ciris_engine.logic.persistence.models.tasks import asked_by
 from ciris_engine.logic.services.governance.consent.service import ConsentService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.core import (
-    ConsentAuditEntry,
     ConsentImpactReport,
     ConsentStatus,
     DSARAccessPackage,
@@ -32,8 +32,6 @@ from ciris_engine.schemas.consent.core import (
     DSARExportFormat,
     DSARExportPackage,
 )
-from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
-from ciris_engine.schemas.services.graph_core import GraphScope, NodeType
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +59,6 @@ class DSARAutomationService:
         self,
         time_service: TimeServiceProtocol,
         consent_service: ConsentService,
-        memory_bus: Optional[MemoryBus] = None,
     ):
         """
         Initialize DSAR automation service.
@@ -69,11 +66,9 @@ class DSARAutomationService:
         Args:
             time_service: Time service for consistent timestamps
             consent_service: Consent service for user data
-            memory_bus: Memory bus for graph queries (optional)
         """
         self._time_service = time_service
         self._consent_service = consent_service
-        self._memory_bus = memory_bus
 
         # Metrics
         self._access_requests = 0
@@ -387,87 +382,10 @@ class DSARAutomationService:
         )
         return deletion_status
 
-    def _extract_attributes(self, conv_summary: Any) -> Dict[str, Any]:
-        """Extract attributes from conversation summary node."""
-        if isinstance(conv_summary.attributes, dict):
-            return conv_summary.attributes  # Flex pattern - graph integration  # noqa: PGH003
-        return conv_summary.attributes.model_dump()  # type: ignore[no-any-return]
-
-    def _get_channel_id(self, attrs: Dict[str, Any]) -> str:
-        """Extract channel ID from attributes."""
-        channel_id_raw = attrs.get("channel_id", "unknown")
-        return str(channel_id_raw) if channel_id_raw else "unknown"
-
-    def _get_current_count(self, summary: Dict[str, Any], channel_id: str) -> int:
-        """Get current interaction count for channel, handling type conversion."""
-        current_count = summary.get(channel_id, 0)
-        return int(current_count) if isinstance(current_count, (int, float)) else 0
-
-    def _process_participant(
-        self,
-        participant_id: str,
-        participant_data: Dict[str, Any],
-        user_id: str,
-        attrs: Dict[str, Any],
-        summary: Dict[str, Any],
-    ) -> int:
-        """Process a single participant's data and update summary."""
-        if participant_id != user_id or not isinstance(participant_data, dict):
-            return 0
-
-        message_count_raw = participant_data.get("message_count", 0)
-        message_count = int(message_count_raw) if isinstance(message_count_raw, (int, float)) else 0
-        channel_id = self._get_channel_id(attrs)
-        current_count = self._get_current_count(summary, channel_id)
-        summary[channel_id] = current_count + message_count
-        return message_count
-
-    def _process_conversation_summary(self, conv_summary: Any, user_id: str, summary: Dict[str, Any]) -> int:
-        """Process a single conversation summary node."""
-        if not conv_summary.attributes:
-            return 0
-
-        attrs = self._extract_attributes(conv_summary)
-        participants = attrs.get("participants", {})
-
-        if not isinstance(participants, dict):
-            return 0
-
-        total = 0
-        for participant_id, participant_data in participants.items():
-            total += self._process_participant(participant_id, participant_data, user_id, attrs, summary)
-
-        return total
-
     async def _get_interaction_summary(self, user_id: str) -> dict[str, object]:
-        """Get interaction statistics by channel."""
-        summary: Dict[str, object] = {}
-
-        if not self._memory_bus:
-            logger.debug("No memory bus available for interaction summary")
-            return {"total": 0}
-
-        try:
-            # Query conversation summaries
-            conversation_summaries = await self._memory_bus.search(
-                query="",
-                filters=MemorySearchFilter(
-                    node_type=NodeType.CONVERSATION_SUMMARY.value, scope=GraphScope.COMMUNITY.value
-                ),
-            )
-
-            total_interactions = 0
-            for conv_summary in conversation_summaries:
-                total_interactions += self._process_conversation_summary(conv_summary, user_id, summary)
-
-            summary["total"] = total_interactions
-            logger.debug(f"Interaction summary for {user_id}: {total_interactions} total interactions")
-
-        except Exception as e:
-            logger.warning("Failed to generate interaction summary for %s: %s", _sanitize_for_log(user_id), e)
-            summary = {"total": 0}
-
-        return summary
+        """How often they asked the agent something, by channel and in all."""
+        asked = await asyncio.to_thread(asked_by, user_id)
+        return {**asked, "total": sum(asked.values())}
 
     def _get_data_categories(self, consent_status: ConsentStatus) -> List[str]:
         """Get list of data categories collected based on consent."""

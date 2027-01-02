@@ -189,39 +189,26 @@ def render_env_file(
         Path where the .env file was saved
     """
     from ciris_engine.logic.setup.first_run import get_default_config_path
-    from ciris_engine.logic.utils.path_resolution import get_ciris_home, is_android, is_ios
+    from ciris_engine.logic.utils.path_resolution import is_android
 
     # Get safe path from environment-aware path resolution (not user input)
     save_path = get_default_config_path()
 
-    # Get the correct data directory for this platform
-    # On Android/iOS, this will be the app's files directory (absolute path)
-    # On desktop, this will be ~/ciris (which gets expanded by the OS)
-    if is_android() or is_ios():
-        # Absolute path for mobile (tilde doesn't expand). It is <home>/data, the
-        # directory ensure_ciris_home_env() exports and the node keeps its store
-        # and keyring in. Writing <home> here split a no-AI iOS node from its own
-        # sealed seed on the next launch: the keyring opened <home>/keyring while
-        # the seed sat in <home>/data/keyring, and persist refused to re-mint.
-        from ciris_engine.logic.utils.path_resolution import get_data_dir
+    # The data folder is <home>/data on every platform, from get_data_dir(), absolute and expanded. Two
+    # branches said so, one for phones and one for desktop, with the same line in each; the reasons stay:
+    #
+    # Phones: it is the directory ensure_ciris_home_env() exports and the node keeps its store and keyring
+    # in. Writing <home> here split a no-AI iOS node from its own sealed seed on the next launch: the keyring
+    # opened <home>/keyring while the seed sat in <home>/data/keyring, and persist refused to re-mint.
+    #
+    # Desktop: CIRIS_HOME is honoured. A literal `Path.home() / "ciris" / "data"` baked
+    # CIRIS_DB_PATH=~/ciris/data/... into the wizard's .env regardless of CIRIS_HOME. A harness that pinned
+    # CIRIS_HOME saw the runtime honour it, and the same wizard wrote a .env that overrode it on the next
+    # run: the auth WAs were split across two databases and setup_required stayed true forever. Rust FFI
+    # treats "~" as a literal, so the path has to be absolute; get_data_dir() gives that.
+    from ciris_engine.logic.utils.path_resolution import get_data_dir
 
-        data_dir = _env_quoted(env_path_value(get_data_dir()))
-    else:
-        # Desktop: honor CIRIS_HOME via get_data_dir() instead of
-        # hardcoding ~/ciris/data. Previously this was literal
-        # `Path.home() / "ciris" / "data"`, which baked
-        # CIRIS_DB_PATH=~/ciris/data/... into the wizard-generated
-        # .env regardless of CIRIS_HOME. A multi-process test harness
-        # (qa_runner desktop module) pinning CIRIS_HOME=<project_root>
-        # would see runtime paths honor that, but the SAME wizard
-        # would write a .env that overrode it on the next run —
-        # splitting auth WAs across two SQLite databases and leaving
-        # setup_required=true forever. Rust FFI treats "~" as literal
-        # so we still want an absolute expanded path; get_data_dir()
-        # gives that, anchored at get_ciris_home().
-        from ciris_engine.logic.utils.path_resolution import get_data_dir
-
-        data_dir = _env_quoted(env_path_value(get_data_dir()))
+    data_dir = _env_quoted(env_path_value(get_data_dir()))
 
     # Log what we received for debugging
     logger.info(f"[create_env_file] Received llm_provider='{llm_provider}', llm_base_url='{llm_base_url}'")
@@ -355,11 +342,9 @@ CIRIS_AGENT_PORT={agent_port}
 CIRIS_API_PORT={agent_port}
 NEXT_PUBLIC_API_BASE_URL="http://localhost:{agent_port}"
 
-# Database Paths
+# Where the agent keeps its data
 CIRIS_DB_PATH="{data_dir}/ciris_engine.db"
 CIRIS_DATA_DIR="{data_dir}"
-SECRETS_DB_PATH="{data_dir}/secrets.db"
-AUDIT_LOG_PATH="{data_dir}/audit_logs.jsonl"
 """
     if configured:
         content += '\n# Mark as configured\nCIRIS_CONFIGURED="true"\n'

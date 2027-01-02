@@ -19,7 +19,14 @@ from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.persistence.agent_records import Decider
 from ciris_engine.schemas.processors.results import WakeupResult
 from ciris_engine.schemas.processors.states import AgentState
-from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskOrigin, TaskStatus, ThoughtStatus, ThoughtType
+from ciris_engine.schemas.runtime.enums import (
+    HandlerActionType,
+    ServiceType,
+    TaskOrigin,
+    TaskStatus,
+    ThoughtStatus,
+    ThoughtType,
+)
 from ciris_engine.schemas.runtime.models import Task, Thought, ThoughtContext
 from ciris_engine.schemas.types import JSONDict
 
@@ -314,12 +321,12 @@ class WakeupProcessor(BaseProcessor):
         behavioural decision, deliberately not taken here.
         """
         if processed_thoughts > 0:
-            self._stall_rounds = 0
+            self._rounds_stalled = 0
             self._stall_reported = False
             return
 
-        self._stall_rounds = getattr(self, "_stall_rounds", 0) + 1
-        if self._stall_rounds < self._STALL_ROUNDS or getattr(self, "_stall_reported", False):
+        self._rounds_stalled = getattr(self, "_rounds_stalled", 0) + 1
+        if self._rounds_stalled < self._STALL_ROUNDS or getattr(self, "_stall_reported", False):
             return
 
         blocking = []
@@ -337,7 +344,7 @@ class WakeupProcessor(BaseProcessor):
             "The sequence completes only when EVERY step task reaches COMPLETED, and these have not: %s. "
             "The agent will keep repeating this round and will not reach WORK. "
             "A stale ACTIVE wakeup task that failed to delete at boot (#1070) is one known cause.",
-            self._stall_rounds,
+            self._rounds_stalled,
             round_number,
             ", ".join(blocking) or "<no step tasks recorded — the sequence was never created>",
         )
@@ -642,12 +649,8 @@ class WakeupProcessor(BaseProcessor):
 
         default_channel = await comm_bus.get_default_channel()
         if not default_channel:
-            # Get more diagnostic info
-            from ciris_engine.logic.registries.base import ServiceRegistry
-
-            registry = ServiceRegistry.get_instance()  # type: ignore[attr-defined]
-            provider_info = registry.get_provider_info(service_type="communication") if registry else {}
-            num_providers = len(provider_info.get("providers", []))
+            registered = comm_bus.service_registry.get_provider_info(service_type=ServiceType.COMMUNICATION.value)
+            num_providers = sum(len(providers) for providers in registered["services"].values())
 
             # This should never happen if adapters are properly initialized
             raise RuntimeError(

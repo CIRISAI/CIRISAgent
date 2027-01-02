@@ -229,6 +229,33 @@ class TestBuildSelfVerificationFields:
         assert fields["functions_passed"] == 20
 
 
+class TestTheBoundaryFindingIsVerifys:
+    """`boundary_degraded` is carried as Verify wrote it and never worked out here (#816)."""
+
+    @staticmethod
+    def _built(key_attestation):
+        return build_attestation_result(
+            VerifyThreadResult(result={"version": "27.0.0", "attestation": {"key_attestation": key_attestation}}), "full"
+        )
+
+    def test_a_yes_is_a_yes_and_a_no_is_a_no(self):
+        assert self._built({"hardware_backed": False, "boundary_degraded": True}).boundary_degraded is True
+        assert self._built({"hardware_backed": True, "boundary_degraded": False}).boundary_degraded is False
+
+    def test_what_verify_did_not_say_is_not_said(self):
+        """A Verify before 5.0.0, or a key in software on a device whose key store failed: no field, no answer."""
+        result = self._built({"hardware_backed": False})
+        assert result.hardware_backed is False
+        assert result.boundary_degraded is None
+
+    def test_something_that_is_no_yes_or_no_is_not_an_answer(self):
+        for value in ("true", 1, None, {}):
+            assert self._built({"boundary_degraded": value}).boundary_degraded is None
+
+    def test_a_failed_attestation_says_nothing_about_it(self):
+        assert build_attestation_result(VerifyThreadResult(error="no library"), "full").boundary_degraded is None
+
+
 class TestBuildAttestationResult:
     """Tests for build_attestation_result function."""
 

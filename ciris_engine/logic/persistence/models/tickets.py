@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, cast
 
+from ciris_engine.logic.persistence.db.paging import rows_of
+
 logger = logging.getLogger(__name__)
 
 
@@ -401,35 +403,9 @@ def update_ticket_metadata(
 
 def _iter_ticket_pages(
     filter_dict: Dict[str, Any],
-    *,
-    page_size: int = 200,
 ) -> List[Dict[str, Any]]:
-    """Iterate all pages of `ticket_list` for the given filter."""
-    engine = _get_engine()
-    last_ts = "9999-12-31T23:59:59Z"
-    last_id = ""
-    collected: List[Dict[str, Any]] = []
-
-    while True:
-        cursor_json = json.dumps(
-            {"version": "v1", "last_ts": last_ts, "last_id": last_id}
-        )
-        raw = engine.ticket_list(json.dumps(filter_dict), cursor_json, page_size)
-        try:
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-        except json.JSONDecodeError:
-            break
-        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-        if not items:
-            break
-        for row in items:
-            if isinstance(row, dict):
-                collected.append(row)
-                last_ts = str(row.get("submitted_at", last_ts))
-                last_id = str(row.get("ticket_id", ""))
-        if len(items) < page_size:
-            break
-    return collected
+    """Every ticket that passes the filter."""
+    return list(rows_of(_get_engine().ticket_list, filter_dict))
 
 
 def list_tickets(
@@ -466,6 +442,15 @@ def list_tickets(
             e,
         )
         return []
+
+
+def every_ticket() -> List[Dict[str, Any]]:
+    """Every ticket. Raises when the store cannot be read.
+
+    For counting (CIRISAgent#1207). `list_tickets` answers an empty list when the store fails, which a
+    count would turn into "there are none": a number that stands for a failure.
+    """
+    return [_row_from_persist(r) for r in _iter_ticket_pages({})]
 
 
 def delete_ticket(ticket_id: str) -> bool:

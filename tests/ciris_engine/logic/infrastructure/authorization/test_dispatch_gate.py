@@ -471,8 +471,8 @@ def test_a_system_subject_cannot_borrow_a_task_envelope() -> None:
 
 
 def test_dsar_and_connector_grants_come_from_the_enumeration() -> None:
-    from ciris_engine.logic.adapters.api.routes.connectors import _CONNECTOR_TOOLS
-    from ciris_engine.logic.services.governance.dsar.orchestrator import _DSAR_TOOLS
+    from ciris_adapters.external_data_sql.connector_routes import _CONNECTOR_TOOLS
+    from ciris_adapters.external_data_sql.orchestrator import _DSAR_TOOLS
 
     assert frozenset(_DSAR_TOOLS) == SYSTEM_CALLERS[DSAR_COMPONENT].tools
     assert frozenset(_CONNECTOR_TOOLS) == SYSTEM_CALLERS[CONNECTOR_SETUP_COMPONENT].tools

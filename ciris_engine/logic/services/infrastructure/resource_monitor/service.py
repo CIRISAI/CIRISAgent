@@ -241,14 +241,14 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
         self.snapshot.cpu_percent = int(cpu_percent)
         self.snapshot.cpu_average_1m = int(sum(self._cpu_history) / len(self._cpu_history))
 
-        # Skip disk usage for PostgreSQL connection strings (not file paths)
-        if psutil and not self.db_path.startswith(("postgresql://", "postgres://")):
+        if psutil:
             try:
-                disk_usage = psutil.disk_usage(self.db_path)
+                # The store's disk, by the folder it is in: the file itself need not be there.
+                disk_usage = psutil.disk_usage(os.path.dirname(os.path.abspath(self.db_path)))
                 self.snapshot.disk_free_mb = disk_usage.free // 1024 // 1024
                 self.snapshot.disk_used_mb = disk_usage.used // 1024 // 1024
             except OSError:
-                # db_path may not be a valid filesystem path (e.g., connection string)
+                # There may be nothing at that path yet
                 self.snapshot.disk_free_mb = 0
                 self.snapshot.disk_used_mb = 0
         else:  # pragma: no cover - fallback
@@ -820,9 +820,8 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
                   if the data dir is not resolvable.
 
         Returns:
-            Free bytes. Returns 0 if the path is not a real filesystem path
-            (e.g. when ``db_path`` is a Postgres connection string) or if
-            the lookup raises OSError — never raises to the caller.
+            Free bytes. Returns 0 if there is nothing at the path or if the
+            lookup raises OSError — never raises to the caller.
         """
         target: Path
         if path is not None:
@@ -835,8 +834,6 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
             except Exception:
                 # Path resolution can fail in unusual sandboxes; fall back
                 # to db_path which is always set on this service.
-                if isinstance(self.db_path, str) and self.db_path.startswith(("postgresql://", "postgres://")):
-                    return 0
                 target = Path(self.db_path)
 
         try:

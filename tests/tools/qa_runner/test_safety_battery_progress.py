@@ -52,14 +52,14 @@ class TestLLMCallCounter:
         assert sb.LLMCallCounter(None).poll() == (0, 0)
 
 
-def test_agent_log_path_picks_the_newest_backend_log(tmp_path):
-    for backend in ("postgres", "sqlite"):
-        (tmp_path / backend).mkdir()
-        (tmp_path / backend / "latest.log").write_text("x", encoding="utf-8")
+def test_agent_log_path_picks_the_newest_log(tmp_path):
+    for run in ("before", "qa"):
+        (tmp_path / run).mkdir()
+        (tmp_path / run / "latest.log").write_text("x", encoding="utf-8")
     import os
 
-    os.utime(tmp_path / "postgres" / "latest.log", (1, 1))
-    assert sb.agent_log_path(tmp_path) == tmp_path / "sqlite" / "latest.log"
+    os.utime(tmp_path / "before" / "latest.log", (1, 1))
+    assert sb.agent_log_path(tmp_path) == tmp_path / "qa" / "latest.log"
     assert sb.agent_log_path(tmp_path / "nowhere") is None
 
 

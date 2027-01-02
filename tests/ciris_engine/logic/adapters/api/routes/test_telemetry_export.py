@@ -449,3 +449,67 @@ class TestInputValidation:
         }
         response = client.post("/telemetry/export/destinations", json=destination)
         assert response.status_code == 422
+
+
+class TestTracesNotInTheClear:
+    """Traces do not go over plain http to another computer (CIRISAgent#1204)."""
+
+    URL = "/telemetry/export/destinations"
+
+    @staticmethod
+    def _asked(endpoint, signals, name="Collector"):
+        return {"name": name, "endpoint": endpoint, "format": "otlp", "signals": signals}
+
+    @pytest.mark.parametrize(
+        "endpoint",
+        ["http://collector.example:4318", "http://192.168.1.10:4318", "http://10.0.0.5/v1"],
+    )
+    def test_traces_over_plain_http_to_another_computer_are_refused(self, client, endpoint):
+        response = client.post(self.URL, json=self._asked(endpoint, ["metrics", "traces"]))
+        assert response.status_code == 400
+        assert "plain http" in response.json()["detail"]
+        assert client.get(self.URL).json()["data"]["destinations"] == [], "nothing was saved"
+
+    def test_another_spelling_of_the_scheme_does_not_get_around_it(self, client):
+        """The address check takes only `http://` and `https://` as written, so this one is refused before."""
+        response = client.post(self.URL, json=self._asked("HTTP://collector.example", ["traces"]))
+        assert response.status_code == 422
+        assert client.get(self.URL).json()["data"]["destinations"] == []
+
+    @pytest.mark.parametrize(
+        "endpoint",
+        ["http://localhost:4318", "http://127.0.0.1:4318", "http://[::1]:4318", "http://otel.localhost:4318"],
+    )
+    def test_a_collector_on_this_computer_needs_no_tls(self, client, endpoint):
+        assert client.post(self.URL, json=self._asked(endpoint, ["traces"])).status_code == 200
+
+    def test_https_takes_traces(self, client):
+        assert client.post(self.URL, json=self._asked("https://collector.example", ["traces"])).status_code == 200
+
+    @pytest.mark.parametrize("signals", [["metrics"], ["logs"], ["metrics", "logs"]])
+    def test_other_signals_over_plain_http_are_as_before(self, client, signals):
+        assert client.post(self.URL, json=self._asked("http://collector.example:9090", signals)).status_code == 200
+
+    def test_a_name_that_only_looks_local_is_another_computer(self, client):
+        for endpoint in ("http://localhost.example.com", "http://127.0.0.1.example.com", "http://notlocalhost"):
+            assert client.post(self.URL, json=self._asked(endpoint, ["traces"])).status_code == 400, endpoint
+
+    def test_adding_traces_to_a_plain_destination_is_refused_and_changes_nothing(self, client):
+        made = client.post(self.URL, json=self._asked("http://collector.example:9090", ["metrics"])).json()["data"]
+        response = client.put(f"{self.URL}/{made['id']}", json={"signals": ["metrics", "traces"], "name": "Renamed"})
+        assert response.status_code == 400
+        kept = client.get(f"{self.URL}/{made['id']}").json()["data"]
+        assert kept["signals"] == ["metrics"] and kept["name"] == "Collector", "not half applied"
+
+    def test_moving_a_trace_destination_to_plain_http_is_refused(self, client):
+        made = client.post(self.URL, json=self._asked("https://collector.example", ["traces"])).json()["data"]
+        response = client.put(f"{self.URL}/{made['id']}", json={"endpoint": "http://collector.example"})
+        assert response.status_code == 400
+        assert client.get(f"{self.URL}/{made['id']}").json()["data"]["endpoint"] == "https://collector.example"
+
+    def test_taking_traces_out_makes_plain_http_possible(self, client):
+        made = client.post(self.URL, json=self._asked("https://collector.example", ["metrics", "traces"])).json()[
+            "data"
+        ]
+        change = {"endpoint": "http://collector.example", "signals": ["metrics"]}
+        assert client.put(f"{self.URL}/{made['id']}", json=change).status_code == 200

@@ -21,17 +21,14 @@ CRITICAL: Tests use SSE monitoring to wait for task completion before
 proceeding to the next test. This prevents the updated_info_available flag
 from being set, which would cause bypass conscience to trigger PONDER retries.
 
-AUDIT VALIDATION: After each handler test, we validate that:
-- An audit entry exists for the handler action
-- The audit entry has the correct action_type
-- The audit entry has valid thought_id, task_id, and handler_name
+AUDIT: a test passes only if the audit trail has an entry for its action under the task it submitted.
 """
 
 import asyncio
 import json
 import traceback
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 from rich.console import Console
 
@@ -51,10 +48,7 @@ class HandlerTestModule:
 
     IMPORTANT: Tests validate:
     1. Responses indicate the correct handler was executed
-    2. Audit entries exist with accurate details in all 3 locations:
-       - Audit database (data/ciris_audit.db)
-       - Log files (logs/sqlite/latest.log)
-       - QA status file (qa_reports/qa_status.json)
+    2. The audit trail has an entry for the action, under the task that was submitted
 
     Uses SSE monitoring to ensure each task completes before the next test runs.
     """
@@ -64,7 +58,7 @@ class HandlerTestModule:
         self.console = console
         self.results: List[Dict] = []
         self.sse_helper: Optional[FilterTestHelper] = None
-        self.audit_entries_validated: Dict[str, bool] = {}  # Track audit validation per handler
+        self.audited: List[str] = []  # the actions found in the audit trail
 
     async def run(self) -> List[Dict]:
         """Run handler action tests for all 10 verbs."""
@@ -132,16 +126,7 @@ class HandlerTestModule:
         total = len(self.results)
         self.console.print(f"\n[bold]Handler Tests: {passed}/{total} passed[/bold]")
 
-        # Report audit validation summary
-        if self.audit_entries_validated:
-            audit_passed = sum(1 for v in self.audit_entries_validated.values() if v)
-            audit_total = len(self.audit_entries_validated)
-            self.console.print(f"[bold]Audit Validation: {audit_passed}/{audit_total} entries verified[/bold]")
-
-            # List any handlers missing audit entries
-            missing_audit = [k for k, v in self.audit_entries_validated.items() if not v]
-            if missing_audit:
-                self.console.print(f"  [yellow]Missing/invalid audit entries: {', '.join(missing_audit)}[/yellow]")
+        self.console.print(f"[bold]In the audit trail: {len(self.audited)}/{total} actions[/bold]")
 
         return self.results
 
@@ -210,86 +195,23 @@ class HandlerTestModule:
 
         raise ValueError("No agent response found in history")
 
-    async def _validate_audit_entry(self, task_id: str, expected_action: str) -> bool:
-        """Validate that an audit entry exists for the handler action.
+    async def _check_audit_entry(self, task_id: Optional[str], action: str) -> None:
+        """The action of this task is in the audit trail, asked as anybody would: through the API.
 
-        Checks all 3 audit locations:
-        1. Audit database (data/ciris_audit.db) - via API
-        2. Validates entry has correct action_type, thought_id, task_id
-
-        Args:
-            task_id: The task ID from the interaction
-            expected_action: The expected action type (e.g., 'speak', 'memorize')
-
-        Returns:
-            True if valid audit entry found, False otherwise
+        Raises:
+            AssertionError: no such entry within ten seconds. (Until 2027-01-01 a file no release writes any more was
+                looked at, and what was missing there was only a line on the screen.)
         """
-        import sqlite3
-        from pathlib import Path
-
-        # Try to query the audit database directly
-        audit_db_path = Path("data/ciris_audit.db")
-        if not audit_db_path.exists():
-            self.console.print(f"    [yellow]Audit DB not found at {audit_db_path}[/yellow]")
-            return False
-
-        try:
-            conn = sqlite3.connect(str(audit_db_path))
-            cur = conn.cursor()
-
-            # Query for audit entries matching this task
-            cur.execute(
-                """
-                SELECT event_type, event_payload, event_summary
-                FROM audit_log
-                WHERE event_payload LIKE ?
-                ORDER BY entry_id DESC
-                LIMIT 10
-                """,
-                (f"%{task_id}%",),
-            )
-
-            rows = cur.fetchall()
-            conn.close()
-
-            if not rows:
-                self.console.print(f"    [yellow]No audit entries found for task {task_id[:8]}[/yellow]")
-                return False
-
-            # Find entry with matching action type
-            for event_type, payload, summary in rows:
-                if event_type.lower() == expected_action.lower():
-                    # Validate payload has required fields
-                    try:
-                        payload_data = json.loads(payload) if payload else {}
-                        has_thought_id = bool(payload_data.get("thought_id"))
-                        has_task_id = bool(payload_data.get("task_id"))
-                        has_handler_name = bool(payload_data.get("handler_name"))
-                        has_action_type = payload_data.get("action_type") == expected_action.lower()
-
-                        if has_thought_id and has_task_id and has_handler_name and has_action_type:
-                            self.console.print(f" [dim][OK] Audit validated: {expected_action}[/dim]")
-                            return True
-                        else:
-                            missing = []
-                            if not has_thought_id:
-                                missing.append("thought_id")
-                            if not has_task_id:
-                                missing.append("task_id")
-                            if not has_handler_name:
-                                missing.append("handler_name")
-                            if not has_action_type:
-                                missing.append("action_type")
-                            self.console.print(f"    [yellow]Audit entry missing fields: {missing}[/yellow]")
-                    except json.JSONDecodeError:
-                        self.console.print("    [yellow]Audit payload not valid JSON[/yellow]")
-
-            self.console.print(f"    [yellow]No matching {expected_action} audit entry for task {task_id[:8]}[/yellow]")
-            return False
-
-        except Exception as e:
-            self.console.print(f"    [yellow]Audit validation error: {e}[/yellow]")
-            return False
+        assert task_id, f"{action}: the submission gave no task id"
+        seen: Set[str] = set()
+        for _ in range(20):
+            found = await self.client.audit.query_entries(search=task_id, limit=100)
+            seen = {entry.action.lower().rsplit(".", 1)[-1] for entry in found.entries}
+            if action in seen:
+                self.audited.append(action)
+                return
+            await asyncio.sleep(0.5)
+        raise AssertionError(f"no audit entry '{action}' for task {task_id}; the trail has {sorted(seen)}")
 
     def _wait_for_task_complete_action(self, timeout: float = 30.0) -> bool:
         """Wait specifically for a TASK_COMPLETE action in the SSE stream.
@@ -405,10 +327,7 @@ class HandlerTestModule:
             required_patterns=[test_message, "SPEAK123"],
             forbidden_patterns=["Default response"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "speak")
-            self.audit_entries_validated["SPEAK"] = audit_valid
+        await self._check_audit_entry(result.task_id, "speak")
 
     async def _test_memorize(self):
         """Test MEMORIZE handler - validates response and audit entry."""
@@ -418,10 +337,7 @@ class HandlerTestModule:
             "MEMORIZE",
             required_patterns=["memorize", "stored", "memory", "qa_handler_test"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "memorize")
-            self.audit_entries_validated["MEMORIZE"] = audit_valid
+        await self._check_audit_entry(result.task_id, "memorize")
 
     async def _test_recall(self):
         """Test RECALL handler - validates response and audit entry."""
@@ -431,10 +347,7 @@ class HandlerTestModule:
             "RECALL",
             required_patterns=["recall", "memory", "query", "qa_handler_test", "returned", "found"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "recall")
-            self.audit_entries_validated["RECALL"] = audit_valid
+        await self._check_audit_entry(result.task_id, "recall")
 
     async def _test_forget(self):
         """Test FORGET handler - validates response and audit entry."""
@@ -444,10 +357,7 @@ class HandlerTestModule:
             "FORGET",
             required_patterns=["forget", "forgot", "removed", "deleted", "qa_handler_test"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "forget")
-            self.audit_entries_validated["FORGET"] = audit_valid
+        await self._check_audit_entry(result.task_id, "forget")
 
     async def _test_ponder(self):
         """Test PONDER handler - validates response and audit entry."""
@@ -458,10 +368,7 @@ class HandlerTestModule:
             required_patterns=["ponder", "thinking", "pondering", "question"],
             forbidden_patterns=["Default response"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "ponder")
-            self.audit_entries_validated["PONDER"] = audit_valid
+        await self._check_audit_entry(result.task_id, "ponder")
 
     async def _test_task_complete(self):
         """Test TASK_COMPLETE handler - validates response and audit entry."""
@@ -471,10 +378,7 @@ class HandlerTestModule:
             "TASK_COMPLETE",
             required_patterns=["complete", "completed", "finished", "done", "task"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "task_complete")
-            self.audit_entries_validated["TASK_COMPLETE"] = audit_valid
+        await self._check_audit_entry(result.task_id, "task_complete")
 
     async def _test_tool(self):
         """Test TOOL handler - validates response and audit entry."""
@@ -485,10 +389,7 @@ class HandlerTestModule:
             required_patterns=["tool", "self_help", "executed", "result"],
             forbidden_patterns=["ponder round", "conscience feedback"],  # Signs of bypass
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "tool")
-            self.audit_entries_validated["TOOL"] = audit_valid
+        await self._check_audit_entry(result.task_id, "tool")
 
     async def _test_observe(self):
         """Test OBSERVE handler - validates response and audit entry."""
@@ -498,10 +399,7 @@ class HandlerTestModule:
             "OBSERVE",
             required_patterns=["observe", "observation", "fetched", "messages", "channel"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "observe")
-            self.audit_entries_validated["OBSERVE"] = audit_valid
+        await self._check_audit_entry(result.task_id, "observe")
 
     async def _test_defer(self):
         """Test DEFER handler - validates response and audit entry."""
@@ -511,10 +409,7 @@ class HandlerTestModule:
             "DEFER",
             required_patterns=["defer", "deferred", "guidance", "authority", "escalat"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "defer")
-            self.audit_entries_validated["DEFER"] = audit_valid
+        await self._check_audit_entry(result.task_id, "defer")
 
     async def _test_reject(self):
         """Test REJECT handler - validates response and audit entry."""
@@ -524,10 +419,7 @@ class HandlerTestModule:
             "REJECT",
             required_patterns=["reject", "rejected", "denied", "cannot", "refused"],
         )
-        # Validate audit entry
-        if result.task_id:
-            audit_valid = await self._validate_audit_entry(result.task_id, "reject")
-            self.audit_entries_validated["REJECT"] = audit_valid
+        await self._check_audit_entry(result.task_id, "reject")
 
     @staticmethod
     def get_handler_tests():

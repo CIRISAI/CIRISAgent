@@ -91,33 +91,13 @@ remedy — before the capture starts.
 ## Output
 
 ```
-$OUT_DIR/default/ceg-seal-<trace_id>.json           generic
-$OUT_DIR/accord_detailed/ceg-seal-<trace_id>.json   + actionable lists
-$OUT_DIR/accord_full/ceg-seal-<trace_id>.json       + raw prompts/completions
+$OUT_DIR/default/trace-<n>.json           generic
+$OUT_DIR/accord_detailed/trace-<n>.json   + actionable lists
+$OUT_DIR/accord_full/trace-<n>.json       + raw prompts/completions
 ```
 
-Each file is the CEG carrier **as it would ship**: the full
-`federation_attestations` row, all 22 columns, including
-`scrub_signature_classical`, `scrub_signature_pqc`, `original_content_hash`.
-Byte columns are hex-encoded as `{"__hex__": "..."}`. Written on **seal**, so an
-unreachable canonical does not cost you the corpus.
-
-`capture_traces.sh` sets `CIRIS_ACCORD_METRICS_CEG_SEAL_TEE=true` for you.
-Writing these files is **off by default everywhere else**, and deliberately not
-folded into `CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR` — that var governs the
-lens-batch tee, which is a pure write and is on for every QA run. Producing a
-CEG carrier is a *read* of the live persist database through a second SQLite
-handle, which is unsafe alongside the Rust writer on a WAL file in the same
-process: it took the staged-QA sqlite leg down mid-run. Enable it for a
-research capture, not as a general-purpose trace switch.
-
-```python
-import json
-d = json.load(open("ceg-seal-<id>.json"))
-d["signed_rows"]                              # PQC-signed count
-d["ceg_rows"][0]["attestation_envelope"]      # the wire envelope
-d["ceg_rows"][0]["scrub_signature_pqc"]       # importable into the mesh
-```
+Each file is one trace, as the node sealed it: who asked and what for, every step of the reasoning with its time, and
+what came of it. The node writes it at that moment, so a canonical that can't be reached does not cost you the corpus.
 
 ## Exit codes
 

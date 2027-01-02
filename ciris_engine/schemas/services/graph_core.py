@@ -7,7 +7,7 @@ NO Dict[str, Any] - use typed attributes.
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
@@ -54,11 +54,6 @@ class NodeType(str, Enum):
     CONCEPT = "concept"
     CONFIG = "config"
     TSDB_DATA = "tsdb_data"
-    TSDB_SUMMARY = "tsdb_summary"
-    CONVERSATION_SUMMARY = "conversation_summary"
-    TRACE_SUMMARY = "trace_summary"
-    AUDIT_SUMMARY = "audit_summary"
-    TASK_SUMMARY = "task_summary"
     AUDIT_ENTRY = "audit_entry"
     IDENTITY_SNAPSHOT = "identity_snapshot"
     BEHAVIORAL = "behavioral"

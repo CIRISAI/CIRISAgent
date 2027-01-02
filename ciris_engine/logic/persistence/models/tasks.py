@@ -20,6 +20,7 @@ from ciris_engine.protocols.services.graph.audit import AuditServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.audit.core import EventPayload
 from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskOrigin, TaskStatus, ThoughtStatus
+from ciris_engine.logic.persistence.db.paging import ROWS_AT_ONCE, rows_of
 from ciris_engine.logic.persistence.utils import decode_task_origin, decode_verified_sender, decode_wa_authorization
 from ciris_engine.schemas.runtime.models import ImageContent, Task, TaskContext, TaskOutcome, VerifiedSender
 from ciris_engine.schemas.runtime.task_envelope import TaskEnvelope
@@ -266,41 +267,23 @@ def _list_with_filter(
     *,
     limit: Optional[int] = None,
 ) -> List[Task]:
-    """Paginate `task_list`. Returns Task objects DESC by created_at."""
-    engine = _get_engine()
-    last_ts = "9999-12-31T23:59:59Z"
-    last_id = ""
-    page_size = 200 if limit is None else min(200, max(limit, 1))
-    collected: List[Task] = []
-
-    while True:
-        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-        raw = engine.task_list(json.dumps(filter_dict), cursor_json, page_size)
+    """The tasks that pass the filter, the one that changed last first."""
+    found: List[Task] = []
+    for row in _task_rows(filter_dict, limit):
         try:
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-        except json.JSONDecodeError:
+            found.append(_persist_row_to_task(row))
+        except Exception as e:
+            logger.warning("Failed to materialize persist task row %s: %s", row.get("task_id"), e)
+        if limit is not None and len(found) >= limit:
             break
-        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-        if not items:
-            break
-        for row in items:
-            if not isinstance(row, dict):
-                continue
-            try:
-                collected.append(_persist_row_to_task(row))
-            except Exception as e:
-                logger.warning(
-                    "Failed to materialize persist task row %s: %s",
-                    row.get("task_id"),
-                    e,
-                )
-            last_ts = str(row.get("created_at", last_ts))
-            last_id = str(row.get("task_id", ""))
-            if limit is not None and len(collected) >= limit:
-                return collected
-        if len(items) < page_size:
-            break
-    return collected
+    return found
+
+
+def _task_rows(filter_dict: Dict[str, Any], limit: Optional[int] = None) -> Iterator[Dict[str, Any]]:
+    """The same as raw rows, for callers that count, look for one, or want only the newest few: no Task is built for a
+    row that is passed over."""
+    at_once = ROWS_AT_ONCE if limit is None else min(ROWS_AT_ONCE, max(limit, 1))
+    return rows_of(_get_engine().task_list, filter_dict, at_once=at_once)
 
 
 # ---------------------------------------------------------------------------
@@ -728,9 +711,6 @@ async def add_system_task(
     return add_task(task)
 
 
-#: Newest completed tasks (by creation) searched for the most recently updated.
-RECENT_COMPLETED_WINDOW = 50
-
 #: One answer serves every thought of a round that asks within this many seconds.
 RECENT_COMPLETED_TTL_SECONDS = 2.0
 
@@ -743,17 +723,11 @@ def get_recent_completed_tasks(
 ) -> List[Task]:
     """The ``limit`` most recently updated COMPLETED tasks.
 
-    Runs on every thought's context build. It used to materialize every task
-    the occurrence had ever had and filter in Python; now it asks for
-    COMPLETED rows and looks only at the newest RECENT_COMPLETED_WINDOW by
-    creation (at least 5x ``limit``), and one answer serves every caller
-    within RECENT_COMPLETED_TTL_SECONDS (a round's whole batch). A task
-    created before that window and completed just now is not listed -- the
-    context it feeds is a recent-activity summary, not an audit.
+    Runs on every thought's context build. The store gives its tasks in the order of their last change, so no more rows
+    are read than are asked for, and one answer serves every caller within RECENT_COMPLETED_TTL_SECONDS (a round's whole
+    batch).
     """
     now = time.monotonic()
-    window = max(RECENT_COMPLETED_WINDOW, limit * 5)
-    rows: List[Dict[str, Any]] = []
     try:
         # Keyed on the engine too: a new engine (tests, a re-initialized store)
         # never sees another's answer.
@@ -761,15 +735,9 @@ def get_recent_completed_tasks(
         cached = _recent_completed_cache.get(key)
         if cached is not None and now - cached[0] < RECENT_COMPLETED_TTL_SECONDS:
             return list(cached[1])
-        for page in _task_pages(
-            {"status": TaskStatus.COMPLETED.value, "agent_occurrence_id": occurrence_id}, page_size=min(200, window)
-        ):
-            rows.extend(page)
-            if len(rows) >= window:
-                break
-        # Sort the raw rows and build models only for the ones returned.
-        rows.sort(key=lambda r: str(r.get("updated_at", "")), reverse=True)
-        recent = [_persist_row_to_task(row) for row in rows[:limit]]
+        recent = _list_with_filter(
+            {"status": TaskStatus.COMPLETED.value, "agent_occurrence_id": occurrence_id}, limit=limit
+        )
         _recent_completed_cache[key] = (now, recent)
         return list(recent)
     except Exception as e:
@@ -800,36 +768,9 @@ def get_pending_tasks_for_activation(
     return sorted_tasks[:limit]
 
 
-def _task_pages(filter_dict: Dict[str, Any], page_size: int = 200) -> Iterator[List[Dict[str, Any]]]:
-    """Yield `task_list` pages as raw row dicts, newest first (DESC by created_at).
-
-    For callers that count, look for one row, or want only the newest few:
-    they stop early and never build a Task model for rows they discard.
-    """
-    engine = _get_engine()
-    last_ts = "9999-12-31T23:59:59Z"
-    last_id = ""
-    while True:
-        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
-        raw = engine.task_list(json.dumps(filter_dict), cursor_json, page_size)
-        try:
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-        except json.JSONDecodeError:
-            return
-        items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
-        rows = [row for row in items if isinstance(row, dict)]
-        if not rows:
-            return
-        yield rows
-        last_ts = str(rows[-1].get("created_at", last_ts))
-        last_id = str(rows[-1].get("task_id", ""))
-        if len(items) < page_size:
-            return
-
-
 def _count_with_filter(filter_dict: Dict[str, Any]) -> int:
     """Count `task_list` rows without materializing Task models (see count_tasks)."""
-    return sum(len(page) for page in _task_pages(filter_dict))
+    return sum(1 for _ in _task_rows(filter_dict))
 
 
 def _row_correlation_id(row: Dict[str, Any], expected: Optional[str] = None) -> Optional[str]:
@@ -866,18 +807,26 @@ def count_tasks(status: Optional[TaskStatus] = None, occurrence_id: str = "defau
 
 
 def walk_tasks(created_before: Optional[datetime] = None, created_after: Optional[datetime] = None) -> Iterator[Task]:
-    """Every task of every occurrence, newest first: a child is made after its parent, so it comes before it here."""
+    """Every task of every occurrence, the one that changed last first."""
     filter_dict: Dict[str, Any] = {}
     if created_before is not None:
         filter_dict["created_before"] = created_before.isoformat()
     if created_after is not None:
         filter_dict["created_after"] = created_after.isoformat()
-    for page in _task_pages(filter_dict):
-        for row in page:
-            try:
-                yield _persist_row_to_task(row)
-            except Exception as e:
-                logger.warning("Failed to materialize persist task row %s: %s", row.get("task_id"), e)
+    for row in _task_rows(filter_dict):
+        try:
+            yield _persist_row_to_task(row)
+        except Exception as e:
+            logger.warning("Failed to materialize persist task row %s: %s", row.get("task_id"), e)
+
+
+def asked_by(person: str) -> Dict[str, int]:
+    """How often somebody asked the agent something, by channel: every message that reaches it makes a task."""
+    asked: Dict[str, int] = {}
+    for task in walk_tasks():
+        if task.context is not None and task.context.user_id == person:
+            asked[task.channel_id] = asked.get(task.channel_id, 0) + 1
+    return asked
 
 
 def delete_task(task_id: str) -> bool:
@@ -1333,9 +1282,9 @@ class _CorrelationIndex:
     get_task_by_correlation_id runs on every add_task, and for a new message it
     is a miss: answered by a scan, that paged and decoded the occurrence's
     entire task history per inbound message. The substrate's TaskFilter has no
-    correlation field, so the index lives here. Rows arrive newest first; each
-    lookup reads only rows created after the newest one already indexed (one
-    small page in steady state), whoever wrote them. A hit is confirmed with a
+    correlation field, so the index lives here. Rows arrive in the order of
+    their last change; each lookup reads only those that changed since the
+    last one (one small page in steady state), whoever wrote them. A hit is confirmed with a
     point read, and if that task is gone the full scan answers instead, so a
     deleted task never shadows an older one.
     """
@@ -1344,29 +1293,21 @@ class _CorrelationIndex:
 
     def __init__(self) -> None:
         self.by_correlation: Dict[str, str] = {}
-        self.high_water: Optional[str] = None  # created_at of the newest indexed row
+        self.high_water: Optional[str] = None  # when the newest indexed row was changed
 
     def refresh(self, occurrence_id: str) -> None:
         newest: Optional[str] = None
         seen: set[str] = set()
-        page_size = self.REFRESH_PAGE
-        for page in _task_pages({"agent_occurrence_id": occurrence_id}, page_size=page_size):
-            reached_indexed = False
-            for row in page:
-                created = str(row.get("created_at", ""))
-                if self.high_water is not None and created < self.high_water:
-                    reached_indexed = True
-                    break
-                if newest is None or created > newest:
-                    newest = created
-                correlation_id = _row_correlation_id(row)
-                if correlation_id and correlation_id not in seen:
-                    seen.add(correlation_id)  # newest first: the first row is the newest
-                    self.by_correlation[correlation_id] = str(row.get("task_id", ""))
-            if reached_indexed:
+        for row in _task_rows({"agent_occurrence_id": occurrence_id}, self.REFRESH_PAGE):
+            changed = str(row.get("updated_at", ""))
+            if self.high_water is not None and changed < self.high_water:
                 break
-        if newest is not None and (self.high_water is None or newest > self.high_water):
-            self.high_water = newest
+            newest = newest or changed
+            correlation_id = _row_correlation_id(row)
+            if correlation_id and correlation_id not in seen:
+                seen.add(correlation_id)  # the first row is the one that changed last
+                self.by_correlation[correlation_id] = str(row.get("task_id", ""))
+        self.high_water = newest or self.high_water
 
 
 _correlation_indexes: Dict[Tuple[int, str], _CorrelationIndex] = {}
@@ -1374,10 +1315,9 @@ _correlation_indexes: Dict[Tuple[int, str], _CorrelationIndex] = {}
 
 def _scan_for_correlation_id(correlation_id: str, occurrence_id: str) -> Optional[Task]:
     """The full newest-first scan (index fallback)."""
-    for page in _task_pages({"agent_occurrence_id": occurrence_id}):
-        for row in page:
-            if _row_correlation_id(row, expected=correlation_id) == correlation_id:
-                return _persist_row_to_task(row)
+    for row in _task_rows({"agent_occurrence_id": occurrence_id}):
+        if _row_correlation_id(row, expected=correlation_id) == correlation_id:
+            return _persist_row_to_task(row)
     return None
 
 

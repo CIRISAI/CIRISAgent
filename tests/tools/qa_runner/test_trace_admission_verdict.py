@@ -11,7 +11,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, List
 
-import pytest
 from rich.console import Console
 
 SEAL = "x [SEAL] sealed thought=th_a trace_id=tr_a ✅ TRACE SEALED #1 (10 trace_events, 1 signature(s) verified)"
@@ -23,13 +22,12 @@ def _report(tmp_path: Path, monkeypatch: Any, lines: List[str], write: bool = Tr
     from tools.qa_runner.runner import QARunner
 
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "logs" / "sqlite").mkdir(parents=True)
+    (tmp_path / "logs" / "qa").mkdir(parents=True)
     if write:
-        (tmp_path / "logs" / "sqlite" / "latest.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (tmp_path / "logs" / "qa" / "latest.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
     runner = QARunner.__new__(QARunner)
     out = io.StringIO()
     runner.console = Console(file=out, width=200)
-    runner.database_backends = ["sqlite"]
     return runner._verify_trace_admission(), out.getvalue()
 
 
@@ -79,12 +77,11 @@ def test_the_mesh_harness_verdict_is_quoted_beside_it(tmp_path, monkeypatch) -> 
     from tools.qa_runner.runner import QARunner
 
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "logs" / "sqlite").mkdir(parents=True)
-    (tmp_path / "logs" / "sqlite" / "latest.log").write_text(SEAL + "\n", encoding="utf-8")
+    (tmp_path / "logs" / "qa").mkdir(parents=True)
+    (tmp_path / "logs" / "qa" / "latest.log").write_text(SEAL + "\n", encoding="utf-8")
     runner = QARunner.__new__(QARunner)
     out = io.StringIO()
     runner.console = Console(file=out, width=200)
-    runner.database_backends = ["sqlite"]
     runner._mesh_repro_verdict = SimpleNamespace(success=True, stage_counts={"arrive": 4}, broken_stage=None)
     assert runner._verify_trace_admission() is True
     assert "mesh_repro harness  : success=True arrive=4" in out.getvalue()

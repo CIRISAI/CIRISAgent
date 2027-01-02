@@ -5,9 +5,6 @@ Tests graph visualization utilities for memory API.
 """
 
 from datetime import datetime, timedelta
-from unittest.mock import Mock
-
-import pytest
 
 from ciris_engine.logic.adapters.api.routes.memory_visualization import (
     _circular_layout,
@@ -19,7 +16,7 @@ from ciris_engine.logic.adapters.api.routes.memory_visualization import (
     get_node_size,
     hierarchy_pos,
 )
-from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, GraphNodeAttributes, NodeType
+from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, NodeType
 
 
 class TestGetEdgeColor:
@@ -162,7 +159,7 @@ class TestHierarchyPos:
         """Test multiple nodes of same type are distributed horizontally."""
         nodes = [
             GraphNode(
-                id=f"node{i}", type=NodeType.TASK_SUMMARY, scope="local", attributes={}, version=1, updated_by="system"
+                id=f"node{i}", type=NodeType.OBSERVATION, scope="local", attributes={}, version=1, updated_by="system"
             )
             for i in range(3)
         ]
@@ -180,7 +177,7 @@ class TestHierarchyPos:
                 id="identity", type=NodeType.IDENTITY, scope="identity", attributes={}, version=1, updated_by="system"
             ),
             GraphNode(
-                id="task", type=NodeType.TASK_SUMMARY, scope="local", attributes={}, version=1, updated_by="system"
+                id="task", type=NodeType.USER, scope="local", attributes={}, version=1, updated_by="system"
             ),
             GraphNode(
                 id="memory", type=NodeType.OBSERVATION, scope="community", attributes={}, version=1, updated_by="system"
@@ -282,7 +279,7 @@ class TestCalculateTimelineLayout:
             ),
             GraphNode(
                 id="task",
-                type=NodeType.TASK_SUMMARY,
+                type=NodeType.OBSERVATION,
                 scope="local",
                 attributes={},
                 version=1,
@@ -386,10 +383,10 @@ class TestGenerateSVG:
         """Test SVG with nodes and edges."""
         nodes = [
             GraphNode(
-                id="node1", type=NodeType.TASK_SUMMARY, scope="local", attributes={}, version=1, updated_by="system"
+                id="node1", type=NodeType.OBSERVATION, scope="local", attributes={}, version=1, updated_by="system"
             ),
             GraphNode(
-                id="node2", type=NodeType.TASK_SUMMARY, scope="local", attributes={}, version=1, updated_by="system"
+                id="node2", type=NodeType.OBSERVATION, scope="local", attributes={}, version=1, updated_by="system"
             ),
         ]
         edges = [GraphEdge(source="node1", target="node2", relationship="CREATED", scope="local")]
@@ -407,7 +404,7 @@ class TestGenerateSVG:
         nodes = [
             GraphNode(
                 id="event1",
-                type=NodeType.AUDIT_SUMMARY,
+                type=NodeType.AUDIT_ENTRY,
                 scope="local",
                 attributes={},
                 version=1,
@@ -416,7 +413,7 @@ class TestGenerateSVG:
             ),
             GraphNode(
                 id="event2",
-                type=NodeType.AUDIT_SUMMARY,
+                type=NodeType.AUDIT_ENTRY,
                 scope="local",
                 attributes={},
                 version=1,
@@ -482,7 +479,7 @@ class TestGenerateSVG:
     def test_edge_with_missing_nodes(self):
         """Test edge is skipped if nodes don't exist."""
         node = GraphNode(
-            id="node1", type=NodeType.TASK_SUMMARY, scope="local", attributes={}, version=1, updated_by="system"
+            id="node1", type=NodeType.OBSERVATION, scope="local", attributes={}, version=1, updated_by="system"
         )
         edge = GraphEdge(source="node1", target="missing_node", relationship="DEPENDS_ON", scope="local")
 

@@ -435,22 +435,23 @@ EXEMPT_CALL_SITES = {
     "ciris_engine/logic/adapters/api/routes/agent.py#_inject_error_to_channel": (
         "a route's credit/billing refusal shown to the person who made the request"
     ),
-    "ciris_engine/logic/adapters/api/routes/connectors.py#register_sql_connector": (
-        "operator administration of a SQL connector: a human data-plane act (CC 4.2.1.1 A3)"
+    "ciris_adapters/external_data_sql/connector_routes.py#_hand_to_the_adapter": (
+        "operator administration of a SQL connector: a human data-plane act (CC 4.2.1.1 A3). "
+        "Reached only from the administrator's register and update routes"
     ),
-    "ciris_engine/logic/adapters/api/routes/connectors.py#_test_sql_connector": (
+    "ciris_adapters/external_data_sql/connector_routes.py#_test_sql_connector": (
         "operator administration of a SQL connector: a human data-plane act"
     ),
-    "ciris_engine/logic/services/governance/dsar/orchestrator.py#DSAROrchestrator.handle_correction_request_multi_source": (
+    "ciris_adapters/external_data_sql/orchestrator.py#DSAROrchestrator.handle_correction_request_multi_source": (
         "a person's DSAR right, executed for them, not the agent's act"
     ),
-    "ciris_engine/logic/services/governance/dsar/orchestrator.py#DSAROrchestrator._export_from_sql": (
+    "ciris_adapters/external_data_sql/orchestrator.py#DSAROrchestrator._export_from_sql": (
         "a person's DSAR right, executed for them"
     ),
-    "ciris_engine/logic/services/governance/dsar/orchestrator.py#DSAROrchestrator._delete_from_sql": (
+    "ciris_adapters/external_data_sql/orchestrator.py#DSAROrchestrator._delete_from_sql": (
         "a person's DSAR right, executed for them"
     ),
-    "ciris_engine/logic/services/governance/dsar/orchestrator.py#DSAROrchestrator._verify_deletion_sql": (
+    "ciris_adapters/external_data_sql/orchestrator.py#DSAROrchestrator._verify_deletion_sql": (
         "a person's DSAR right, executed for them"
     ),
     "ciris_engine/logic/handlers/external/speak_handler.py#SpeakHandler._inject_error_message": (

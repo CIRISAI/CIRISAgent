@@ -5,6 +5,49 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - not released yet
+
+**A candidate.** It still runs on ciris-server 0.7.13 and ciris-client 0.8.3. The release itself waits for the server that brings the store without SQL (CIRISServer#1180); what that changes for an update is written here once it is pinned and tried. The plan and what is still open: CIRISAgent#1569.
+
+### Changed
+- **CIRIS opens no database of its own any more.** Everything it keeps goes through the store of its device: planned tasks and timers, skill drafts, the owner's stop and pause, and the audit trail, which is the signed chain alone. Nothing is written beside the store.
+- **A PostgreSQL database is no longer read.** CIRIS says so at the start and names the last version that reads it. One assistant in several places has needed none since 3.1.5.
+- **The connector to other people's SQL databases is an adapter that you switch on.** It is the only part of CIRIS that still speaks SQL, and it comes with nothing switched on.
+- **Old measurements are deleted, and no summaries are made that nobody read.**
+- **On Android, CIRIS shows a notice only while a call goes on,** and none to say that it runs or sleeps. Not tried on a real phone yet (CIRISAgent#1547).
+
+### Fixed
+- **Stored secrets stay when their key can't be reached for one start.** Where the key is kept by a security chip and the chip didn't answer, CIRIS took that for a lost key and deleted what it had stored (CIRISAgent#1543). It now deletes only what no key can open again.
+- **The store moves under the chip's key once,** not again at every start.
+- **Long lists of tasks and thoughts leave nothing out** (CIRISAgent#1568).
+- **The size of the store is the real one** wherever it is shown, and the free space is that of the disk the store is on.
+- **A tool that fails for an ordinary reason,** such as a page that doesn't exist, is a warning in the log and no longer an error among the incidents.
+- **The list of languages has 29 entries,** not 59.
+- **The errors of a run are counted** on the telemetry page. The count was always 0 (part of CIRISAgent#1511).
+- **The public statistics answer again** (`/v1/transparency/feed`; they failed on every call, CIRISAgent#1415). They are counted from the audit trail and report only what it records: what the assistant did, by kind, without what a gate refused or what failed. The figures that had no source (uptime, answer time, the reason of a deferral) are gone.
+- **When a Wise Authority says no, the person who asked hears it** (CIRISAgent#1549). Before, the question was closed and nothing followed. What the Wise Authority wrote with a "modify" reaches the assistant as well (CIRISAgent#1206). Neither approves anything: the assistant gets a task to pass the answer on, with no more rights than any other task.
+- **The Wise Authority page counts an approved deferral once,** not twice.
+- **A setup forced for a test ends when it is finished** (CIRISAgent#1195).
+- **The list of adapters that can be added comes by name, the same at every start** (CIRISClient#752).
+- **A device the owner added can stop and resume the agent,** not only their first one (CIRISAgent#1571). It takes effect with the server that knows the owner's list of devices.
+- **The check of the whole audit trail reports a gap when an entry can't be read,** also when it is the last one.
+- **A connector to somebody's database says what happened** (CIRISAgent#1222). It is registered only when the database took the connection; before, the answer was "registered" whatever happened. A connection test that could not run is no longer shown as healthy. Deleting a connector or switching it off closes its connection, and a changed address is connected to. A password with an `@` or a `/` in it works.
+- **A deletion receipt that names another key is answered as an unknown key, not as a bad signature** (CIRISAgent#1220). Nothing is checked in that case, and a genuine receipt from before a key change reads this way. The answer has a `reason` now.
+- **The agent's own key record is written again when the first try fails** (CIRISAgent#1551): up to three tries at the start. A single failed write at the very first start could leave one key registered as the node's and the assistant's at once.
+- **A service without tools is named once in the log,** not for every thought (part of CIRISAgent#1511).
+- **The status answers say whether a key is in software because the device has no hardware key store** (`boundary_degraded`, CIRISAgent#816). It is Verify's own finding, passed on as it was given and left out when Verify did not say. No new warning comes with it.
+- **A double click at the end of setup makes one owner** (CIRISAgent#1193). Two completions at the same moment each made an owner of the same name, and that name could not sign in any more. One runs at a time now, and the second gets the first one's answer.
+- **The audit list says that it is one list for all circles** (`cohort_scoped: false`, CIRISAgent#1205), so a page need not show it five times.
+- **Tickets can be counted without being sent** (`GET /v1/tickets/stats`, CIRISAgent#1207). The app made its four numbers by fetching up to 1,000 tickets; once it asks the new route, only the numbers travel. An admin gets the count of all tickets, anyone else of their own.
+- **The log names the adapter that had not started** when the start runs out of time (CIRISAgent#1416).
+- **A new export destination takes traces only over https,** or on this computer (CIRISAgent#1204). Traces hold what people wrote. Metrics and logs are as before, and a destination saved earlier keeps working.
+
+### Removed
+- **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.
+- **The tool that reset an admin's password.** Since 3.0 the owner signs in at the device itself, which has its own way to set a new password.
+- `--verify-audit` of the memory benchmark and of `introspect_memory`, which compared with a file that is gone.
+- **Eight functions for a wallet of the agent's own in its Verify bindings,** which took a key from the agent's signing key. Nothing called them. The agent ships no wallet backed by its own key store; the spending gate stays and can be used through a third-party wallet (CIRISAgent#1575).
+
 ## [3.1.6] - 2027-01-01
 
 On ciris-server 0.7.13 and ciris-client 0.8.3. The server has notes of its own: https://github.com/CIRISAI/CIRISServer/releases/tag/v0.7.13

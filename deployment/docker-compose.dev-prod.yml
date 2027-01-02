@@ -35,7 +35,6 @@ services:
     volumes:
       - datum_data:/app/data
       - datum_logs:/app/logs
-      - datum_archive:/app/data_archive
       # Mount the .env file into the container
       - /home/ciris/CIRISAgent/.env.datum:/app/.env:ro
       # Mount shared OAuth configuration (read-write for gateway secrets)
@@ -67,7 +66,6 @@ services:
 volumes:
   datum_data:
   datum_logs:
-  datum_archive:
   oauth_shared:
     driver: local
     driver_opts:

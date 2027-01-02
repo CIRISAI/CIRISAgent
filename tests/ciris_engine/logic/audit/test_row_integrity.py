@@ -5,8 +5,9 @@ import json
 import pytest
 
 from ciris_engine.logic.adapters.api.routes import audit as routes
-from ciris_engine.logic.audit import row_integrity
+from ciris_engine.logic.audit import row_integrity, trail
 from ciris_engine.logic.audit.row_integrity import check_rows
+from ciris_engine.schemas.api.audit import AuditEntriesResponse, AuditEntryDetailResponse, AuditEntryResponse
 
 
 class Chain:
@@ -97,43 +98,50 @@ def test_a_large_page_checks_the_newest_and_says_the_rest_is_not_checked():
     assert [found[1], found[50], found[51], found[n]] == [None, None, True, True]
 
 
-@pytest.mark.asyncio
-async def test_the_route_says_which_entries_the_chain_vouches_for(monkeypatch):
-    chain = Chain([1, 2], altered=[2])
-    monkeypatch.setattr("ciris_engine.logic.persistence.models.graph.get_persist_engine", lambda: chain)
-    rows = [routes._persist_audit_row_to_legacy({"entry_id": f"e{n}", "sequence_number": n}) for n in (1, 2)]
-    found = await routes._check_integrity(rows, ["e1", "e2", "graph-only"])
-    assert {k: v.intact for k, v in found.items()} == {"e1": True, "e2": False}
+def _page(*numbers):
+    """Entries as a read makes them out of the chain's rows."""
+    rows = {
+        n: {
+            "entry_id": f"e{n}",
+            "sequence_number": n,
+            "action_type": "system_event",
+            "recorded_at": "2026-12-22T12:00:00Z",
+        }
+        for n in numbers
+    }
+    return trail.Page([trail._entry_of(row) for row in rows.values()], len(rows), rows)
+
+
+def test_a_page_says_which_entries_the_chain_vouches_for(monkeypatch):
+    monkeypatch.setattr(
+        "ciris_engine.logic.persistence.models.graph.get_persist_engine", lambda: Chain([1, 2], altered=[2])
+    )
+    page = _page(1, 2)
+    trail.say_what_is_intact(page)
+    assert [(e.id, e.integrity_valid) for e in page.entries] == [("e1", True), ("e2", False)]
+    assert "entry_hash_mismatch" in page.entries[1].integrity_warnings[0]
 
 
 def test_nothing_is_claimed_by_default():
-    assert routes.AuditEntryResponse.model_fields["integrity_valid"].default is None
-    said = routes._build_verification_info(None)
+    assert AuditEntryResponse.model_fields["integrity_valid"].default is None
+    assert [e.integrity_valid for e in _page(1).entries] == [None]
+    said = routes._verification(None)
     assert (said.signature_valid, said.hash_chain_valid, said.verified_at) == (None, None, None)
 
 
 def test_both_answers_say_that_this_agent_checks():
-    said = routes.AuditEntriesResponse(entries=[], total=0).model_dump(mode="json")
+    said = AuditEntriesResponse(entries=[], total=0).model_dump(mode="json")
     assert said["integrity_checked"] is True
-    assert routes.AuditEntryDetailResponse.model_fields["integrity_checked"].default is True
+    assert AuditEntryDetailResponse.model_fields["integrity_checked"].default is True
 
 
 @pytest.mark.asyncio
 async def test_verify_answers_for_the_entry_asked_about(monkeypatch):
-    from ciris_engine.logic.adapters.api.routes import audit
-    from ciris_engine.logic.audit.row_integrity import RowVerdict
-
-    verdicts = {"good": RowVerdict(intact=True), "bad": RowVerdict(intact=False, reason="hash")}
-
-    async def rows(*_args, **_kwargs):
-        return []
-
-    async def check(_rows, entry_ids):
-        return {i: verdicts[i] for i in entry_ids if i in verdicts}
-
-    monkeypatch.setattr(audit, "_query_sqlite_audit", rows)
-    monkeypatch.setattr(audit, "_check_integrity", check)
-    for entry_id, expected in (("good", True), ("bad", False), ("unknown", None)):
-        found = (await audit.verify_audit_entry(None, None, entry_id)).data
+    monkeypatch.setattr(
+        "ciris_engine.logic.persistence.models.graph.get_persist_engine", lambda: Chain([1, 2], altered=[2])
+    )
+    monkeypatch.setattr(trail, "read", lambda query: _page(1, 2))
+    for entry_id, expected in (("e1", True), ("e2", False), ("unknown", None)):
+        found = (await routes.verify_audit_entry(None, None, entry_id)).data
         assert (found.signature_valid, found.hash_chain_valid, found.previous_hash_match) == (expected,) * 3
         assert (found.verified_at is None) == (expected is None)

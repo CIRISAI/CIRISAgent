@@ -12,12 +12,9 @@ import pytest
 from ciris_engine.logic.runtime.ciris_runtime_helpers import (
     _SERVICE_SHUTDOWN_PRIORITIES,
     _collect_scheduled_services,
-    _execute_shutdown_processor_directly,
     _get_service_shutdown_priority,
-    _handle_processing_loop_shutdown,
     _stop_service_task,
     _transition_agent_to_shutdown_state,
-    _wait_for_shutdown_processor_completion,
     cleanup_runtime_resources,
     execute_final_maintenance_tasks,
     execute_service_shutdown_sequence,
@@ -205,7 +202,6 @@ class TestExecuteFinalMaintenanceTasks:
         await execute_final_maintenance_tasks(mock_runtime_with_maintenance)
 
         mock_runtime_with_maintenance.maintenance_service.perform_startup_cleanup.assert_called_once()
-        mock_runtime_with_maintenance.service_initializer.tsdb_consolidation_service._run_consolidation.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_maintenance_with_errors(self, failing_maintenance_runtime):

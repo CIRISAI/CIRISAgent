@@ -5,7 +5,6 @@ This module provides robust functions for managing agent identity as the primary
 of truth, replacing the legacy profile system.
 """
 
-import json
 import logging
 from typing import Optional
 
@@ -13,8 +12,7 @@ from ciris_engine.logic.persistence.models.graph import add_graph_node, get_grap
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.persistence.core import IdentityContext
 from ciris_engine.schemas.runtime.core import AgentIdentityRoot
-from ciris_engine.schemas.runtime.extended import CreationCeremonyRequest
-from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
+from ciris_engine.schemas.services.graph_core import GraphScope
 
 logger = logging.getLogger(__name__)
 
@@ -156,64 +154,6 @@ def update_agent_identity(
 
     except Exception as e:
         logger.error(f"Failed to update agent identity: {e}", exc_info=True)
-        return False
-
-
-def store_creation_ceremony(
-    ceremony_request: CreationCeremonyRequest,
-    new_agent_id: str,
-    ceremony_id: str,
-    time_service: TimeServiceProtocol,
-) -> bool:
-    """
-    Store a creation ceremony record in the database.
-
-    Args:
-        ceremony_request: The creation ceremony request
-        new_agent_id: ID of the newly created agent
-        ceremony_id: Unique ceremony identifier
-
-    Returns:
-        True if successful, False otherwise
-
-    Note (CIRISAgent#763): routes through ciris-persist's `ceremony_record`
-    substrate instead of raw sqlite3 writes to legacy `creation_ceremonies`
-    table.
-    """
-    try:
-        from ciris_engine.logic.persistence.models.graph import get_persist_engine
-
-        engine = get_persist_engine()
-        if engine is None:
-            raise RuntimeError(
-                "persist engine not initialized — call initialize_database() "
-                "before any ceremony operation"
-            )
-
-        payload = {
-            "ceremony_id": ceremony_id,
-            "timestamp": time_service.now().isoformat(),
-            "creator_agent_id": "system",
-            "creator_human_id": ceremony_request.human_id,
-            "wise_authority_id": ceremony_request.wise_authority_id or ceremony_request.human_id,
-            "new_agent_id": new_agent_id,
-            "new_agent_name": ceremony_request.proposed_name,
-            "new_agent_purpose": ceremony_request.proposed_purpose,
-            "new_agent_description": ceremony_request.proposed_description,
-            "creation_justification": ceremony_request.creation_justification,
-            "expected_capabilities": json.dumps(ceremony_request.expected_capabilities),
-            "ethical_considerations": ceremony_request.ethical_considerations,
-            # Persist requires `template_profile_hash` as a string.
-            "template_profile_hash": str(hash(ceremony_request.template_profile)),
-            "ceremony_status": "completed",
-        }
-
-        engine.ceremony_record(json.dumps(payload))
-        logger.info(f"Stored creation ceremony {ceremony_id} for agent {new_agent_id}")
-        return True
-
-    except Exception as e:
-        logger.error(f"Failed to store creation ceremony: {e}", exc_info=True)
         return False
 
 

@@ -7,25 +7,15 @@ Extracted from memory.py to improve modularity and testability.
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 from ciris_engine.logic.utils.jsondict_helpers import get_dict
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 from ciris_engine.schemas.types import JSONDict
 
-from .memory_query_helpers import DatabaseExecutor, DateTimeParser, GraphNodeBuilder, QueryBuilder, TimeRangeCalculator
+from .memory_query_helpers import DatabaseExecutor, GraphNodeBuilder, QueryBuilder, TimeRangeCalculator
 
 logger = logging.getLogger(__name__)
-
-# SQL Query Constants
-SQL_SELECT_NODES = "SELECT node_id, scope, node_type, attributes_json, version, updated_by, updated_at, created_at"
-SQL_FROM_NODES = "FROM graph_nodes"
-SQL_WHERE_TIME_RANGE = "WHERE updated_at >= ? AND updated_at < ?"
-SQL_EXCLUDE_METRICS = "AND NOT (node_type = 'tsdb_data' AND node_id LIKE 'metric_%')"
-SQL_WHERE_SCOPE = "AND scope = ?"
-SQL_WHERE_NODE_TYPE = "AND node_type = ?"
-SQL_ORDER_RANDOM = "ORDER BY RANDOM()"
-SQL_LIMIT = "LIMIT ?"
 
 
 async def query_timeline_nodes(
@@ -152,20 +142,13 @@ async def get_memory_stats() -> JSONDict:
         # time-windowed counter.
         recent_activity["edges_24h"] = 0
 
-        # Storage size: best-effort against the engine DSN. Persist owns
-        # the file; if the agent can resolve a SQLite path on disk, size
-        # it; otherwise skip (Postgres deployments don't have a file).
+        # A number to look at: it stays 0.0 if it cannot be had.
         try:
-            import os
-
             from ciris_engine.logic.persistence import get_sqlite_db_full_path
+            from ciris_engine.logic.persistence.store_size import store_size
 
-            sqlite_path = get_sqlite_db_full_path()
-            if isinstance(sqlite_path, str) and os.path.exists(sqlite_path):
-                stats["storage_size_mb"] = os.path.getsize(sqlite_path) / (1024 * 1024)
+            stats["storage_size_mb"] = store_size(get_sqlite_db_full_path()) / (1024 * 1024)
         except Exception as e:
-            # storage_size_mb is best-effort cosmetic stat — leave it at 0.0
-            # if the DB path can't be resolved/stat'd (e.g. Postgres).
             logger.debug("storage size calculation skipped: %s", e)
 
     except Exception as e:

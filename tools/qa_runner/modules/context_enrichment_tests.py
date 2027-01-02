@@ -13,7 +13,6 @@ a sample:list_items tool marked for context enrichment.
 """
 
 import json
-import os
 import threading
 import time
 import traceback
@@ -45,8 +44,7 @@ class ContextEnrichmentTests:
         # Base URL for direct API calls
         # CIRISClient exposes the base URL as `base_url` (and Transport.base_url)
         # — NOT `_base_url`. getattr(client, "_base_url", …) always missed and
-        # fell back to a hardcoded :8080, so under --parallel-backends the
-        # postgres leg's raw adapter requests hit the sqlite server → 401.
+        # fell back to a hardcoded :8080, which another server may hold.
         self._base_url = getattr(client, "base_url", None) or "http://localhost:8080"
         _tr = getattr(client, "_transport", None)
         if _tr is not None and getattr(_tr, "base_url", None):
@@ -239,14 +237,8 @@ class ContextEnrichmentTests:
         4. Validates that system_snapshot contains context_enrichment_results
         """
         token = self._get_token()
-        # 120s baseline; the postgres backend is meaningfully slower than
-        # in-process SQLite, and under the --parallel-backends matrix two
-        # agent stacks share the runner — the snapshot_and_context SSE event
-        # legitimately takes >60s there. The parent qa_runner sets
-        # CIRIS_QA_PARALLEL_BACKENDS=1 on subprocess spawn (see
-        # runner.py:_run_parallel_backends); when present we double the
-        # window because both stacks compete for one CI runner's CPU.
-        timeout = 240 if os.environ.get("CIRIS_QA_PARALLEL_BACKENDS") == "1" else 120  # seconds
+        # On a busy CI runner the snapshot_and_context event legitimately takes over a minute.
+        timeout = 240  # seconds
 
         # Track captured data
         snapshot_captured: Dict[str, Any] = {}
@@ -271,9 +263,9 @@ class ContextEnrichmentTests:
                 # sends a `keepalive` SSE every 30s when idle (see
                 # `routes/system_extensions.py:_process_stream_event`); a flat
                 # `timeout=5` raises `ReadTimeout` BEFORE that keepalive lands
-                # whenever real events stop firing for >5s, which is normal in
-                # the parallel-backends matrix once the queue backs up behind
-                # follow-up thoughts from prior modules. The monitor thread
+                # whenever real events stop firing for >5s, which is normal
+                # once the queue backs up behind follow-up thoughts from prior
+                # modules. The monitor thread
                 # then exits silently and the main loop times out at 240s
                 # waiting for an event that can never arrive. Allow up to 60s
                 # between bytes — twice the server's keepalive cadence — so

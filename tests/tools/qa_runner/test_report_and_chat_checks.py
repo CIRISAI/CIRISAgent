@@ -17,7 +17,6 @@ import pytest
 
 from ciris_sdk.resources.agent import InteractResponse
 from tools.qa_runner.config import QAConfig, QAModule, QATestCase
-from tools.qa_runner.modules import multi_occurrence_tests
 from tools.qa_runner.modules.accord_halt_tests import AccordHaltTests
 from tools.qa_runner.modules.accord_metrics_tests import AccordMetricsTests
 from tools.qa_runner.modules.air_tests import AIRTests
@@ -301,28 +300,3 @@ async def test_the_halt_module_needs_a_reply_before_it_halts(
         await module.run()
 
     assert {r["test"]: r["status"] for r in module.results}["Agent answers before the halt"] == status
-
-
-@pytest.mark.parametrize("silent", [None, 9000, 9001], ids=["both_reply", "first_silent", "second_silent"])
-def test_both_occurrences_must_reply(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, silent: Any) -> None:
-    def post(url: str, **kwargs: Any) -> Any:
-        body = {"access_token": "t", "data": FAILED if f":{silent}/" in url else REPLY}
-        return SimpleNamespace(status_code=200, json=lambda: body, text="")
-
-    monkeypatch.chdir(tmp_path)
-    for name in ("occurrence_1", "occurrence_2"):
-        folder = tmp_path / "logs" / f"occurrence_{name}"
-        folder.mkdir(parents=True)
-        (folder / "ciris_agent_1.log").touch()
-    monkeypatch.setattr("requests.post", post)
-    monkeypatch.setattr(multi_occurrence_tests.time, "sleep", lambda seconds: None)
-    runner = MagicMock()
-    runner.spawn_multi_occurrence_servers.return_value = {"occurrence_1": MagicMock(), "occurrence_2": MagicMock()}
-    runner.query_all_wakeup_tasks_db.return_value = []
-    runner.query_shared_tasks_db.return_value = []
-    runner.query_thoughts_by_occurrence_db.return_value = {"occurrence_1": 1, "occurrence_2": 1}
-
-    result = multi_occurrence_tests.MultiOccurrenceTestModule.run_true_multi_occurrence_integration_test(runner)
-
-    assert result["success"] is (silent is None), result
-    assert len(result["errors"]) == (0 if silent is None else 1)

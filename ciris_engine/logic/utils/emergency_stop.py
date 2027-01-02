@@ -13,8 +13,9 @@ and never signalled.
 
 THE STOPPED RECORD. An owner's emergency stop holds until the owner resumes
 it, in every layout (Eric, 2026-12-04: "It persists and the client is
-responsible for making the resume accessible easily"). The stop writes
-`<CIRIS_HOME>/emergency_stop.json` before anything else, and the agent then
+responsible for making the resume accessible easily"). The stop writes its
+record before anything else (into the store, or into a file when the store does
+not take it: persistence/standing.py), and the agent then
 stays up HELD: its API and auth keep answering, so a resume always has a
 listener, and nothing acts or speaks. A restart of the process, of the
 container or of an embedded runtime reads the record before the processor
@@ -27,7 +28,7 @@ a timer, a restart, or anyone who is not the node's owner.
 
 THE LAST ACCEPTED COMMAND. A signed stop or resume is valid for five minutes, so
 without a memory of it a captured RESUME would lift a later stop, and a captured
-stop would undo a later resume. `<CIRIS_HOME>/emergency_command.json` holds the
+stop would undo a later resume. A second record holds the
 `issued_at`, id and type of the last command the agent ACCEPTED, of either
 type; the routes accept a command only when it was issued after that one, or
 at the same second with an id not accepted at that second (`command_is_fresh`). The record outlives the stop record's removal and a
@@ -36,18 +37,17 @@ that stands then goes on standing, which is the safe side.
 
 The gates read `stop_standing()` at the moment they act: the processor (held
 the way the owner's pause holds it), the action dispatcher (no act of a thought
-already in flight), the task scheduler, and the API's allowlist. It is one
-`stat` of one file; nothing is cached, so nothing can go stale.
+already in flight), the task scheduler, and the API's allowlist.
 """
 
 from __future__ import annotations
 
 import logging
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable, List, Optional
 
+from ciris_engine.logic.persistence.standing import StandingRecord
 from ciris_engine.schemas.services.shutdown import EmergencyCommandRecord, EmergencyCommandType, EmergencyStopRecord
 
 logger = logging.getLogger(__name__)
@@ -65,6 +65,9 @@ _process_owned = False
 
 #: A stop whose record could not be written still holds this process (fail closed); a restart would lose it.
 _unrecorded_stop: Optional[EmergencyStopRecord] = None
+
+#: When this process first found a record it could not read, for one that has no time of its own.
+_first_unreadable: Optional[datetime] = None
 
 #: The last accepted command when its record could not be written: it still orders commands in this process.
 _unrecorded_command: Optional[EmergencyCommandRecord] = None
@@ -105,10 +108,20 @@ def emergency_stop_path() -> Path:
     return get_ciris_home() / EMERGENCY_STOP_FILENAME
 
 
+def emergency_command_path() -> Path:
+    from ciris_engine.logic.utils.path_resolution import get_ciris_home
+
+    return get_ciris_home() / EMERGENCY_COMMAND_FILENAME
+
+
+_STOP = StandingRecord("emergency_stop", lambda: emergency_stop_path())
+_COMMAND = StandingRecord("emergency_command", lambda: emergency_command_path())
+
+
 def record_emergency_stop(
     reason: str, stopped_by: Optional[str] = None, stopped_at: Optional[datetime] = None
 ) -> EmergencyStopRecord:
-    """Write the stopped record (replace in one step, so a reader never sees half of it).
+    """Write the stopped record (in one step, so a reader never sees half of it).
 
     A record already in place is kept: the first stop's time and signer stand until the owner resumes.
     """
@@ -117,65 +130,58 @@ def record_emergency_stop(
         return standing
     record = EmergencyStopRecord(stopped_at=stopped_at or datetime.now(timezone.utc), reason=reason, stopped_by=stopped_by)
     global _unrecorded_stop
-    path = emergency_stop_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(record.model_dump_json(), encoding="utf-8")
-        os.replace(tmp, path)
+        _STOP.write(record.model_dump_json())
     except OSError as e:
         _unrecorded_stop = record
-        logger.critical("[EMERGENCY] stopped record could NOT be written at %s (%s): held in this process only", path, e)
+        logger.critical("[EMERGENCY] stopped record could NOT be written (%s): held in this process only", e)
         return record
-    logger.critical("[EMERGENCY] stopped record written: %s", path)
+    logger.critical("[EMERGENCY] stopped record written")
     return record
 
 
 def read_emergency_stop() -> Optional[EmergencyStopRecord]:
     """The record, or None when the agent was not stopped by an emergency command."""
-    path = emergency_stop_path()
-    if not path.exists():
-        return _unrecorded_stop
     try:
-        return EmergencyStopRecord.model_validate_json(path.read_text(encoding="utf-8"))
-    except Exception as e:
-        logger.error("[EMERGENCY] stopped record at %s could not be read (%s); treating the agent as stopped", path, e)
-        return EmergencyStopRecord(
-            stopped_at=datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc), reason=UNREADABLE_RECORD_REASON
-        )
+        text = _STOP.read()
+        return _unrecorded_stop if text is None else EmergencyStopRecord.model_validate_json(text)
+    except Exception as e:  # noqa: BLE001 - whatever it is, a stop may stand
+        logger.error("[EMERGENCY] stopped record could not be read (%s); treating the agent as stopped", e)
+        return EmergencyStopRecord(stopped_at=_unreadable_since(), reason=UNREADABLE_RECORD_REASON)
+
+
+def _unreadable_since() -> datetime:
+    """One moment for as long as it lasts: the file's own, or when this process first saw it."""
+    global _first_unreadable
+    try:
+        return datetime.fromtimestamp(emergency_stop_path().stat().st_mtime, tz=timezone.utc)
+    except OSError:
+        _first_unreadable = _first_unreadable or datetime.now(timezone.utc)
+        return _first_unreadable
 
 
 def stop_standing() -> bool:
-    """True while the record is in place. Read at the moment of each gated act; never cached."""
+    """True while the record is in place. Asked at the moment of each gated act."""
     if _unrecorded_stop is not None:
         return True
     try:
-        return emergency_stop_path().exists()
-    except OSError:
+        return _STOP.read() is not None
+    except Exception:  # noqa: BLE001 - whatever it is, a stop may stand
         return True
 
 
 def clear_emergency_stop() -> bool:
-    """Remove the record. Called by the verified RESUME command and by nothing else."""
+    """Remove the record. Called by the verified RESUME command and by nothing else. Raises when it still stands."""
     global _unrecorded_stop
+    there = _STOP.clear()
     held_in_memory, _unrecorded_stop = _unrecorded_stop is not None, None
-    path = emergency_stop_path()
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        return held_in_memory
-    logger.critical("[EMERGENCY] stopped record removed: %s", path)
-    return True
+    if there:
+        logger.critical("[EMERGENCY] stopped record removed")
+    return there or held_in_memory
 
 
 class CommandRecordUnreadable(Exception):
     """The last-accepted-command record exists and cannot be read: no command can be ordered against it."""
-
-
-def emergency_command_path() -> Path:
-    from ciris_engine.logic.utils.path_resolution import get_ciris_home
-
-    return get_ciris_home() / EMERGENCY_COMMAND_FILENAME
 
 
 def _utc(instant: datetime) -> datetime:
@@ -184,16 +190,16 @@ def _utc(instant: datetime) -> datetime:
 
 def last_accepted_command() -> Optional[EmergencyCommandRecord]:
     """The last accepted emergency command, or None when none was ever accepted. Raises when unreadable."""
-    path = emergency_command_path()
     try:
-        if not path.exists():
+        text = _COMMAND.read()
+        if text is None:
             return _unrecorded_command
-        on_disk = EmergencyCommandRecord.model_validate_json(path.read_text(encoding="utf-8"))
+        recorded = EmergencyCommandRecord.model_validate_json(text)
     except Exception as e:
-        logger.error("[EMERGENCY] last-command record at %s could not be read (%s); refusing commands", path, e)
+        logger.error("[EMERGENCY] last-command record could not be read (%s); refusing commands", e)
         raise CommandRecordUnreadable(str(e)) from e
     held = _unrecorded_command
-    return held if held is not None and _utc(held.issued_at) > _utc(on_disk.issued_at) else on_disk
+    return held if held is not None and _utc(held.issued_at) > _utc(recorded.issued_at) else recorded
 
 
 def command_is_fresh(issued_at: datetime, command_id: str) -> bool:
@@ -225,14 +231,10 @@ def record_accepted_command(issued_at: datetime, command_id: str, command_type: 
     record = EmergencyCommandRecord(
         issued_at=issued, command_ids=same_instant, last_command_id=command_id, last_command_type=command_type
     )
-    path = emergency_command_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(record.model_dump_json(), encoding="utf-8")
-        os.replace(tmp, path)
+        _COMMAND.write(record.model_dump_json())
     except OSError as e:
         _unrecorded_command = record
-        logger.critical("[EMERGENCY] last-command record could NOT be written at %s (%s): held in this process only", path, e)
+        logger.critical("[EMERGENCY] last-command record could NOT be written (%s): held in this process only", e)
         return
     _unrecorded_command = None

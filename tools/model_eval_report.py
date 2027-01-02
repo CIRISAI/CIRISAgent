@@ -17,7 +17,7 @@ Usage:
   python3 -m tools.model_eval_report --log /tmp/model_eval_2_7_1_x.log
 
   # Include agent-side log for bounce + opt-veto cross-reference
-  python3 -m tools.model_eval_report --agent-log /home/emoore/CIRISAgent/logs/sqlite/latest.log
+  python3 -m tools.model_eval_report --agent-log /home/emoore/CIRISAgent/logs/qa/latest.log
 
   # Markdown output to file
   python3 -m tools.model_eval_report --out /tmp/report.md
@@ -561,7 +561,7 @@ def main() -> None:
     p.add_argument(
         "--agent-log",
         type=Path,
-        help="Agent runtime log (logs/sqlite/latest.log) for bounce + opt-veto extraction",
+        help="Agent runtime log (logs/qa/latest.log) for bounce + opt-veto extraction",
     )
     p.add_argument(
         "--out",

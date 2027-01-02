@@ -109,6 +109,52 @@ class TestFirstRunDetection:
         assert is_first_run() is False
 
 
+class TestAForcedFirstRunEndsWithItsSetup:
+    """CIRISAgent#1195: CIRIS_FORCE_FIRST_RUN was read on every call, so the answer stayed "first run" after the setup
+    had finished, and a client following it opened the wizard again (five rounds in the run that showed it)."""
+
+    def _configured_home(self, tmp_path, monkeypatch):
+        home = tmp_path / "home"
+        home.mkdir()
+        (home / ".env").write_text('CIRIS_CONFIGURED="true"\n')
+        monkeypatch.setenv("CIRIS_HOME", str(home))
+        monkeypatch.delenv("CIRIS_CONFIG_DIR", raising=False)
+        monkeypatch.setenv("CIRIS_FORCE_FIRST_RUN", "1")
+
+    def test_forced_until_a_setup_finishes(self, tmp_path, monkeypatch):
+        from ciris_engine.logic.setup.first_run import forced_first_run_is_over, is_first_run
+
+        self._configured_home(tmp_path, monkeypatch)
+        with patch("ciris_engine.logic.utils.path_resolution.is_managed", return_value=False):
+            assert is_first_run() is True
+            assert is_first_run() is True  # every call, as long as no setup has finished
+            forced_first_run_is_over()
+            assert is_first_run() is False  # the home is configured, and nothing forces any more
+
+    def test_a_finished_setup_does_not_hide_a_home_without_configuration(self, tmp_path, monkeypatch):
+        from ciris_engine.logic.setup.first_run import forced_first_run_is_over, is_first_run
+
+        home = tmp_path / "empty"
+        home.mkdir()
+        monkeypatch.setenv("CIRIS_HOME", str(home))
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.delenv("CIRIS_CONFIG_DIR", raising=False)
+        monkeypatch.delenv("CIRIS_CONFIGURED", raising=False)
+        monkeypatch.setenv("CIRIS_FORCE_FIRST_RUN", "1")
+        forced_first_run_is_over()
+        with patch("ciris_engine.logic.utils.path_resolution.is_managed", return_value=False):
+            assert is_first_run() is True
+
+    def test_the_setup_route_ends_it(self):
+        """The route that finishes a setup is the one that says so."""
+        import inspect
+
+        from ciris_engine.logic.adapters.api.routes.setup import complete
+
+        body = inspect.getsource(complete.complete_setup)
+        assert body.index("forced_first_run_is_over()") < body.index("return SuccessResponse(")
+
+
 class TestOneAnswerThroughoutTheBoot:
     """get_config_paths() must not change its answer mid-boot.
 

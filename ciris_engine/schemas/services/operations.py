@@ -63,6 +63,9 @@ T = TypeVar("T")
 #: ``MemoryOpResult.reason`` of a deletion that found nothing under the id in that scope.
 REASON_NOTHING_STORED = "nothing_stored"
 
+#: The node is a record that holds the agent (the owner's stop or pause): only its own command changes it.
+REASON_STANDING = "holds_the_agent"
+
 
 class MemoryOpResult(BaseModel, Generic[T]):
     """

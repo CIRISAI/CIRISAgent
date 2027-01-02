@@ -24,9 +24,7 @@ def mock_config_service_registry(tmp_path):
     with patch("ciris_engine.logic.registries.base.ServiceRegistry") as mock_registry:
         mock_instance = MagicMock()
         mock_config_with_essential = MagicMock()
-        mock_config_with_essential.essential_config = EssentialConfig(
-            sqllite_db_path=str(tmp_path / "test.db"), archive_dir_path=str(tmp_path / "archive")
-        )
+        mock_config_with_essential.essential_config = EssentialConfig(database={"main_db": tmp_path / "test.db"})
         mock_instance.get_services_by_type.return_value = [mock_config_with_essential]
         mock_registry.return_value = mock_instance
         yield mock_instance

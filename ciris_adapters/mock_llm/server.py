@@ -164,6 +164,11 @@ def _tokens(messages: List[JSONDict]) -> int:
     return max(1, total)
 
 
+#: What an unknown path is answered. The path itself is not repeated: an answer that carries what the caller
+#: sent is how a page gets somebody else's script (SonarCloud pythonsecurity:S5131); the log has the path.
+NO_SUCH_PATH = "no such path: this stand-in answers GET /v1/models and POST /v1/chat/completions"
+
+
 class _Handler(BaseHTTPRequestHandler):
     server: "MockLLMServer"
     protocol_version = "HTTP/1.1"  # connections stay open between calls, as a provider's do
@@ -171,7 +176,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path != "/v1/models":
-            return self._send_error(HTTPStatus.NOT_FOUND, f"no such path: {self.path}")
+            return self._send_error(HTTPStatus.NOT_FOUND, NO_SUCH_PATH)
         model = {"id": MOCK_MODEL_NAME, "object": "model", "created": 0, "owned_by": "ciris"}
         self._send(HTTPStatus.OK, json.dumps({"object": "list", "data": [model]}))
 
@@ -182,7 +187,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send_error(HTTPStatus.LENGTH_REQUIRED, "send a Content-Length")
         body = self.rfile.read(int(length))
         if self.path != "/v1/chat/completions":
-            return self._send_error(HTTPStatus.NOT_FOUND, f"no such path: {self.path}")
+            return self._send_error(HTTPStatus.NOT_FOUND, NO_SUCH_PATH)
         self._send(*self.server.complete(body))
 
     def _send_error(self, status: HTTPStatus, message: str) -> None:

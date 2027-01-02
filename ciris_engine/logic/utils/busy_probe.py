@@ -131,6 +131,11 @@ def _sizes(database: Optional[Path]) -> Tuple[Tuple[str, int], ...]:
             out.append((label, path.stat().st_size))
         except OSError:
             continue
+    from ciris_engine.logic.persistence.store_size import folder_size, store_folder
+
+    folder = store_folder(database)
+    if folder.is_dir():
+        out.append(("store", folder_size(folder)))
     return tuple(out)
 
 

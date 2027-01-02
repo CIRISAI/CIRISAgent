@@ -123,7 +123,19 @@ jobs:
       - name: Reset, wipe, and look at what is left
         shell: bash
         run: python -u tools/release/check_reset_clears.py --work "$RUNNER_TEMP/reset"
+      # The console log ends where the agent moves its log to files, and the reason it stopped is in those
+      # (CIRISAgent#1541: a first start that ended there showed nothing here).
       - name: What the agent said
         if: failure()
         shell: bash
-        run: tail -n 40 "$RUNNER_TEMP"/reset/*.log
+        run: |
+          cd "$RUNNER_TEMP/reset" || exit 0
+          for f in *.log; do
+            [ -f "$f" ] || continue
+            echo "== $f"; tail -n 40 "$f"
+          done
+          for f in person/ciris/logs/incidents_latest.log person/ciris/logs/latest.log; do
+            [ -f "$f" ] || continue
+            echo "== $f"
+            { grep -niE "error|critical|shut ?down|exit|traceback|refus" "$f" || true; } | cut -c1-400 | tail -n 60
+          done

@@ -45,8 +45,8 @@ android {
         applicationId "ai.ciris.mobile"
         minSdk 24
         targetSdk 36
-        versionCode 252
-        versionName "3.1.6"
+        versionCode 253
+        versionName "3.2.0"
 
         ndk {
             // Include x86_64 for emulator testing (Chaquopy reads abiFilters at config time)
@@ -98,7 +98,6 @@ android {
                 install "uvicorn==0.30.0"
                 install "httpx==0.27.0"
                 install "certifi==2026.11.20"  // whom every connection trusts (trusted_issuers.py); the iPhone has the same
-                install "aiosqlite==0.20.0"
                 install "aiofiles==23.2.1"
                 install "pyyaml==6.0.3"
                 install "python-dotenv==1.0.1"

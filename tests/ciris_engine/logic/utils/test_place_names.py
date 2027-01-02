@@ -2,7 +2,7 @@
 
 import pytest
 
-from ciris_engine.logic.utils.place_names import as_compared, beginning, plain, with_such_words
+from ciris_engine.logic.utils.place_names import as_compared, plain
 
 
 @pytest.mark.parametrize(
@@ -61,14 +61,3 @@ def test_only_letters_and_one_space_between_words() -> None:
     assert as_compared("?!") == ""
     assert as_compared("") == ""
     assert plain(" Zürich ") == "zurich"
-
-
-def test_what_the_index_is_asked() -> None:
-    assert beginning("new") == "00006e00006500" "0077"
-    assert beginning("york") == beginning("yoruba")[:12] + "000072"
-    assert beginning("a") == "000061"
-    assert beginning("北京市")[:6] == "005317"
-    # A whole word is asked for as it is, an unfinished one by how it begins; each word once.
-    assert with_such_words("new yo") == '"00006e000065000077" "00007900006f"*'
-    assert with_such_words("san san") == '"00007300006100006e"'
-    assert with_such_words("") == ""

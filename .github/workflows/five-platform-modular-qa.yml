@@ -28,7 +28,7 @@
 #
 # WHICH MODULES. Default is the API-only set. Modules that reach into the
 # server's SQLite file, spawn processes or read its log tree from the CWD
-# (setup, secrets_encryption, sql_external_data, multi_occurrence, mesh_repro,
+# (setup, secrets_encryption, sql_external_data, mesh_repro,
 # handlers, identity_update, context_enrichment, accord, safety_*, he300) cannot
 # work against a backend on another device and are not in the default.
 

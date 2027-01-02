@@ -1,22 +1,17 @@
 """Path resolution helpers for attestation.
 
-This module handles finding the agent root directory, audit database path,
-and Ed25519 key fingerprint for attestation verification.
+This module finds the agent root directory and the Ed25519 key fingerprint for attestation verification.
 """
 
 import hashlib
 import logging
 import os
-from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Optional
 
 from .platform import is_mobile
 from .tree_verify import resolve_install_root
 
 logger = logging.getLogger(__name__)
-
-# Database filename constant
-AUDIT_DB_FILENAME = "ciris_audit.db"
 
 
 def get_agent_root() -> str:
@@ -41,50 +36,6 @@ def get_agent_root() -> str:
             logger.warning(f"[attestation] Mobile agent_root detection failed: {e}")
             return os.getcwd()
     return resolve_install_root() or os.getcwd()
-
-
-def get_audit_db_search_paths(ciris_home: str) -> List[Path]:
-    """Get list of possible audit database paths to search.
-
-    Args:
-        ciris_home: CIRIS home directory
-
-    Returns:
-        List of paths to check for the audit database
-    """
-    return [
-        Path(ciris_home) / "data" / AUDIT_DB_FILENAME,
-        Path(ciris_home) / AUDIT_DB_FILENAME,
-        Path("/data/user/0/ai.ciris.mobile/files/ciris/data") / AUDIT_DB_FILENAME,
-        Path("/data/data/ai.ciris.mobile/files/ciris/data") / AUDIT_DB_FILENAME,
-        Path.cwd() / "data" / AUDIT_DB_FILENAME,
-        Path.cwd() / AUDIT_DB_FILENAME,
-    ]
-
-
-def find_audit_db_path(ciris_home: Optional[str] = None) -> Optional[str]:
-    """Find the audit database path.
-
-    Searches multiple possible locations for the audit database.
-
-    Args:
-        ciris_home: CIRIS home directory. Defaults to CIRIS_HOME env var.
-
-    Returns:
-        Path to the audit database, or None if not found
-    """
-    if ciris_home is None:
-        ciris_home = os.environ.get("CIRIS_HOME", "")
-
-    possible_paths = get_audit_db_search_paths(ciris_home)
-
-    for audit_path in possible_paths:
-        if audit_path.exists():
-            logger.info(f"[attestation] Found audit DB at: {audit_path}")
-            return str(audit_path)
-
-    logger.info(f"[attestation] No audit DB found at any of: {[str(p) for p in possible_paths]}")
-    return None
 
 
 def get_ed25519_fingerprint(verifier: Any) -> Optional[str]:

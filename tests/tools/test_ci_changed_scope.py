@@ -48,7 +48,7 @@ BASE = "d" * 40
 TREE = "e" * 40
 MERGE = "f" * 40
 
-GROUPS = ("unit", "backend", "product", "image")
+GROUPS = ("unit", "product", "image")
 
 
 # --------------------------------------------------------------------------- #
@@ -207,7 +207,7 @@ def test_android_manifest_push_skips_the_product_jobs() -> None:
 
 def test_tests_only_push_skips_wheels_payloads_and_image() -> None:
     out = push_of(["tests/ciris_engine/logic/test_x.py"])
-    assert on(out) == ["unit", "backend"]
+    assert on(out) == ["unit"]
 
 
 def test_python_push_outside_their_paths_does_not_start_the_path_table_workflows() -> None:
@@ -224,14 +224,14 @@ def test_python_push_outside_their_paths_does_not_start_the_path_table_workflows
 @pytest.mark.parametrize(
     "path,expected",
     [
-        ("ciris_engine/logic/dma/pdma.py", ["unit", "backend", "product", "image"]),
-        ("ciris_adapters/wallet/adapter.py", ["unit", "backend", "product", "image"]),
-        ("requirements.txt", ["unit", "backend", "product", "image"]),
-        ("tools/dev/build_desktop_payload.py", ["unit", "backend", "product", "image"]),
-        ("docker/agent/Dockerfile", ["unit", "backend", "product", "image"]),
-        ("installers/payload/python.json", ["unit", "backend", "product", "image"]),
-        ("tests/safety/x/battery.json", ["unit", "backend", "product", "image"]),
-        ("tests/test_x.py", ["unit", "backend"]),
+        ("ciris_engine/logic/dma/pdma.py", ["unit", "product", "image"]),
+        ("ciris_adapters/wallet/adapter.py", ["unit", "product", "image"]),
+        ("requirements.txt", ["unit", "product", "image"]),
+        ("tools/dev/build_desktop_payload.py", ["unit", "product", "image"]),
+        ("docker/agent/Dockerfile", ["unit", "product", "image"]),
+        ("installers/payload/python.json", ["unit", "product", "image"]),
+        ("tests/safety/x/battery.json", ["unit", "product", "image"]),
+        ("tests/test_x.py", ["unit"]),
         ("apps/android/src/main/kotlin/ai/ciris/mobile/Main.kt", ["unit"]),
         ("apps/ios/iosApp/ContentView.swift", ["unit"]),
         ("FSD/CSD_STANDARD.md", ["unit"]),
@@ -435,7 +435,7 @@ def test_with_no_green_run_yet_the_whole_pr_is_in_scope() -> None:
         .compare(BASE, HEAD, ["README.md", "tests/test_x.py"])
     )
     decision = cs.decide(pr_facts(), api)
-    assert decision.base == BASE and on(cs.outputs(decision)) == ["unit", "backend"]
+    assert decision.base == BASE and on(cs.outputs(decision)) == ["unit"]
 
 
 def test_a_green_run_of_another_pr_on_a_same_named_branch_is_not_trusted() -> None:
@@ -488,7 +488,7 @@ SCOPE_JOB_ID = 777
 def _proof_jobs() -> List[Dict[str, object]]:
     jobs: List[Dict[str, object]] = [{"id": SCOPE_JOB_ID, "name": "Scope", "conclusion": "success"}]
     names = (
-        ["Type Check", "Test Summary", "Build Docker Images", "Test (persist backend = postgres)"]
+        ["Type Check", "Test Summary", "Build Docker Images"]
         + [f"Test (shard {i}/8)" for i in range(1, 9)]
         + ["Staged QA (all_1)", "Staged QA (all_2)"]
         + [
@@ -647,7 +647,6 @@ FAIL_OPEN = "!cancelled() && " + SCOPE_CLAUSE
 BUILD_GATES = {
     "typecheck": "unit",
     "test": "unit",
-    "test-postgres": "backend",
     "staged-qa": "product",
     "build-wheel": "product",
     "build-desktop-payload": "product",
@@ -745,7 +744,6 @@ def test_path_table_workflows_are_gated_fail_open(name: str, job_id: str) -> Non
 def test_proof_job_counts_match_the_workflows() -> None:
     build = _load("build.yml")["jobs"]
     payload = _load("desktop-payload.yml")["jobs"]["payload"]
-    assert build["test-postgres"]["name"] == "Test (persist backend = postgres)"
     assert build["staged-qa"]["name"].startswith("Staged QA (")
     assert build["build-wheel"]["name"] == "Build Wheel"
     assert "strategy" not in build["build-wheel"]
@@ -754,15 +752,13 @@ def test_proof_job_counts_match_the_workflows() -> None:
     )
     assert build["scope"]["name"] == cs.SCOPE_JOB_NAME
     assert cs.PROOF_JOBS == {
-        "Test (persist backend = postgres)": 1,
         "Staged QA (": len(build["staged-qa"]["strategy"]["matrix"]["subset"]),
         "Build Wheel": 1,
         "Desktop Payload / Desktop Payload (": len(payload["strategy"]["matrix"]["include"]),
     }
     # Every job the proof lets a main push skip is one the proof checked.
-    proven_groups = {job for job, group in BUILD_GATES.items() if group in ("backend", "product")}
+    proven_groups = {job for job, group in BUILD_GATES.items() if group == "product"}
     assert proven_groups == {
-        "test-postgres",
         "staged-qa",
         "build-wheel",
         "build-desktop-payload",

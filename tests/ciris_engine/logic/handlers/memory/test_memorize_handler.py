@@ -21,7 +21,6 @@ from unittest.mock import ANY, AsyncMock, Mock, patch
 
 import pytest
 
-from ciris_engine.logic.context.room_audience import node_room, stamp_room
 
 from ciris_engine.logic.buses.bus_manager import BusManager
 from ciris_engine.logic.handlers.memory.memorize_handler import MemorizeHandler
@@ -297,10 +296,10 @@ class TestMemorizeHandler:
         """Test memorizing different types of nodes."""
         node_types = [
             (NodeType.IDENTITY, "I am CIRIS, an ethical AI", {}),
-            (NodeType.TASK_SUMMARY, "Help user debug Python code", {}),
+            (NodeType.OBSERVATION, "Help user debug Python code", {}),
             (NodeType.OBSERVATION, "User is frustrated", {}),
             (NodeType.BEHAVIORAL, "User likes concise answers", {}),
-            (NodeType.CONVERSATION_SUMMARY, "Discussion about ethics", {}),
+            (NodeType.SOCIAL, "Discussion about ethics", {}),
             (NodeType.CONFIG, "Temperature setting: 0.7", {"value": 0.7}),  # CONFIG needs value
         ]
 

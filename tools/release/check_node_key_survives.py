@@ -83,8 +83,6 @@ def _env(home: Path) -> Dict[str, str]:
         CIRIS_HOME=str(home),
         CIRIS_DATA_DIR=str(data),
         CIRIS_DB_PATH=str(data / "ciris_engine.db"),
-        SECRETS_DB_PATH=str(data / "secrets.db"),
-        AUDIT_LOG_PATH=str(data / "audit_logs.jsonl"),
         CIRIS_NODE_IDENTITY_TTL_S="7200",
         CIRIS_TRACE_RUN_KIND="qa",
         CIRIS_TESTING_MODE="true",

@@ -150,6 +150,15 @@ NODES: Dict[Tuple[str, str], Known] = {
     (ENGINE + "persistence/models/agent_graph.py", "_PUT"): (NodeType.CONFIG, "agent_records/put", NOTE),
     (ENGINE + "services/governance/consent/former_owner.py", "_NOTE"): (NodeType.CONFIG, "agent_records/owner", NOTE),
     (ENGINE + "services/governance/consent/former_owner.py", "_FOR_THEM"): (NodeType.CONFIG, "agent/owned", KEPT),
+    # An adapter somebody is building here.
+    (ENGINE + "services/skill_import/builder.py", "node_id"): (NodeType.CONFIG, "skill_draft/3f0c", NOTE),
+    # The timers that run in this place.
+    (ENGINE + "persistence/standing.py", "self.node_id"): (NodeType.CONFIG, "standing/emergency_stop", NOTE),
+    (ENGINE + "services/lifecycle/scheduler/service.py", "self._node_id"): (
+        NodeType.CONFIG,
+        "planned_tasks/default",
+        NOTE,
+    ),
     # How far this place has come with forgetting somebody. The agreements go the same way, and are kept (below).
     (ENGINE + "persistence/models/agreements.py", "node_id"): (NodeType.CONSENT, "consent_forgetting/42", NOTE),
     (ENGINE + "services/governance/consent/forgetting.py", "node_id"): (
@@ -348,7 +357,7 @@ def test_a_memory_that_sounds_like_a_note_is_kept() -> None:
 def test_measurements_and_the_audit_trail_are_never_kept() -> None:
     for node_type in frozenset(NodeType) - KEPT_TYPES:
         assert not is_kept(node_type, "anything at all")
-    assert {NodeType.AUDIT_ENTRY, NodeType.TSDB_DATA, NodeType.TSDB_SUMMARY} <= frozenset(NodeType) - KEPT_TYPES
+    assert {NodeType.AUDIT_ENTRY, NodeType.TSDB_DATA} <= frozenset(NodeType) - KEPT_TYPES
 
 
 def test_an_end_that_is_no_node_is_told_by_its_id() -> None:

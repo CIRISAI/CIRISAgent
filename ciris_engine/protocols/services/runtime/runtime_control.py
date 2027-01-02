@@ -24,7 +24,6 @@ from ...runtime.base import ServiceProtocol
 if TYPE_CHECKING:
     from ciris_engine.schemas.services.runtime_control import (
         CircuitBreakerResetResponse,
-        CircuitBreakerStatus,
         ServicePriorityUpdateResponse,
     )
 
@@ -178,11 +177,6 @@ class RuntimeControlServiceProtocol(ServiceProtocol, Protocol):
     @abstractmethod
     async def reset_circuit_breakers(self, service_type: Optional[str] = None) -> "CircuitBreakerResetResponse":
         """Reset circuit breakers for services."""
-        ...
-
-    @abstractmethod
-    async def get_circuit_breaker_status(self, service_type: Optional[str] = None) -> Dict[str, "CircuitBreakerStatus"]:
-        """Get circuit breaker status for services."""
         ...
 
     @abstractmethod

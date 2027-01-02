@@ -12,12 +12,12 @@ Authentication (who are you?) is handled by AuthenticationService.
 
 import json
 import logging
+import uuid
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Dict, Iterator, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Tuple, Union
 
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import parse_iso_timestamp
-from ciris_engine.logic.persistence.db.dialect import get_adapter
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.services.governance.wise_authority.deferral_rows import (
     DeferralRowRefused,
@@ -56,6 +56,7 @@ from ciris_engine.schemas.services.authority_core import (
     WAPermission,
     WARole,
     deferral_resolution_record,
+    resolution_without_a_reason,
     scope_grants,
 )
 from ciris_engine.schemas.services.context import GuidanceContext
@@ -248,30 +249,7 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
 
         # All deferrals and guidance are persisted in the database
 
-        # REDACTED. `db_path` is a full DSN in a Postgres deployment, password
-        # included, and this line wrote it in cleartext to /app/logs/latest.log
-        # on EVERY boot — a file `qa_runner pull-logs` collects into support
-        # bundles by design, so the credential travelled off-host with them.
-        # Found on live production containers.
-        #
-        # The helper already existed and the `[DB_INIT]` logger three lines
-        # earlier was already using it correctly; this call site simply did not.
-        from ciris_engine.logic.persistence.db.core import _redact_dsn
-
-        logger.info(f"Consolidated WA Service initialized with DB: {_redact_dsn(str(self.db_path))}")
-
-    def _get_placeholder(self) -> str:
-        """Get the appropriate parameter placeholder for the current dialect."""
-        return get_adapter().placeholder()
-
-    def _get_context_json_like_clause(self) -> str:
-        """Get the appropriate LIKE clause for context_json based on dialect."""
-        adapter = get_adapter()
-        placeholder = self._get_placeholder()
-        if adapter.is_postgresql():
-            return f"context_json::text LIKE {placeholder}"
-        else:
-            return f"context_json LIKE {placeholder}"
+        logger.info(f"Consolidated WA Service initialized with DB: {self.db_path}")
 
     async def _on_start(self) -> None:
         """Custom startup logic for WA service."""
@@ -322,7 +300,6 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
 
         Args:
             context_json: JSON string or dict containing context data
-                         (PostgreSQL jsonb returns dict directly)
 
         Returns:
             Tuple of (context_dict, deferral_info_dict)
@@ -331,7 +308,6 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         deferral_info: Dict[str, object] = {}
         if context_json:
             try:
-                # Handle both string JSON and pre-parsed dict (PostgreSQL jsonb)
                 if isinstance(context_json, dict):
                     context = context_json
                 else:
@@ -1126,25 +1102,24 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         Read page by page. The counts below are taken at every telemetry pass, and asked for each task by itself they
         cost one query per task the agent had ever had.
         """
-        from ciris_engine.logic.persistence.models.tasks import _task_pages
+        from ciris_engine.logic.persistence.models.tasks import _task_rows
 
         for occurrence in self._occurrences():
             wanted = {"agent_occurrence_id": occurrence}
             if status is not None:
                 wanted["status"] = status.value
-            for page in _task_pages(wanted):
-                for row in page:
-                    context = row.get("context")
-                    if isinstance(context, str):
-                        if '"deferral"' not in context:
-                            continue
-                        try:
-                            context = json.loads(context)
-                        except json.JSONDecodeError:
-                            continue
-                    record = context.get("deferral") if isinstance(context, dict) else None
-                    if isinstance(record, dict):
-                        yield str(row.get("task_id", "")), record
+            for row in _task_rows(wanted):
+                context = row.get("context")
+                if isinstance(context, str):
+                    if '"deferral"' not in context:
+                        continue
+                    try:
+                        context = json.loads(context)
+                    except json.JSONDecodeError:
+                        continue
+                record = context.get("deferral") if isinstance(context, dict) else None
+                if isinstance(record, dict):
+                    yield str(row.get("task_id", "")), record
 
     async def status_figures(self) -> WAStatusFigures:
         """How many Wise Authorities there are, what was deferred lately, and how long an answer takes."""
@@ -1524,6 +1499,9 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 from ciris_engine.logic.persistence.models.tasks import VETO_RECORD_CONTEXT_KEY
 
                 guidance_context_dict.pop(VETO_RECORD_CONTEXT_KEY, None)
+                # Nor its deferral record: the guidance task is no deferral. With the record it was counted as one
+                # more, so the Wise Authority's page showed every approved deferral twice.
+                guidance_context_dict.pop("deferral", None)
                 _inherited_envelope = guidance_context_dict.get("envelope")
                 if (
                     isinstance(_inherited_envelope, dict)
@@ -1691,15 +1669,145 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
 
                 logger.info(f"Created new guidance task {guidance_task.task_id} for resolved deferral {deferral_id}")
 
+            # A "no" is an answer too (CIRISAgent#1549, #1206). The person was told that somebody would look at it.
+            # Not for what the engine deferred by itself on the shared occurrence, where nobody waits, and not for a
+            # PARTNERED request, whose answer the consent service has already applied.
+            if (
+                not response.approved
+                and not is_consent_request
+                and agent_occurrence_id != BASE_LINK_OCCURRENCE
+                and _proposed_base_link_of(context.get("deferral")) is None
+            ):
+                try:
+                    self._follow_up_on_a_no(
+                        engine=engine,
+                        context=context,
+                        original_task_id=original_task_id,
+                        original_description=original_description,
+                        channel_id=channel_id,
+                        priority=priority,
+                        agent_occurrence_id=agent_occurrence_id,
+                        deferral_id=deferral_id,
+                        response=response,
+                    )
+                except Exception:
+                    # The "no" is recorded; it must not read as unresolved because the follow-up failed.
+                    logger.exception("Deferral %s was refused, and the task that says so could not be made", deferral_id)
+
             logger.info(
                 f"Deferral {deferral_id} {'approved' if response.approved else 'rejected'} by {response.wa_id}, "
-                f"original task {task_id} completed, new guidance task created"
+                f"original task {task_id} completed"
             )
             return True
 
         except Exception as e:
             logger.error(f"Failed to resolve deferral: {e}")
             return False
+
+    def _follow_up_on_a_no(
+        self,
+        *,
+        engine: Any,
+        context: Dict[str, object],
+        original_task_id: str,
+        original_description: str,
+        channel_id: str,
+        priority: Optional[int],
+        agent_occurrence_id: str,
+        deferral_id: str,
+        response: DeferralResponse,
+    ) -> None:
+        """The task in which the agent tells the person that the Wise Authority's answer is no.
+
+        A "no" and a "modify" are the same here: what was asked is not approved. So this task carries NO Wise
+        Authority grant and NO approval envelope, only the deployment's envelope that every task has: absence is
+        denial, and the gate refuses the deferred tool again. What the Wise Authority wrote is given to the agent as
+        their answer, which is how a "modify" with guidance goes on without approving what was asked.
+        """
+        from ciris_engine.logic.persistence.models.tasks import VETO_RECORD_CONTEXT_KEY
+        from ciris_engine.logic.utils.localization import resolve_language_for_new_task
+        from ciris_engine.logic.utils.task_thought_factory import create_task
+
+        follow_up_context = context.copy()
+        # Nothing of the deferred task's standing passes on: no grant, no envelope, no vetoes (see the approved path).
+        # Nor its deferral record: this task is no deferral, and with the record it was counted as one more.
+        for inherited in ("wa_authorization", "envelope", VETO_RECORD_CONTEXT_KEY, "deferral"):
+            follow_up_context.pop(inherited, None)
+        correlation_id = str(uuid.uuid4())
+        if "correlation_id" in context:
+            follow_up_context["original_correlation_id"] = context["correlation_id"]
+        follow_up_context["correlation_id"] = correlation_id
+        follow_up_context["original_task_id"] = original_task_id
+        follow_up_context["resolved_deferral_id"] = deferral_id
+        follow_up_context["origin"] = TaskOrigin.ENGINE_GUIDANCE.value
+
+        answer = "Not approved."
+        if response.reason and response.reason != resolution_without_a_reason(response.wa_id):
+            answer += f" {response.reason}"
+        description = (
+            f"[WA GUIDANCE] Original: {original_description}\n\nWA Response: {answer}\n\n"
+            "What was asked for is not approved. Let the person who asked know the answer."
+        )
+
+        ctx_user_id = context.get("user_id")
+        user_id: Optional[str] = str(ctx_user_id) if ctx_user_id else None
+        language = resolve_language_for_new_task(
+            explicit_lang=self._language_of_task(original_task_id, agent_occurrence_id)
+        )
+        task = create_task(
+            description=description,
+            channel_id=channel_id,
+            agent_occurrence_id=agent_occurrence_id,
+            correlation_id=correlation_id,
+            time_service=self._time_service,
+            status=TaskStatus.PENDING,
+            priority=priority if priority is not None else 5,
+            user_id=user_id,
+            parent_task_id=original_task_id,
+            context=TaskContext(
+                channel_id=channel_id,
+                user_id=user_id,
+                correlation_id=correlation_id,
+                parent_task_id=original_task_id,
+                agent_occurrence_id=agent_occurrence_id,
+                preferred_language=language,
+                origin=TaskOrigin.ENGINE_GUIDANCE,
+            ),
+        )
+        self._attach_deployment_envelope(follow_up_context, task.task_id, agent_occurrence_id, user_id, channel_id)
+        engine.task_upsert(
+            json.dumps(
+                {
+                    "task_id": task.task_id,
+                    "channel_id": task.channel_id,
+                    "agent_occurrence_id": task.agent_occurrence_id,
+                    "description": task.description,
+                    "status": task.status.value,
+                    "priority": task.priority,
+                    "created_at": task.created_at,
+                    "updated_at": task.updated_at,
+                    "parent_task_id": task.parent_task_id,
+                    "context": follow_up_context,
+                }
+            )
+        )
+        logger.info("Created task %s to say that deferral %s was not approved", task.task_id, deferral_id)
+
+    @staticmethod
+    def _language_of_task(task_id: str, agent_occurrence_id: str) -> Optional[str]:
+        """The language a task was asked in, so that what follows it stays in that language. None when not known."""
+        try:
+            from ciris_engine.logic.persistence.models.tasks import get_task_by_id
+
+            task = get_task_by_id(task_id, agent_occurrence_id)
+        except Exception as exc:
+            logger.debug("could not load task %s for its language: %s", task_id, exc)
+            return None
+        if task is None:
+            return None
+        return getattr(task, "preferred_language", None) or (
+            getattr(task.context, "preferred_language", None) if task.context is not None else None
+        )
 
     async def _wa_role(self, wa_id: str) -> Optional[WARole]:
         """The role on a Wise Authority's certificate; None when it is not found or cannot be read."""

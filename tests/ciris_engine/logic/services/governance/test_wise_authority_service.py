@@ -1,5 +1,6 @@
 """Unit tests for Wise Authority Service."""
 
+import json
 import os
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -1067,25 +1068,33 @@ class TestDeferralHelperMethods:
         assert deferral.reason.endswith("…[truncated]")
 
 
-# ========== PostgreSQL Dict Row Format Tests ==========
+# ========== What a deferral carries ==========
 
 
-class TestPostgreSQLDictRowHandling:
-    """Tests for PostgreSQL RealDictCursor compatibility.
+DEFERRED = {"deferral": {"reason": "test reason", "deferred_by": "wa-123"}, "other_data": "value"}
 
-    PostgreSQL uses RealDictCursor which returns rows as dictionaries.
-    These tests verify that get_pending_deferrals correctly handles both
-    dict rows (PostgreSQL) and tuple rows (SQLite).
-    """
+
+@pytest.mark.parametrize(
+    "stored, context, deferral",
+    [
+        (DEFERRED, DEFERRED, DEFERRED["deferral"]),
+        (json.dumps(DEFERRED), DEFERRED, DEFERRED["deferral"]),
+        ({"other_key": "other_value"}, {"other_key": "other_value"}, {}),
+        (None, {}, {}),
+        ("not valid json {{{", {}, {}),
+    ],
+)
+def test_the_context_of_a_deferral_is_read_from_text_or_as_it_is(stored, context, deferral) -> None:
+    service = WiseAuthorityService.__new__(WiseAuthorityService)
+    assert service._parse_deferral_context(stored) == (context, deferral)
+
+
+class TestPriorityOfDeferrals:
+    """A deferral has the priority of its task."""
 
     @pytest.mark.asyncio
-    async def test_get_pending_deferrals_handles_dict_rows(self, wise_authority_service, time_service, temp_db):
-        """Test that get_pending_deferrals correctly handles dict-format rows.
-
-        This tests the fix for: invalid literal for int() with base 10: 'priority'
-        which occurred when PostgreSQL RealDictCursor returned dicts and the code
-        tried to unpack them as tuples (getting keys instead of values).
-        """
+    async def test_get_pending_deferrals_reads_the_priority(self, wise_authority_service, time_service, temp_db):
+        """A task's number comes out as the word for it."""
         await wise_authority_service.start()
 
         # Create a task with a specific priority value (via persist substrate)
@@ -1111,8 +1120,6 @@ class TestPostgreSQLDictRowHandling:
         )
         await wise_authority_service.send_deferral(deferral)
 
-        # Get pending deferrals - this should work without raising
-        # "invalid literal for int() with base 10: 'priority'"
         pending = await wise_authority_service.get_pending_deferrals()
 
         assert len(pending) == 1
@@ -1690,6 +1697,23 @@ async def test_the_figures_on_the_page_are_read_from_the_store(wise_authority_se
     figures = await wise_authority_service.status_figures()
     assert figures.deferrals_24h == 2, "the answered one counts, the one of three days ago doesn't"
     assert figures.average_resolution_time_minutes == 30.0
+
+
+@pytest.mark.asyncio
+async def test_an_answered_deferral_is_counted_once(wise_authority_service, monkeypatch):
+    """The task that follows an answer copied the deferred task's context with its deferral record, so every approved
+    deferral was counted twice, and its time to an answer was averaged twice."""
+    wise_authority_service.auth_service.count_who_may_answer = AsyncMock(return_value=1)
+    monkeypatch.setattr(
+        wise_authority_service, "_verify_resolution", AsyncMock(return_value=DeferralVerification.VERIFIED)
+    )
+    for name, approved in (("yes", True), ("no", False)):
+        deferral_id = await _deferred(wise_authority_service, name)
+        assert await wise_authority_service.resolve_deferral(
+            deferral_id, DeferralResponse(approved=approved, reason="so", modified_time=None, wa_id="w", signature="")
+        )
+    assert (await wise_authority_service.status_figures()).deferrals_24h == 2
+    assert len(list(wise_authority_service._deferral_records())) == 2
 
 
 @pytest.mark.asyncio

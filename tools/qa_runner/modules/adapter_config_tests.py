@@ -51,8 +51,7 @@ class AdapterConfigTests:
         # Base URL for direct API calls
         # CIRISClient exposes the base URL as `base_url` (and Transport.base_url)
         # — NOT `_base_url`. getattr(client, "_base_url", …) always missed and
-        # fell back to a hardcoded :8080, so under --parallel-backends the
-        # postgres leg's raw adapter requests hit the sqlite server → 401.
+        # fell back to a hardcoded :8080, which another server may hold.
         self._base_url = getattr(client, "base_url", None) or "http://localhost:8080"
         _tr = getattr(client, "_transport", None)
         if _tr is not None and getattr(_tr, "base_url", None):

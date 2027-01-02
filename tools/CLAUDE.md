@@ -20,7 +20,6 @@ Development, QA, security, and operational tooling for the CIRIS platform.
 | Directory | Contents |
 |-----------|----------|
 | `analysis/` | `sonar.py` (SonarCloud integration), `sonar_tool/`, `audit_system.py`, `telemetry_analyzer.py` |
-| `database/` | DB tools — `debug_tools.py`, consolidation scripts, PostgreSQL setup scripts, `status.py` |
 | `dev/` | Dev workflow — `bump_version.py`, `grace_precommit.py`, `generate_protocols.py`, CI check scripts |
 | `ops/` | Deployment — `deploy.sh`, `check_deployment.py`, `register_agent_build.py`, Prometheus metrics |
 | `quality/` | Code quality — `audit_dict_any_usage.py`, `analyze_orphans.py`, `validate_prod_routes.py` |

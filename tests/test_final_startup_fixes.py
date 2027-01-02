@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import logging
 
+import pytest
+
 from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
 from ciris_engine.logic.utils.shutdown_manager import request_global_shutdown
 from ciris_engine.schemas.config.essential import EssentialConfig
@@ -30,6 +32,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(level
 logger = logging.getLogger(__name__)
 
 
+# Counted as passed while it stopped at its first line (seen 2027-01-01): the runtime may not be made here, the error
+# was caught below, and the function returned False, which pytest does not read (CIRISAgent#1577). Skipped
+# says what is so until it is made a test or taken out.
+@pytest.mark.skip(reason="stops at its first line and was counted as passed; see CIRISAgent#1577")
 async def test_complete_startup():
     """Test the complete startup sequence including wakeup."""
     # Create a temporary directory for test data

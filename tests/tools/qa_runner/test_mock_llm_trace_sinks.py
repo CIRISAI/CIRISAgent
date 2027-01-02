@@ -125,9 +125,8 @@ def test_mock_llm_flag_refuses_an_auto_live_module(tmp_path: Path, monkeypatch: 
 
 
 @pytest.mark.parametrize("live_lens,fed", [(True, False), (False, True)])
-@pytest.mark.parametrize("backend", ["sqlite", "postgres"])
 def test_programmatic_config_is_refused_before_any_side_effect(
-    monkeypatch: pytest.MonkeyPatch, live_lens: bool, fed: bool, backend: str
+    monkeypatch: pytest.MonkeyPatch, live_lens: bool, fed: bool
 ) -> None:
     """Codex P2: QAConfig(mock_llm=True, live_lens=True) must touch nothing."""
     from tools.qa_runner import server as server_mod
@@ -139,12 +138,10 @@ def test_programmatic_config_is_refused_before_any_side_effect(
         return lambda *a, **k: touched.append(name) or True
 
     monkeypatch.setattr(server_mod, "_ensure_env_file", _record("env_file"))
-    monkeypatch.setattr(server_mod, "_start_postgres_container", _record("postgres"))
-    monkeypatch.setattr(server_mod, "_wipe_postgres_databases", _record("wipe_postgres"))
     manager = server_mod.APIServerManager(
-        QAConfig(mock_llm=True, live_lens=live_lens, federation_delivery=fed, wipe_data=True), database_backend=backend
+        QAConfig(mock_llm=True, live_lens=live_lens, federation_delivery=fed, wipe_data=True)
     )
-    for method in ("_is_server_running", "_clear_trace_files", "_clear_wakeup_state"):
+    for method in ("_is_server_running", "_clear_trace_files"):
         monkeypatch.setattr(manager, method, _record(method))
 
     assert manager.start() is False

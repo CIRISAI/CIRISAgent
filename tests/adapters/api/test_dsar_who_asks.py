@@ -14,9 +14,10 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from ciris_adapters.external_data_sql import data_request_routes
 from ciris_engine.logic.adapters.api import auth
 from ciris_engine.logic.adapters.api.models import TokenData
-from ciris_engine.logic.adapters.api.routes import dsar, dsar_multi_source
+from ciris_engine.logic.adapters.api.routes import dsar
 from ciris_engine.schemas.consent.core import DSARExportFormat, DSARExportPackage
 
 ANA, BEN = "wa-2026-01-01-ANA001", "wa-2026-01-01-BEN001"
@@ -67,13 +68,13 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
 
     monkeypatch.setattr(auth, "get_current_user", who)
     monkeypatch.setattr(dsar, "_initialize_services", lambda _req: (consent, automation))
-    monkeypatch.setattr(dsar_multi_source, "_initialize_orchestrator", lambda _req: orchestrator)
-    for module in (dsar, dsar_multi_source):
+    monkeypatch.setattr(data_request_routes, "_initialize_orchestrator", lambda _req: orchestrator)
+    for module in (dsar, data_request_routes):
         monkeypatch.setattr(module, "_store_dsar_ticket", store)
         monkeypatch.setattr(module, "_get_dsar_record", stored.get)
     app = FastAPI()
     app.include_router(dsar.router, prefix="/v1")
-    app.include_router(dsar_multi_source.router, prefix="/v1")
+    app.include_router(data_request_routes.router, prefix="/v1")
 
     async def session(request: Any) -> TokenData:
         name = (request.headers.get("authorization") or "").replace("Bearer ", "")

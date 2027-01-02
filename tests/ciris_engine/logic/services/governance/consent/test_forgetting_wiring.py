@@ -59,9 +59,7 @@ def clock() -> Clock:
 
 
 @pytest_asyncio.fixture
-async def consent(
-    test_db: str, clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[ConsentService]:
+async def consent(test_db: str, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[ConsentService]:
     async def is_node_owner(person: str) -> bool:
         return False
 
@@ -70,7 +68,6 @@ async def consent(
         time_service=clock,
         filter_service=SimpleNamespace(knows=lambda person: False, forget_people=AsyncMock(return_value=0)),  # type: ignore[arg-type]
         secrets_service=SimpleNamespace(forget_secrets_of=AsyncMock(return_value=0)),  # type: ignore[arg-type]
-        archive_dir=tmp_path,
     )
     await service.start()
     yield service
@@ -452,12 +449,15 @@ async def test_a_key_somebody_else_wrote_as_well_stays() -> None:
 
 
 @pytest.fixture
-def housekeeping(clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> DatabaseMaintenanceService:
+def housekeeping(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> DatabaseMaintenanceService:
     consent = SimpleNamespace(cleanup_expired=AsyncMock(return_value=0))
-    service = DatabaseMaintenanceService(
-        time_service=clock, archive_dir_path=str(tmp_path), bus_manager=SimpleNamespace(consent_service=consent)
-    )
-    for other in ("_invoke_persist_maintenance", "_cleanup_stale_wakeup_tasks", "_cleanup_old_active_tasks"):
+    service = DatabaseMaintenanceService(time_service=clock, bus_manager=SimpleNamespace(consent_service=consent))
+    for other in (
+        "_invoke_persist_maintenance",
+        "_cleanup_stale_wakeup_tasks",
+        "_cleanup_old_active_tasks",
+        "_let_old_thoughts_go",
+    ):
         monkeypatch.setattr(service, other, AsyncMock())
     return service
 
@@ -485,41 +485,3 @@ async def test_housekeeping_goes_on_when_forgetting_fails(housekeeping, monkeypa
     monkeypatch.setattr(logging_config, "let_old_logs_go", logs.append)
     await housekeeping._run_scheduled_task()
     assert len(logs) == 1
-
-
-@pytest.mark.asyncio
-async def test_the_archive_is_not_read_while_a_start_fills_it(housekeeping, monkeypatch) -> None:
-    order: List[str] = []
-
-    async def fills(now: datetime) -> int:
-        order.append("begins")
-        await asyncio.sleep(0.05)
-        order.append("ends")
-        return 0
-
-    async def forgets() -> int:
-        order.append("forgets")
-        return 0
-
-    _halt(monkeypatch, False)
-    monkeypatch.setattr(housekeeping, "_archive_old_thoughts", fills)
-    housekeeping.bus_manager.consent_service.cleanup_expired = forgets
-    for step in (
-        "_reclaim_orphaned_processing_thoughts",
-        "_cleanup_invalid_thoughts",
-        "_cleanup_runtime_config",
-        "_dedupe_adapter_configs",
-        "_cleanup_non_persistent_adapters",
-        "_check_legacy_covenant_config",
-        "_sweep_old_active_tasks_at_startup",
-        "_cleanup_duplicate_temporal_edges",
-    ):
-        monkeypatch.setattr(housekeeping, step, AsyncMock())
-    for read in ("get_tasks_by_status", "get_thoughts_by_status"):
-        monkeypatch.setattr(maintenance_module, read, lambda *_: [])
-    start = asyncio.create_task(housekeeping.perform_startup_cleanup())
-    while "begins" not in order:
-        await asyncio.sleep(0.005)
-    await housekeeping._run_scheduled_task()
-    await start
-    assert order == ["begins", "ends", "forgets"]

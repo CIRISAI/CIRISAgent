@@ -17,18 +17,14 @@ For each service:
 - Mock all dependencies appropriately
 """
 
-import asyncio
 import os
 import tempfile
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
 
-from ciris_engine.logic.buses.memory_bus import MemoryBus
 from ciris_engine.logic.secrets.service import SecretsService
 
 # Audit Service
@@ -49,13 +45,9 @@ from ciris_engine.logic.services.graph.telemetry_service import GraphTelemetrySe
 # TSDB Consolidation Service
 from ciris_engine.logic.services.graph.tsdb_consolidation.service import TSDBConsolidationService
 from ciris_engine.logic.services.lifecycle.time import TimeService
-from ciris_engine.schemas.runtime.enums import ServiceType
-from ciris_engine.schemas.services.graph.incident import IncidentNode, IncidentSeverity, IncidentStatus
 
 # Common schemas
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphNodeAttributes, GraphScope, NodeType
-from ciris_engine.schemas.services.nodes import ConfigNode, ConfigValue
-from ciris_engine.schemas.services.operations import MemoryOpStatus, MemoryQuery
 from tests.test_metrics_base import BaseMetricsTest
 
 
@@ -280,9 +272,8 @@ class TestAuditServiceMetrics(BaseMetricsTest):
     @pytest_asyncio.fixture
     async def audit_service(self, mock_memory_bus, time_service):
         """Create audit service."""
-        from ciris_engine.logic.persistence._substrate import Engine, reset_engine  # type: ignore[import-untyped]
-
         import ciris_engine.logic.persistence.models.graph as _graph_mod
+        from ciris_engine.logic.persistence._substrate import Engine, reset_engine  # type: ignore[import-untyped]
         from ciris_engine.logic.persistence.models.graph import set_persist_engine
 
         # A3 cutover / 2.9.7: the audit hash-chain write goes through the
@@ -315,8 +306,6 @@ class TestAuditServiceMetrics(BaseMetricsTest):
                 service = GraphAuditService(
                     memory_bus=mock_memory_bus,
                     time_service=time_service,
-                    db_path=persist_db_path,
-                    enable_hash_chain=True,
                 )
                 await service.start()
                 yield service
@@ -456,120 +445,6 @@ class TestIncidentServiceMetrics(BaseMetricsTest):
                 pytest.skip("IncidentService uses BaseGraphService which doesn't have base metrics")
             else:
                 raise
-
-
-class TestTSDBConsolidationServiceMetrics(BaseMetricsTest):
-    """Test TSDBConsolidationService metrics."""
-
-    EXPECTED_TSDB_METRICS = {
-        "tsdb_consolidations_total",
-        "tsdb_datapoints_processed",
-        "tsdb_storage_saved_mb",
-        "tsdb_uptime_seconds",
-    }
-
-    @pytest.fixture
-    def time_service(self):
-        """Create time service."""
-        return TimeService()
-
-    @pytest.fixture
-    def mock_memory_bus(self):
-        """Create mock memory bus."""
-        bus = AsyncMock()
-        bus.memorize = AsyncMock()
-        bus.search = AsyncMock(return_value=[])
-        return bus
-
-    @pytest_asyncio.fixture
-    async def tsdb_service(self, mock_memory_bus, time_service):
-        """Create TSDB consolidation service."""
-        service = TSDBConsolidationService(
-            memory_bus=mock_memory_bus,
-            time_service=time_service,
-            consolidation_interval_hours=1,  # Short interval for testing
-            raw_retention_hours=2,
-        )
-        await service.start()
-        yield service
-        await service.stop()
-
-    @pytest.mark.asyncio
-    async def test_tsdb_service_base_metrics(self, tsdb_service):
-        """Test TSDB service meets base metric requirements."""
-        # Custom handling for TSDB service since it doesn't inherit from BaseService
-        try:
-            metrics = await self.get_service_metrics(tsdb_service)
-
-            # Basic checks
-            assert isinstance(metrics, dict), "Metrics should be a dict"
-            assert len(metrics) > 0, "Metrics should not be empty"
-
-            # Check all values are numeric
-            self.assert_all_metrics_are_floats(metrics)
-
-            # Check valid ranges
-            self.assert_metrics_valid_ranges(metrics)
-
-        except AttributeError as e:
-            if "'super' object has no attribute '_collect_custom_metrics'" in str(e):
-                # Expected issue with BaseGraphService, skip this test
-                import pytest
-
-                pytest.skip("TSDBConsolidationService uses BaseGraphService which doesn't have base metrics")
-            else:
-                raise
-
-    @pytest.mark.asyncio
-    async def test_tsdb_service_custom_metrics(self, tsdb_service):
-        """Test TSDB service custom metrics."""
-        try:
-            metrics = await self.get_service_metrics(tsdb_service)
-
-            # Check expected metrics exist
-            self.assert_metrics_exist(metrics, self.EXPECTED_TSDB_METRICS)
-
-            # Check specific metric values
-            assert metrics["tsdb_consolidations_total"] >= 0
-            assert metrics["tsdb_datapoints_processed"] >= 0
-            assert metrics["tsdb_storage_saved_mb"] >= 0
-            assert metrics["tsdb_uptime_seconds"] >= 0
-
-        except AttributeError as e:
-            if "'super' object has no attribute '_collect_custom_metrics'" in str(e):
-                # Expected issue with BaseGraphService, skip this test
-                import pytest
-
-                pytest.skip("TSDBConsolidationService uses BaseGraphService which doesn't have base metrics")
-            else:
-                raise
-
-    @pytest.mark.asyncio
-    async def test_tsdb_metrics_change_with_consolidation(self, tsdb_service):
-        """Test that TSDB metrics change during consolidation."""
-        try:
-            # Test total consolidations counter increases
-            await self.assert_metric_increases(
-                tsdb_service, "tsdb_consolidations_total", lambda: self._trigger_consolidation(tsdb_service)
-            )
-
-        except AttributeError as e:
-            if "'super' object has no attribute '_collect_custom_metrics'" in str(e):
-                # Expected issue with BaseGraphService, skip this test
-                import pytest
-
-                pytest.skip("TSDBConsolidationService uses BaseGraphService which doesn't have base metrics")
-            else:
-                raise
-
-    async def _trigger_consolidation(self, tsdb_service):
-        """Helper to trigger consolidation."""
-        # Simulate a consolidation by incrementing the counter directly
-        tsdb_service._basic_consolidations += 1
-        # Also update some related metrics to simulate real consolidation
-        tsdb_service._records_consolidated += 10
-        tsdb_service._records_deleted += 5  # Some records were deleted during consolidation
-        tsdb_service._last_consolidation = datetime.now(timezone.utc)
 
 
 class TestAllGraphServicesMetricsIntegration(BaseMetricsTest):

@@ -66,9 +66,7 @@ class InMemoryEngine:
         if final_action_json is not None:
             self.rows[thought_id]["final_action"] = final_action_json
 
-    def thought_list(self, filter_json: str, cursor_json: str, page_size: int) -> str:
-        if json.loads(cursor_json)["last_id"]:
-            return json.dumps({"items": []})
+    def thought_list(self, filter_json: str, cursor_json: Optional[str], page_size: int) -> str:
         wanted = json.loads(filter_json)
         items = [r for r in self.rows.values() if all(r.get(k) == v for k, v in wanted.items())]
         return json.dumps({"items": items})

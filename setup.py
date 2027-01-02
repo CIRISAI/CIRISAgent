@@ -197,10 +197,6 @@ setup(
             "prompts/*.yml",
             "prompts/localized/*/*.yml",
         ],
-        "ciris_engine.logic.persistence": [
-            "migrations/sqlite/*.sql",  # SQLite database migrations
-            "migrations/postgres/*.sql",  # PostgreSQL database migrations
-        ],
         "ciris_engine": [
             "ciris_templates/*.yaml",  # Bundled agent identity templates
             "desktop_app/*.jar",  # CIRIS Desktop app (Kotlin Compose)

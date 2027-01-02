@@ -140,6 +140,29 @@ def _seated_wa(engine: Any) -> Optional[str]:
     return AuthenticationService._owner_key_id(engine, str(engine.local_derived_key_id()))
 
 
+def _signed_by_the_owner(engine: Any, signer_key_id: str) -> bool:
+    """Is the signer on the list of this node's owner now: their first key, or that of a device they added?
+
+    The server says so with ``owner_key`` (CIRISAgent#1571): ``live`` is true only for a key on the owner's list now,
+    and it raises when the list can't be read, so a check that was not made is never a "no". A ciris-server up to
+    0.7.13 has no such call; there only the owner's first key is known, and a device they added is refused.
+    """
+    import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+    owner_key = getattr(ciris_server, "owner_key", None)
+    if owner_key is None:
+        seated = _seated_wa(engine)
+        return seated is not None and signer_key_id == seated
+    try:
+        answer = owner_key(signer_key_id)
+        if isinstance(answer, (str, bytes)):
+            answer = json.loads(answer)
+        return answer["live"] is True
+    except Exception as exc:
+        logger.warning("[EMERGENCY] whether the signer is the owner could not be read (%s)", type(exc).__name__)
+        raise EmergencyRefused(EmergencyRefusalId.ENGINE_UNAVAILABLE) from exc
+
+
 def _target_names_this_agent(command: WASignedCommand, engine: Any, expected: EmergencyCommandType) -> None:
     """Raise unless the command's ``target_agent_id`` is acceptable for this agent.
 
@@ -199,8 +222,8 @@ def verify_command(
     now: Optional[datetime] = None,
     expected: EmergencyCommandType = EmergencyCommandType.SHUTDOWN_NOW,
 ) -> None:
-    """Raise EmergencyRefused unless the command is the `expected` type, in date, from the seated WA, and its
-    composite signature verifies. The stop and the resume are checked by exactly this, each on its own route:
+    """Raise EmergencyRefused unless the command is the `expected` type, in date, from the seated WA (under any key
+    on their list now, see ``_signed_by_the_owner``), and its composite signature verifies. The stop and the resume are checked by exactly this, each on its own route:
     a signed stop is never a resume and a signed resume is never a stop (the type is inside the signed bytes).
     """
     from ciris_engine.logic.utils import substrate_signing
@@ -224,8 +247,7 @@ def verify_command(
         reason_id = refusal_for_verify_error(exc)
         logger.warning("[EMERGENCY] signature refused: %s (%s)", reason_id.value, type(exc).__name__)
         raise EmergencyRefused(reason_id) from exc
-    seated = _seated_wa(engine)
-    if seated is None or command.signer_key_id != seated:
+    if not _signed_by_the_owner(engine, command.signer_key_id):
         raise EmergencyRefused(EmergencyRefusalId.SIGNER_NOT_OWNER)
     _target_names_this_agent(command, engine, expected)
 

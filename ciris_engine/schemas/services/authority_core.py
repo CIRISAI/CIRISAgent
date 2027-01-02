@@ -265,6 +265,12 @@ class DeferralVerification(str, Enum):
     FAILED = "failed"
 
 
+def resolution_without_a_reason(wa_id: str) -> str:
+    """What a resolution's ``reason`` holds when the Wise Authority wrote none. It is signed with the rest, so it stays
+    as it always was; whoever shows the reason to somebody asks here whether there is one."""
+    return f"Resolved by {wa_id}"
+
+
 class DeferralResponse(BaseModel):
     """WA response to deferral request.
 

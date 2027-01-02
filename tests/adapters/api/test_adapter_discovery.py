@@ -788,6 +788,23 @@ class TestDiscoverAdapters:
         assert isinstance(result, list)
 
     @pytest.mark.asyncio
+    async def test_the_list_is_by_name_whatever_order_the_folders_gave(self):
+        """CIRISClient#752: two starts of one build listed the adapters in two orders."""
+
+        def info(module_id: str) -> ModuleTypeInfo:
+            return parse_manifest_to_module_info({"module": {"name": module_id}}, module_id)
+
+        at = "ciris_engine.logic.adapters.api.routes._adapter_discovery."
+        orders = []
+        for built_in in (["weather", "Navigation", "a2a"], ["a2a", "weather", "Navigation"]):
+            with (
+                patch(at + "discover_services_from_directory", AsyncMock(return_value=[info(i) for i in built_in])),
+                patch(at + "discover_user_adapters", AsyncMock(return_value=[info("my_own"), info("bluebubbles")])),
+            ):
+                orders.append([adapter.module_id for adapter in await discover_adapters(filter_by_platform=False)])
+        assert orders[0] == orders[1] == ["a2a", "bluebubbles", "my_own", "Navigation", "weather"]
+
+    @pytest.mark.asyncio
     async def test_skip_adapters_parameter(self):
         """Test that skip_adapters parameter is passed through."""
         result = await discover_adapters(filter_by_platform=False, skip_adapters={"nonexistent_adapter"})

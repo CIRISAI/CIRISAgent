@@ -241,27 +241,6 @@ class TestServiceInitializer:
                 mock_wa.start.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_accounts_carried_from_2x_are_looked_at_before_the_node_starts(
-        self, service_initializer, mock_essential_config
-    ):
-        """The node takes a ROOT account for an owner when it starts, so the repair comes before; it needs the store open."""
-        await service_initializer.initialize_infrastructure_services()
-        service_initializer.config_accessor = Mock()
-        service_initializer.config_accessor.get_path = AsyncMock(return_value=Path("test_auth.db"))
-        order = []
-        auth = Mock()
-        auth.start = AsyncMock(side_effect=lambda: order.append("auth_start"))
-        with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.AuthenticationService", return_value=auth
-        ), patch("ciris_engine.logic.runtime.service_initializer.WiseAuthorityService") as wise, patch(
-            "ciris_engine.logic.runtime.service_initializer.switch_off_carried_accounts",
-            side_effect=lambda config: order.append("carried"),
-        ):
-            wise.return_value = Mock(start=AsyncMock())
-            await service_initializer.initialize_security_services(mock_essential_config, mock_essential_config)
-        assert order == ["auth_start", "carried"]
-
-    @pytest.mark.asyncio
     async def test_initialize_services(self, service_initializer, mock_essential_config):
         """Test remaining services initialization."""
         # Initialize prerequisites

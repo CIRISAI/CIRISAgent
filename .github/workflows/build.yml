@@ -38,7 +38,6 @@ jobs:
   # files can reach, and the jobs read its outputs:
   #
   #   unit     Type Check, Test (8 shards), Test Summary
-  #   backend  Test (persist backend = postgres)
   #   product  Staged QA, Build Wheel, Desktop Payload (5)
   #   image    Build Docker Images
   #
@@ -69,7 +68,6 @@ jobs:
     outputs:
       run_all: ${{ steps.scope.outputs.run_all }}
       unit: ${{ steps.scope.outputs.unit }}
-      backend: ${{ steps.scope.outputs.backend }}
       product: ${{ steps.scope.outputs.product }}
       image: ${{ steps.scope.outputs.image }}
       test_max_parallel: ${{ steps.scope.outputs.test_max_parallel }}
@@ -420,88 +418,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Postgres backend verification — Phase 1 of 2.9.0 waterfall.
-  # Runs the persist-routed test suite against a real Postgres so the
-  # sqlx-bundled Postgres backend is verified before 2.9.0 ships. Scope is
-  # the persistence layer; full agent QA on Postgres comes later once
-  # Phases 2-4 finish migrating raw-SQL callers to persist substrate.
-  test-postgres:
-    name: Test (persist backend = postgres)
-    needs: scope
-    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.backend != 'false') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: ciris_test
-          POSTGRES_PASSWORD: ciris_test_password
-          POSTGRES_DB: ciris_test_db
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ciris_test -d ciris_test_db"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Cache pip dependencies
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('requirements*.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-
-      - name: Install Dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 10
-          max_attempts: 3
-          retry_wait_seconds: 30
-          shell: bash
-          command: |
-            pip install --upgrade pip
-            pip install typing_extensions>=4.0.0
-            pip install -r requirements.txt
-            pip install -r requirements-dev.txt
-
-      - name: Run persistence tests against Postgres-backed persist
-        env:
-          CI: true
-          CIRIS_DB_URL: postgresql://ciris_test:ciris_test_password@localhost:5432/ciris_test_db
-          # Mark this run so test fixtures that need to opt out of the
-          # Postgres backend (e.g. legacy SQLite-only schema tests) can
-          # skip themselves cleanly. Phases 2-4 will widen the scope.
-          CIRIS_TEST_BACKEND: postgres
-        run: |
-          # Phase 1 scope: persist-substrate roundtrip tests + the
-          # tests that drive ciris-persist directly. Excludes legacy
-          # raw-SQL tests pending Phase 2-4 migration.
-          # 900s (15 min) against this job's timeout-minutes: 20 — same
-          # inversion as the shard job above, where 1200 exactly equalled the
-          # job budget and the job always won first. Keep a real gap so a hang
-          # here self-reports instead of being killed silently.
-          timeout --signal=SIGTERM --kill-after=30 900 \
-            pytest \
-              tests/ciris_engine/logic/persistence/ \
-              tests/test_persistence/ \
-              -n 4 \
-              --reruns=2 --reruns-delay=1 \
-              --timeout=120 \
-              -k "not sqlite_only" \
-              -m "not skip_postgres"
-
   # Staged QA — run the full QA suite against a venv installed from the
   # canonical staged tree (tools.dev.stage_runtime → wheel → venv).
   # Validates the SHIPPED wheel artifact, not just the source tree. Catches
@@ -514,18 +430,9 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.product != 'false') }}
     runs-on: ubuntu-latest
-    # Matrix-split: all_1 / all_2 run as parallel jobs, each dual-backend
-    # (sqlite + postgres, parallel). fail-fast off so one leg's failure
-    # doesn't cancel the other.
-    #
-    # timeout-minutes 30 was too short: each job runs sqlite + postgres as
-    # concurrent subprocesses, and the postgres leg is meaningfully slower
-    # (real PG vs in-process SQLite). It consistently overran the 30-min
-    # cap, so GH SIGTERM'd the job mid-run — the postgres agent then did a
-    # normal graceful shutdown and its remaining ~77 tests failed
-    # "connection refused", while the faster sqlite leg had already gone
-    # green. Raised to 55 so the slower leg finishes cleanly.
-    timeout-minutes: 55
+    # Matrix-split: all_1 / all_2 run as parallel jobs. fail-fast off so one
+    # job's failure doesn't cancel the other.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       # A ceiling, not a cut: two ~7-minute legs. Running them one at a time
@@ -638,7 +545,7 @@ jobs:
           fi
           echo "✓ Canonical staging == wheel install (byte-equal)"
 
-      - name: Run QA against staged venv (${{ matrix.subset }}, dual backend)
+      - name: Run QA against staged venv (${{ matrix.subset }})
         env:
           # Force first-run state so the QA runner can drive the setup wizard.
           CIRIS_FORCE_FIRST_RUN: "1"
@@ -648,44 +555,11 @@ jobs:
           # step above; staged_env.prepare is idempotent and reuses it).
           # --no-mock-llm not set → uses mock LLM (no API keys needed in CI).
           #
-          # --database-backends sqlite postgres: exercises the full QA suite
-          # against BOTH persistence backends SEQUENTIALLY. qa_runner
-          # self-provisions the postgres backend via a docker container
-          # (ubuntu-latest ships Docker); no GH service block needed.
-          #
-          # NOT --parallel-backends (2026-07-20 all_1 RCA, 5 consecutive
-          # failures): the node-folded substrate binds fixed host-wide ports
-          # (:4242 reticulum transport, :4243 node read-API) and both legs
-          # share CIRIS_HOME (one data/edge/edge_identity.rid). Two
-          # simultaneous legs therefore cross-contaminate: the loser of the
-          # :4242 bind race gets "Address already in use", its node_fold then
-          # finds the WINNER's :4243 node and reuses it — a foreign node with
-          # a diverged signing key (each leg's startup wipe re-mints the
-          # shared identity) — and every accord-metrics capture fails
-          # `receive_and_persist: ValueError: verify_unknown_key` (×244 →
-          # incidents gate → exit 1). Sequential legs each get the host to
-          # themselves. Restore --parallel-backends only after the substrate
-          # exposes per-instance node/edge listen addrs (CIRISServer ask
-          # filed; agent guard: node_fold identity-verified reuse).
-          # ORDER MATTERS: postgres FIRST, sqlite LAST. Sequential legs each
-          # wipe $GITHUB_WORKSPACE/data at start, and the postgres leg's
-          # engine state lives in the docker postgres (no ciris_engine.db on
-          # disk) — so if postgres ran last, the fixture-capture step below
-          # would find the data dir wiped of the sqlite leg's DB (run
-          # 29850066267). With sqlite last, its ciris_engine.db is the final
-          # on-disk state, exactly what capture-upgrade-fixture snapshots.
-          #
-          # ONE NODE KEY PER LEG. Each leg's startup wipe takes
+          # ONE NODE KEY PER RUN: the startup wipe takes
           # $GITHUB_WORKSPACE/identity as well as data/ (qa_runner
-          # fresh_qa_home), so each leg mints its own node key and its own
-          # owner. Before, identity/ outlived the wipe: both legs ran ONE
-          # node under two owners, both announced to the canonical, and the
-          # second leg's node read "no owner" and answered 423 NODE_UNCLAIMED
-          # to every act (3 of 3 runs on 288c5f0bb: 49209720856,
-          # 49210792798). The two matrix jobs were never affected: each has
-          # its own runner and checkout.
-          python3 -m tools.qa_runner ${{ matrix.subset }} --from-staged \
-            --database-backends postgres sqlite
+          # fresh_qa_home), so each run mints its own node key and its own
+          # owner. The two matrix jobs have their own runner and checkout.
+          python3 -m tools.qa_runner ${{ matrix.subset }} --from-staged
 
       # What this wheel's interface is, for the release (#1088). Developers of apps compare it with the one before.
       - name: The interface's description
@@ -705,7 +579,7 @@ jobs:
         if: matrix.subset == 'all_2'
         env:
           CIRIS_FORCE_FIRST_RUN: "1"
-        run: python3 -m tools.qa_runner wa_identity_approval --from-staged --database-backends sqlite
+        run: python3 -m tools.qa_runner wa_identity_approval --from-staged
 
       - name: Capture upgrade-compat fixture (qa-full)
         # Snapshot the post-QA-sweep agent state as a "full-coverage"
@@ -758,25 +632,23 @@ jobs:
           {
             echo "## 🚨 Staged QA (${{ matrix.subset }}) failed — surfacing logs"
             echo
-            for backend in sqlite postgres; do
-              inc="logs/${backend}/incidents_latest.log"
-              if [ -f "$inc" ]; then
-                echo "### ${backend}: ERROR / CRITICAL lines from \`$inc\`"
-                echo
-                echo '```'
-                # Each ERROR/CRITICAL line + 5 following lines for traceback
-                # context. `grep -A 5 ... | head -200` caps at 200 lines so a
-                # runaway stack trace doesn't blow out the summary.
-                grep -nE ' - (ERROR|CRITICAL)|RUNTIME SHUTDOWN REQUESTED' -A 5 "$inc" \
-                  | head -200 \
-                  || echo "(no ERROR/CRITICAL lines — investigate latest.log)"
-                echo '```'
-                echo
-              else
-                echo "### ${backend}: no incidents log at \`$inc\`"
-                echo
-              fi
-            done
+            inc="logs/qa/incidents_latest.log"
+            if [ -f "$inc" ]; then
+              echo "### ERROR / CRITICAL lines from \`$inc\`"
+              echo
+              echo '```'
+              # Each ERROR/CRITICAL line + 5 following lines for traceback
+              # context. `grep -A 5 ... | head -200` caps at 200 lines so a
+              # runaway stack trace doesn't blow out the summary.
+              grep -nE ' - (ERROR|CRITICAL)|RUNTIME SHUTDOWN REQUESTED' -A 5 "$inc" \
+                | head -200 \
+                || echo "(no ERROR/CRITICAL lines — investigate latest.log)"
+              echo '```'
+              echo
+            else
+              echo "### no incidents log at \`$inc\`"
+              echo
+            fi
             echo "Full logs in artifact: **staged-qa-server-logs-${{ matrix.subset }}**"
             echo
             echo "Download with: \`gh run download <RUN_ID> -n staged-qa-server-logs-${{ matrix.subset }}\`"
@@ -784,13 +656,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           # Also echo a marker to the step log so it's findable in a scroll.
           echo "::group::Incidents log highlights (also in job summary)"
-          for backend in sqlite postgres; do
-            inc="logs/${backend}/incidents_latest.log"
-            if [ -f "$inc" ]; then
-              echo "--- ${backend} ---"
-              grep -nE ' - (ERROR|CRITICAL)|RUNTIME SHUTDOWN REQUESTED' -A 5 "$inc" | head -200 || true
-            fi
-          done
+          inc="logs/qa/incidents_latest.log"
+          if [ -f "$inc" ]; then
+            grep -nE ' - (ERROR|CRITICAL)|RUNTIME SHUTDOWN REQUESTED' -A 5 "$inc" | head -200 || true
+          fi
           echo "::endgroup::"
 
       - name: Upload server logs on failure
@@ -804,11 +673,9 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-      # The node's own store, so a stuck claim can be read row by row (the
-      # 3.0.7 SQLite "no owner" after a successful claim, 1 of 4 legs: the
-      # failed leg's home was gone with the runner and Persist could not name
-      # the row). sqlite runs LAST, so data/ is the sqlite leg's home. Every
-      # key in it is a throwaway QA identity minted for this run.
+      # The node's own store, so a stuck claim can be read row by row (3.0.7:
+      # "no owner" after a successful claim, and the home was gone with the
+      # runner). Every key in it is a throwaway QA identity minted for this run.
       - name: Upload the node data dir on failure
         uses: actions/upload-artifact@v6
         if: failure()

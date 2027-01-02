@@ -20,40 +20,16 @@ def _get_default_main_db() -> Path:
     return get_data_dir() / "ciris_engine.db"
 
 
-def _get_default_secrets_db() -> Path:
-    """Get default secrets database path using central path resolution."""
-    from ciris_engine.logic.utils.path_resolution import get_data_dir
-
-    return get_data_dir() / "secrets.db"
-
-
-def _get_default_audit_db() -> Path:
-    """Get default audit database path using central path resolution."""
-    from ciris_engine.logic.utils.path_resolution import get_data_dir
-
-    return get_data_dir() / "ciris_audit.db"
-
-
 class DatabaseConfig(BaseModel):
     """Core database paths configuration."""
 
     main_db: Path = Field(
         default_factory=_get_default_main_db,
-        description="Main SQLite database for persistence",
-    )
-    secrets_db: Path = Field(
-        default_factory=_get_default_secrets_db,
-        description="Encrypted secrets storage database",
-    )
-    audit_db: Path = Field(
-        default_factory=_get_default_audit_db,
-        description="Audit trail database with signatures",
+        description="Where the agent's store is: persist opens it, and everything the agent keeps is in it",
     )
     database_url: Optional[str] = Field(
         None,
-        description="Database connection string. If set, overrides main_db path. "
-        "Format: 'sqlite://path/to/db' or 'postgresql://user:pass@host:port/dbname'. "
-        "Defaults to SQLite at main_db path for backward compatibility.",
+        description="No longer read. The agent doesn't start while it is set, and says why: its data would seem gone.",
     )
 
     model_config = ConfigDict(defer_build=True, extra="forbid")
@@ -75,22 +51,8 @@ class ServiceEndpointsConfig(BaseModel):
 
 
 class SecurityConfig(BaseModel):
-    """Security and audit configuration."""
+    """How far a chain of thoughts may go. Keys, secrets and the signed audit trail are persist's and have no switch."""
 
-    audit_retention_days: int = Field(90, description="Days to retain audit logs")
-    secrets_encryption_key_env: str = Field(
-        "CIRIS_MASTER_KEY",
-        description="Environment variable containing master encryption key",
-    )
-    secrets_key_path: Path = Field(
-        Path(".ciris_keys"),
-        description="Read by nothing since 2.9.7, when Persist took over the key; kept so that settings that name it load",
-    )
-    secrets_key_storage_mode: str = Field(
-        "auto",
-        description="Key storage mode: 'software' (file-based), 'hardware' (CIRISVerify), 'auto' (hardware if available)",
-    )
-    enable_signed_audit: bool = Field(True, description="Enable cryptographic signing of audit entries")
     max_thought_depth: int = Field(
         5,
         description=(
@@ -171,24 +133,6 @@ class WorkflowConfig(BaseModel):
     model_config = ConfigDict(defer_build=True, extra="forbid")
 
 
-class GraphConfig(BaseModel):
-    """Graph service configuration."""
-
-    # TSDB Consolidation settings
-    # Note: Consolidation intervals are FIXED for calendar alignment:
-    # - Basic: Every 6 hours (00:00, 06:00, 12:00, 18:00 UTC)
-    # - Extensive: Every Monday at 00:00 UTC
-    # - Profound: 1st of each month at 00:00 UTC
-
-    tsdb_profound_target_mb_per_day: float = Field(
-        20.0, description="Target size in MB per day after profound consolidation"
-    )
-    tsdb_raw_retention_hours: int = Field(24, description="How long to keep raw TSDB data before basic consolidation")
-    consolidation_timezone: str = Field("UTC", description="Timezone for consolidation scheduling (default: UTC)")
-
-    model_config = ConfigDict(defer_build=True, extra="forbid")
-
-
 class AdaptersConfig(BaseModel):
     """Configuration for adapter auto-discovery and loading."""
 
@@ -230,7 +174,6 @@ class EssentialConfig(BaseModel):
     limits: OperationalLimitsConfig = Field(default_factory=lambda: OperationalLimitsConfig())
     telemetry: TelemetryConfig = Field(default_factory=lambda: TelemetryConfig())
     workflow: WorkflowConfig = Field(default_factory=lambda: WorkflowConfig())
-    graph: GraphConfig = Field(default_factory=lambda: GraphConfig())
     adapters: AdaptersConfig = Field(default_factory=lambda: AdaptersConfig())
 
     # Runtime settings
@@ -262,7 +205,7 @@ class EssentialConfig(BaseModel):
         if env_occurrence_id:
             self.agent_occurrence_id = env_occurrence_id
 
-        # Load database URL from environment (supports PostgreSQL with credentials)
+        # Not read any more, but who sets it is told (see `NO_DATABASE_BY_ADDRESS`)
         env_db_url = os.getenv("CIRIS_DB_URL")
         if env_db_url:
             self.database.database_url = env_db_url

@@ -1,8 +1,6 @@
 """Tests for the skill builder (HyperCard-style card system)."""
 
 import json
-import tempfile
-from pathlib import Path
 
 import pytest
 
@@ -49,9 +47,8 @@ Use the TODOIST_API_KEY to authenticate.
 
 
 @pytest.fixture
-def builder():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        yield SkillBuilder(drafts_dir=Path(tmpdir))
+def builder(persist_engine, tmp_path):
+    return SkillBuilder(tmp_path / "skill_drafts")
 
 
 # ============================================================================
@@ -144,6 +141,19 @@ class TestDraftLifecycle:
         builder.save_draft(draft)
         assert builder.delete_draft(draft.draft_id)
         assert builder.load_draft(draft.draft_id) is None
+
+    def test_files_of_an_earlier_version_are_taken_in_once(self, builder: SkillBuilder):
+        folder = builder._old_drafts
+        folder.mkdir()
+        draft = builder.create_draft()
+        draft.identity.name = "from-before"
+        (folder / f"{draft.draft_id}.json").write_text(draft.model_dump_json(indent=2), encoding="utf-8")
+        (folder / "broken.json").write_text("{", encoding="utf-8")
+
+        assert [d.identity.name for d in builder.list_drafts()] == ["from-before"]
+        assert [left.name for left in folder.iterdir()] == ["broken.json"]
+        assert builder.delete_draft(draft.draft_id)
+        assert builder.list_drafts() == []
 
     def test_load_nonexistent_returns_none(self, builder: SkillBuilder):
         assert builder.load_draft("nonexistent") is None

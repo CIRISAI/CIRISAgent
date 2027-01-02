@@ -20,6 +20,7 @@ from ciris_engine.logic.adapters.api.routes.telemetry import (
     TracesResponse,
     router,
 )
+from ciris_engine.logic.adapters.api.routes.telemetry_logs_reader import log_reader
 from ciris_engine.logic.adapters.api.routes.telemetry_models import SystemOverview
 from ciris_engine.schemas.api.auth import UserRole
 
@@ -245,19 +246,16 @@ class TestTelemetryLogsEndpoint:
         assert data["data"]["total"] == 0
         assert data["data"]["has_more"] is False
 
-    def test_logs_handles_file_not_found(self, client, mock_app_state):
-        """Test logs endpoint when log files don't exist."""
-        # Setup: Mock file not found error
-        mock_app_state.audit_service.get_recent_logs = AsyncMock(side_effect=FileNotFoundError("Log file not found"))
+    def test_logs_handles_file_not_found(self, client, mock_app_state, monkeypatch, tmp_path):
+        """The files that the logging writes to are gone: an empty page and no error."""
+        gone = (tmp_path / "ciris_agent.log", tmp_path / "incidents.log")
+        monkeypatch.setattr(log_reader, "_get_actual_log_files", lambda: gone)
+        mock_app_state.audit_service.query_audit_trail = AsyncMock(return_value=[])
 
-        # Act: Call logs endpoint
         response = client.get("/telemetry/logs", headers={"Authorization": "Bearer ciris_admin_key"})
 
-        # Assert: Should handle gracefully
-        assert response.status_code in [200, 500]
-        if response.status_code == 200:
-            data = response.json()
-            assert data["data"]["logs"] == []
+        assert response.status_code == 200
+        assert response.json()["data"]["logs"] == []
 
 
 class TestTelemetryMetricsEndpoint:

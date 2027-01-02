@@ -39,7 +39,7 @@ class ConfigBootstrap:
         """Apply environment variable overrides to config data."""
         from typing import cast
 
-        # Database URL (overrides main_db path if set)
+        # Not read any more, but who sets it is told (see `NO_DATABASE_BY_ADDRESS`)
         db_url = get_env_var("CIRIS_DB_URL")
         if db_url:
             db_section = cast(JSONDict, config_data.setdefault("database", {}))
@@ -50,16 +50,6 @@ class ConfigBootstrap:
         if db_path:
             db_section = cast(JSONDict, config_data.setdefault("database", {}))
             db_section["main_db"] = db_path
-
-        secrets_db = get_env_var("CIRIS_SECRETS_DB_PATH")
-        if secrets_db:
-            db_section = cast(JSONDict, config_data.setdefault("database", {}))
-            db_section["secrets_db"] = secrets_db
-
-        audit_db = get_env_var("CIRIS_AUDIT_DB_PATH")
-        if audit_db:
-            db_section = cast(JSONDict, config_data.setdefault("database", {}))
-            db_section["audit_db"] = audit_db
 
         # Service endpoints
         llm_endpoint = get_env_var("OPENAI_API_BASE") or get_env_var("LLM_ENDPOINT")
@@ -73,14 +63,6 @@ class ConfigBootstrap:
             services_section["llm_model"] = llm_model
 
         # Security settings
-        retention_days = get_env_var("AUDIT_RETENTION_DAYS")
-        if retention_days:
-            try:
-                security_section = cast(JSONDict, config_data.setdefault("security", {}))
-                security_section["audit_retention_days"] = int(retention_days)
-            except ValueError:
-                logger.warning(f"Invalid AUDIT_RETENTION_DAYS value: {retention_days}")
-
         # Operational limits
         max_tasks = get_env_var("MAX_ACTIVE_TASKS")
         if max_tasks:
@@ -138,22 +120,6 @@ class ConfigBootstrap:
             if not main_db.is_absolute():
                 # For relative paths, use just the filename (strip any data/ prefix)
                 db_section["main_db"] = str(data_dir / main_db.name)
-
-        # Set or resolve secrets_db
-        if "secrets_db" not in db_section:
-            db_section["secrets_db"] = str(data_dir / "secrets.db")
-        else:
-            secrets_db = Path(str(db_section["secrets_db"]))
-            if not secrets_db.is_absolute():
-                db_section["secrets_db"] = str(data_dir / secrets_db.name)
-
-        # Set or resolve audit_db
-        if "audit_db" not in db_section:
-            db_section["audit_db"] = str(data_dir / "ciris_audit.db")
-        else:
-            audit_db = Path(str(db_section["audit_db"]))
-            if not audit_db.is_absolute():
-                db_section["audit_db"] = str(data_dir / audit_db.name)
 
         config_data["database"] = db_section
         return config_data
@@ -307,11 +273,8 @@ class ConfigBootstrap:
         # Check which values came from environment
         env_sources = {
             "database.main_db": "CIRIS_DB_PATH",
-            "database.secrets_db": "CIRIS_SECRETS_DB_PATH",
-            "database.audit_db": "CIRIS_AUDIT_DB_PATH",
             "services.llm_endpoint": "OPENAI_API_BASE",
             "services.llm_model": "OPENAI_MODEL",
-            "security.audit_retention_days": "AUDIT_RETENTION_DAYS",
             "limits.max_active_tasks": "MAX_ACTIVE_TASKS",
             "security.max_thought_depth": "MAX_THOUGHT_DEPTH",
             "log_level": "LOG_LEVEL",

@@ -11,13 +11,12 @@ Focuses on:
 """
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, Mock, patch
-from uuid import uuid4
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from ciris_engine.logic.services.governance.consent.dsar_automation import DSARAutomationService
-from ciris_engine.logic.services.governance.consent.exceptions import ConsentNotFoundError, DSARAutomationError
+from ciris_engine.logic.services.governance.consent.exceptions import ConsentNotFoundError
 from ciris_engine.logic.services.governance.consent.service import ConsentService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.core import (
@@ -30,7 +29,6 @@ from ciris_engine.schemas.consent.core import (
     DSARCorrectionRequest,
     DSARExportFormat,
 )
-from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 
 
 @pytest.fixture
@@ -104,12 +102,11 @@ def mock_consent_service(mock_time_service):
 
 
 @pytest.fixture
-def dsar_service(mock_time_service, mock_consent_service, mock_memory_bus):
-    """Create DSAR automation service with mocked dependencies."""
-    service = DSARAutomationService(
-        time_service=mock_time_service, consent_service=mock_consent_service, memory_bus=mock_memory_bus
-    )
-    return service
+def dsar_service(mock_time_service, mock_consent_service, monkeypatch):
+    """A service that finds 15 messages of somebody in one channel and 10 in another."""
+    asked = "ciris_engine.logic.services.governance.consent.dsar_automation.asked_by"
+    monkeypatch.setattr(asked, lambda person: {"channel_123": 15, "channel_456": 10})
+    return DSARAutomationService(time_service=mock_time_service, consent_service=mock_consent_service)
 
 
 class TestHandleAccessRequest:
@@ -118,24 +115,6 @@ class TestHandleAccessRequest:
     @pytest.mark.asyncio
     async def test_access_request_with_full_data(self, dsar_service, mock_consent_service, mock_time_service):
         """Test access request returns complete data package."""
-        # Setup mock conversation summaries
-        conv1 = Mock()
-        conv1.attributes = {
-            "channel_id": "channel_123",
-            "participants": {
-                "test_user": {"user_id": "test_user", "message_count": 15},
-                "other_user": {"user_id": "other_user", "message_count": 8},
-            },
-        }
-        conv2 = Mock()
-        conv2.attributes = {
-            "channel_id": "channel_456",
-            "participants": {
-                "test_user": {"user_id": "test_user", "message_count": 10},
-            },
-        }
-        dsar_service._memory_bus.search = AsyncMock(return_value=[conv1, conv2])
-
         # Execute access request
         package = await dsar_service.handle_access_request(user_id="test_user", request_id="req_123")
 
@@ -181,20 +160,6 @@ class TestHandleAccessRequest:
 
         with pytest.raises(ConsentNotFoundError, match="Not found"):
             await dsar_service.handle_access_request(user_id="no_consent_user")
-
-    @pytest.mark.asyncio
-    async def test_access_request_no_memory_bus(self, mock_time_service, mock_consent_service):
-        """Test access request gracefully handles missing memory bus."""
-        # Create service without memory bus
-        service = DSARAutomationService(
-            time_service=mock_time_service, consent_service=mock_consent_service, memory_bus=None
-        )
-
-        package = await service.handle_access_request(user_id="test_user")
-
-        # Should still return package with empty interaction summary
-        assert package.user_id == "test_user"
-        assert package.interaction_summary["total"] == 0
 
     @pytest.mark.asyncio
     async def test_access_request_partnered_user(self, dsar_service, mock_consent_service, mock_time_service):
@@ -514,73 +479,6 @@ class TestGetDeletionStatus:
 
         # Should return None when no decay found
         assert status is None
-
-
-class TestInteractionSummary:
-    """Test _get_interaction_summary() method."""
-
-    @pytest.mark.asyncio
-    async def test_interaction_summary_multiple_channels(self, dsar_service):
-        """Test interaction summary across multiple channels."""
-        # Mock conversation summaries
-        conv1 = Mock()
-        conv1.attributes = {
-            "channel_id": "channel_1",
-            "participants": {
-                "user_1": {"user_id": "user_1", "message_count": 20},
-                "user_2": {"user_id": "user_2", "message_count": 15},
-            },
-        }
-        conv2 = Mock()
-        conv2.attributes = {
-            "channel_id": "channel_2",
-            "participants": {
-                "user_1": {"user_id": "user_1", "message_count": 30},
-            },
-        }
-        conv3 = Mock()
-        conv3.attributes = {
-            "channel_id": "channel_1",
-            "participants": {
-                "user_1": {"user_id": "user_1", "message_count": 10},
-                "user_3": {"user_id": "user_3", "message_count": 5},
-            },
-        }
-
-        dsar_service._memory_bus.search = AsyncMock(return_value=[conv1, conv2, conv3])
-
-        summary = await dsar_service._get_interaction_summary(user_id="user_1")
-
-        # Verify summary
-        assert summary["total"] == 60  # 20 + 30 + 10
-        assert summary["channel_1"] == 30  # 20 + 10
-        assert summary["channel_2"] == 30
-
-    @pytest.mark.asyncio
-    async def test_interaction_summary_no_data(self, dsar_service):
-        """Test interaction summary when user has no interactions."""
-        dsar_service._memory_bus.search = AsyncMock(return_value=[])
-
-        summary = await dsar_service._get_interaction_summary(user_id="no_data_user")
-
-        assert summary["total"] == 0
-        assert len(summary) == 1  # Only 'total' key
-
-    @pytest.mark.asyncio
-    async def test_interaction_summary_handles_missing_attributes(self, dsar_service):
-        """Test interaction summary gracefully handles missing attributes."""
-        conv1 = Mock()
-        conv1.attributes = None  # Missing attributes
-
-        conv2 = Mock()
-        conv2.attributes = {"channel_id": "channel_1"}  # Missing participants
-
-        dsar_service._memory_bus.search = AsyncMock(return_value=[conv1, conv2])
-
-        summary = await dsar_service._get_interaction_summary(user_id="test_user")
-
-        # Should handle gracefully
-        assert summary["total"] == 0
 
 
 class TestMetrics:

@@ -220,7 +220,7 @@ def sample_memory_nodes() -> List[GraphNode]:
         ),
         GraphNode(
             id="mem_task_1",
-            type=NodeType.TASK_SUMMARY,
+            type=NodeType.OBSERVATION,
             scope=GraphScope.LOCAL,
             attributes=GraphNodeAttributes(
                 content="Help user with Python programming",
@@ -460,7 +460,7 @@ class TestRecallHandler:
         """Test that result limits are enforced."""
         # Create params with small limit
         params = RecallParams(
-            query=None, node_type=NodeType.TASK_SUMMARY.value, node_id=None, scope=GraphScope.LOCAL, limit=2
+            query=None, node_type=NodeType.OBSERVATION.value, node_id=None, scope=GraphScope.LOCAL, limit=2
         )
 
         result = ActionSelectionDMAResult(
@@ -555,7 +555,7 @@ class TestRecallHandler:
         """Test various complex query patterns."""
         queries = [
             ("user preferences", NodeType.OBSERVATION),
-            ("previous conversation", NodeType.CONVERSATION_SUMMARY),
+            ("previous conversation", NodeType.OBSERVATION),
             ("system configuration", NodeType.CONFIG),
             ("", None),  # Empty query
             ("very long " * 50 + "query", None),  # Very long query

@@ -12,6 +12,8 @@ import threading
 from contextlib import asynccontextmanager
 from typing import Any, AsyncGenerator, Callable, Dict, Optional
 
+from ciris_engine.logic.audit import trail
+
 from .hashes import load_python_hashes
 from .platform import is_mobile
 from .tree_verify import get_default_agent_version, run_tree_verify
@@ -52,7 +54,7 @@ else:
             handle.cancel()
 
 
-from .paths import find_audit_db_path, get_agent_root, get_ed25519_fingerprint
+from .paths import get_agent_root, get_ed25519_fingerprint
 from .types import PythonHashesWrapper, VerifyThreadResult
 
 logger = logging.getLogger(__name__)
@@ -214,45 +216,18 @@ def _run_attestation_sync(
     return attestation_data
 
 
-def _verify_audit_trail(
-    verifier: Any,
-    audit_db_path: str,
-    key_fingerprint: Optional[str],
-    attestation_data: dict[str, Any],
-) -> dict[str, Any]:
-    """Verify audit trail and merge results.
+#: How much of the audit trail each check goes through. The page of the audit trail checks the whole of it.
+_NEWEST_AUDIT_ENTRIES = 500
 
-    Args:
-        verifier: CIRISVerify verifier instance
-        audit_db_path: Path to audit database
-        key_fingerprint: Ed25519 key fingerprint
-        attestation_data: Existing attestation data to merge into
 
-    Returns:
-        Updated attestation data with audit trail results
-    """
-    if not hasattr(verifier, "verify_audit_trail_sync"):
-        return attestation_data
-
+def _check_audit_trail(attestation_data: dict[str, Any]) -> None:
+    """Has persist check the newest part of the agent's signed chain. What could not be checked is left out, and counts as not intact."""
     try:
-        from ciris_engine.logic.persistence.db.core import _redact_dsn
-
-        logger.info(
-            f"[attestation] Calling verify_audit_trail_sync with db_path={_redact_dsn(str(audit_db_path))}"
-        )
-        audit_result = verifier.verify_audit_trail_sync(
-            db_path=audit_db_path,
-            portal_key_id=key_fingerprint,
-        )
-        logger.info(f"[attestation] Audit trail verification result: {audit_result}")
-
-        if audit_result:
-            attestation_data["audit_trail"] = audit_result
-
+        walked, broken = trail.walk_through(_NEWEST_AUDIT_ENTRIES)
     except Exception as e:
-        logger.warning(f"[attestation] verify_audit_trail_sync failed: {e}")
-
-    return attestation_data
+        logger.warning(f"[attestation] The audit trail was not checked: {type(e).__name__}: {e}")
+        return
+    attestation_data["audit_trail"] = {"valid": broken is None, "entries": walked, "error": broken}
 
 
 def _log_attestation_response(attestation_data: Optional[dict[str, Any]]) -> None:
@@ -322,7 +297,6 @@ def create_verification_thread_target(
             # Get paths and fingerprint
             agent_root = get_agent_root()
             key_fingerprint = get_ed25519_fingerprint(verifier)
-            audit_db_path = find_audit_db_path()
 
             # Run attestation
             attestation_data = _run_attestation_sync(
@@ -344,9 +318,7 @@ def create_verification_thread_target(
             if tree_verify_result is not None and isinstance(attestation_data, dict):
                 attestation_data["python_integrity"] = tree_verify_result
 
-            # Verify audit trail if we have a DB path
-            if audit_db_path and attestation_data:
-                attestation_data = _verify_audit_trail(verifier, audit_db_path, key_fingerprint, attestation_data)
+            _check_audit_trail(attestation_data)
 
             _log_attestation_response(attestation_data)
 

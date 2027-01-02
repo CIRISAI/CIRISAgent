@@ -44,6 +44,33 @@ def _named_on(text: str, what: Set[str]) -> Iterator[Tuple[str, int]]:
                 yield alias.name, node.lineno
 
 
+#: What hands out the store's engine, and the names it is kept under.
+_GIVES_THE_ENGINE = {"_get_engine", "get_persist_engine"}
+_THE_ENGINE = {"engine", "_engine", "persist_engine"}
+
+#: An engine of another kind under the same name: SQLAlchemy's, for a person's own database.
+_NOT_OUR_STORE = ("ciris_adapters/external_data_sql/",)
+
+
+def _asked_of_the_engine(text: str) -> Iterator[Tuple[str, int]]:
+    """Every name asked of the store's engine: `engine.name`, `self._engine.name`, `_get_engine().name`, and getattr.
+
+    Until 3.2 only the first form was followed, so `rows_of(_get_engine().ticket_list, ...)` and
+    `self._engine.wa_cert_get_by_kid(...)` were calls nobody checked.
+    """
+    yield from _named_on(text, _THE_ENGINE)
+    for node in ast.walk(ast.parse(text)):
+        if not isinstance(node, ast.Attribute):
+            continue
+        of = node.value
+        if isinstance(of, ast.Attribute) and of.attr in _THE_ENGINE:
+            yield node.attr, node.lineno
+        elif isinstance(of, ast.Call):
+            maker = getattr(of.func, "id", None) or getattr(of.func, "attr", None)
+            if maker in _GIVES_THE_ENGINE:
+                yield node.attr, node.lineno
+
+
 def _missing(found: Dict[str, List[str]], have: Set[str]) -> Dict[str, List[str]]:
     return {name: where[:3] for name, where in sorted(found.items()) if name not in have}
 
@@ -69,11 +96,28 @@ def test_the_store_has_what_we_call() -> None:
 
     found: Dict[str, List[str]] = {}
     for path, text in _files():
-        if "get_persist_engine" in text or "persist_engine" in text:
-            for name, line in _named_on(text, {"engine", "_engine", "persist_engine"}):
+        if path.replace("\\", "/").startswith(_NOT_OUR_STORE):
+            continue
+        if "persist_engine" in text or "_get_engine" in text:
+            for name, line in _asked_of_the_engine(text):
                 found.setdefault(name, []).append(f"{path}:{line}")
-    assert len(found) >= 50, f"only {len(found)} calls found: the sweep is not reading the code"
+    assert len(found) >= 70, f"only {len(found)} calls found: the sweep is not reading the code"
+    for seen_only_by_the_wider_sweep in ("ticket_list", "correlation_query", "wa_cert_get_by_kid"):
+        assert seen_only_by_the_wider_sweep in found, f"{seen_only_by_the_wider_sweep}: the sweep no longer follows it"
     have = set(dir(Engine))
     assert set(_missing(found, have)) <= set(NOT_YET_IN_THE_STORE), _missing(found, have)
     here_now = set(NOT_YET_IN_THE_STORE) & have
     assert not here_now, f"the store has {sorted(here_now)} now: take it out of NOT_YET_IN_THE_STORE"
+
+
+def test_the_sweep_follows_every_way_the_engine_is_asked() -> None:
+    """A call the store doesn't have must be found in each form, or the test above is green for nothing."""
+    code = (
+        "rows = rows_of(_get_engine().one, {})\n"
+        "self._engine.two(1)\n"
+        "engine.three()\n"
+        "getattr(persist_engine, 'four', None)\n"
+        "graph_persistence.get_persist_engine().five()\n"
+        "self.other.six()\n"
+    )
+    assert sorted(name for name, _line in _asked_of_the_engine(code)) == ["five", "four", "one", "three", "two"]

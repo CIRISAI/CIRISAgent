@@ -56,12 +56,12 @@ def scenes() -> Iterator[Obj]:
         """`speak`, or `speak failed`, or `ponder: what it left behind`, a minute and a bit after each other. `broke` came to no act."""
         kept = []
         for n, act in enumerate(acts):
-            act, _, outcome = act.partition(": ")
+            act, told, outcome = act.partition(": ")
             verb, _, status = act.partition(" ")
             end: Obj = {"broke": {"error": "no model"}}
             if verb != "broke":
                 action = {"verb": verb, "with": WITH[verb]}
-                end = {"did": {"action": action, "reasoning": "because", "outcome": outcome or None}}
+                end = {"did": {"action": action, "reasoning": "because", "outcome": outcome if told else None}}
             at = f"2027-01-02T09:{18 + n}:5{n % 10}.25{'Z' if n % 2 else '+00:00'}"
             ended = {"thought_id": f"th_{n}", "status": status or "completed", "updated_at": at, "end": end}
             kept.append(plain["thought"] | ended)
@@ -100,6 +100,7 @@ def scenes() -> Iterator[Obj]:
     yield scene("a reply after a failure", others=ran("speak failed", "speak"))
     yield scene("a reply that failed", others=ran("speak failed"))
     yield scene("a task ended", others=ran("speak", "task_complete: done with it"))
+    yield scene("an act that left an empty text behind", others=ran("speak: "))
     yield scene("nothing but what broke", others=ran("broke failed", "broke failed"))
     yield scene("an act that is not over", others=ran("speak processing", "ponder pending"))
 
@@ -113,6 +114,9 @@ def scenes() -> Iterator[Obj]:
     for zone in ("America/St_Johns", "Pacific/Chatham"):
         yield scene(f"a summer night in {zone}", snapshot={"at": "2026-07-31T23:59:59.000001+00:00", "zone": zone})
     for zone in ("UTC", "US/Pacific", "Etc/GMT+5", "", "Mars/Olympus", "africa/nairobi", "+03:00", " Europe/Berlin"):
+        yield scene(f"the zone {zone!r}", snapshot={"zone": zone})
+    # Two names that jiff takes for a zone and the Python does not, and three zones whose clocks were set otherwise in 2026.
+    for zone in ("utc", "Etc/Unknown", "America/Vancouver", "America/Havana", "Africa/Casablanca"):
         yield scene(f"the zone {zone!r}", snapshot={"zone": zone})
     for country in ("Ethiopia", "ET", "et", "nowhere", ""):
         yield scene(f"the country {country!r}", snapshot={"country": country})

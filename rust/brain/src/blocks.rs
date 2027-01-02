@@ -2,9 +2,10 @@
 
 use std::sync::LazyLock;
 
-use chrono_tz::{America, Asia, Tz};
 use ciris_texts::standing::{self, Country};
 use ciris_texts::{Lang, fill, line, marks, py};
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 use regex::Regex;
 
 use crate::types::*;
@@ -64,16 +65,16 @@ fn snapshot(now: &Snapshot, lang: Lang) -> Result<String, NoText> {
         lines.push(format!("{}: {}\n", label("license_verification")?, checked(&now.attested)));
     }
     lines.push(format!("{}:", label("time_header")?));
-    lines.push(format!("  UTC: {}", clock(now.at, Tz::UTC)));
-    // What is no zone's name is left out here, as in the Python; `scene` writes it into the log. When a country sets its clocks otherwise, chrono-tz
-    // has to be raised: its table is as old as this program, while the Python reads the machine's.
-    if let Some(zone) = now.zone.as_deref().and_then(|name| name.parse::<Tz>().ok()) {
-        let there = now.at.with_timezone(&zone);
-        let (day, time) = (there.format("%A").to_string(), there.format("%Y-%m-%dT%H:%M:%S%:z").to_string());
-        lines.push(fill(line::WHERE_THE_PERSON_LIVES, &[("zone", zone.name()), ("day", &day), ("time", &time)]));
+    lines.push(format!("  UTC: {}", clock(now.at, "UTC")?));
+    // What is no zone's name is left out here, as in the Python; `scene` writes it into the log.
+    if let Some(zone) = &now.zone
+        && let Some(there) = in_zone(now.at, zone)
+    {
+        let (day, time) = (there.strftime("%A").to_string(), there.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string());
+        lines.push(fill(line::WHERE_THE_PERSON_LIVES, &[("zone", zone), ("day", &day), ("time", &time)]));
     }
-    lines.push(format!("  Chicago: {}", clock(now.at, America::Chicago)));
-    lines.push(format!("  Tokyo: {}\n", clock(now.at, Asia::Tokyo)));
+    lines.push(format!("  Chicago: {}", clock(now.at, "America/Chicago")?));
+    lines.push(format!("  Tokyo: {}\n", clock(now.at, "Asia/Tokyo")?));
     let c = &now.counts;
     for (name, count) in [
         ("pending_tasks", c.pending_tasks),
@@ -86,7 +87,7 @@ fn snapshot(now: &Snapshot, lang: Lang) -> Result<String, NoText> {
     Ok(lines.join("\n"))
 }
 
-/// How far the node could show what it runs: of the two lines, where every check held and where none did, the word each check has earned.
+/// How far the node could show what it runs. Each check takes its word from one of two lines: the one for every check held, or the one for none.
 fn checked(a: &Attestation) -> String {
     // The first three words are the level.
     let held = [true, true, true, a.binary, a.environment, a.registry, a.files, a.audit];
@@ -95,10 +96,18 @@ fn checked(a: &Attestation) -> String {
     fill(&line.join(" "), &[("level", &a.level.to_string())])
 }
 
-/// A moment on the clock of a place, as Python's `isoformat` writes it: without the parts of a second when there are none.
-fn clock(at: At, zone: Tz) -> String {
-    let form = if at.timestamp_subsec_micros() == 0 { "%Y-%m-%dT%H:%M:%S%:z" } else { "%Y-%m-%dT%H:%M:%S%.6f%:z" };
-    at.with_timezone(&zone).format(form).to_string()
+/// A moment on the clocks of a zone. `None`: the table of zones has no such name.
+pub(crate) fn in_zone(at: At, name: &str) -> Option<ZonedDateTime> {
+    // jiff would take the name in small letters too. The Python takes it only as the table writes it (`ZoneInfo`).
+    let zone = TimeZone::get(name).ok().filter(|zone| zone.iana_name() == Some(name))?;
+    Some(Timestamp::from_microsecond(at.timestamp_micros()).ok()?.to_zoned_datetime(zone))
+}
+
+/// The same as Python's `isoformat` writes it: without the parts of a second when there are none.
+fn clock(at: At, zone: &str) -> Result<String, NoText> {
+    let there = in_zone(at, zone).ok_or_else(|| NoText(format!("the clocks of {zone}")))?;
+    let form = if there.subsec_nanosecond() == 0 { "%Y-%m-%dT%H:%M:%S%:z" } else { "%Y-%m-%dT%H:%M:%S%.6f%:z" };
+    Ok(there.strftime(form).to_string())
 }
 
 /// What is known of the person (`formatters/user_profiles.py`).
@@ -133,7 +142,7 @@ fn sender_lines(sender: &Sender, lang: Lang) -> Result<(String, String, String),
     Ok((who, name, format!("{}\n{}", text("wa_prefix", &[])?, text("footer", &[])?)))
 }
 
-/// What the task is (`format_task_context`). The status stands there as Python prints a member of its list.
+/// What the task is (`format_task_context`). The status is written as Python prints an enum: `TaskStatus.ACTIVE`.
 fn task(task: &Task) -> String {
     let status = format!("{:?}", task.status).to_uppercase();
     let mut lines = format!("Task: \"{}\"\nTask ID: {}\nStatus: TaskStatus.{status}", task.description, task.task_id);
@@ -155,8 +164,8 @@ pub fn asked(s: &Scene) -> Option<String> {
     (said != line::UNKNOWN_USER_MESSAGE).then_some(said)
 }
 
-/// The same as the shards are shown it that judge by it: without the roles written beside the names in it, and without the frame around it where that
-/// has the form they know (`shard_prompts.py:without_observed_roles`, `person_message`).
+/// The same as IRIS-F and IRIS-G are shown it: without the roles written beside the names in it, and without the frame around it, if that has the
+/// form they know (`shard_prompts.py:without_observed_roles`, `person_message`).
 fn request(asked: &str) -> String {
     static ROLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(line::OBSERVED_ROLE).expect("a pattern"));
     static FRAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("(?s){}", line::OBSERVER_TASK_LINE)).expect("a pattern"));
@@ -241,7 +250,7 @@ pub fn record(thoughts: &[Thought], lang: Lang, factual: bool) -> Result<String,
     Ok(lines.join("\n"))
 }
 
-/// The last of them, or nothing: `SPEAK: done`, in English as the sentence is that it stands in. After a ponder also the last act that was none
+/// The last act that ran, or nothing: `SPEAK: done`, in English like the sentence it stands in. After a ponder, also the last act that was not one
 /// (`last_action_line`).
 pub fn last_action(thoughts: &[Thought]) -> Result<String, NoText> {
     let ran: Vec<Ran<'_>> = thoughts.iter().filter_map(Ran::of).collect();

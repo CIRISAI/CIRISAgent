@@ -1,10 +1,10 @@
 //! Reads together what a thought is made of.
 
-use chrono_tz::Tz;
 use ciris_texts::Lang;
 use tracing::warn;
 
 use crate::Parts;
+use crate::blocks::in_zone;
 use crate::store::Recorded;
 use crate::thought::Failed;
 use crate::types::*;
@@ -13,7 +13,7 @@ use crate::types::*;
 pub async fn scene(p: &Parts, task: Task, thought: Thought, agent: &Identity, attested: &Attestation) -> Result<Scene, Failed> {
     let at = p.clock.now();
     let zone = p.settings.zone.clone().filter(|zone| !zone.is_empty());
-    if zone.as_ref().is_some_and(|zone| zone.parse::<Tz>().is_err()) {
+    if zone.as_ref().is_some_and(|zone| in_zone(at, zone).is_none()) {
         warn!("what is set as the owner's time zone is none this program knows, so the agent is not told what time it is where they live");
     }
     let person = match task.context.user_id.as_deref().filter(|id| !id.is_empty()) {

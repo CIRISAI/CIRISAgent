@@ -27,6 +27,8 @@ on:
       - 'ciris_engine/logic/runtime/identity_manager.py'
       - 'ciris_engine/logic/utils/constants.py'
       - 'ciris_engine/logic/utils/localization.py'
+      - 'ciris_engine/logic/utils/location_utils.py'
+      - 'ciris_engine/logic/utils/path_resolution.py'
       - 'ciris_engine/logic/utils/profile_loader.py'
       - 'ciris_engine/logic/utils/research_overrides.py'
       - 'ciris_engine/schemas/**'

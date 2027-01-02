@@ -18,10 +18,11 @@ testing = []
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["json", "query"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
-chrono-tz = "0.10"
 ciris-texts = { path = "../texts" }
 ciris-units.workspace = true
 hex = "0.4"
+# The clocks of the world, by the table that the machine keeps up to date (Android in one file). Where it has none, by the one in the crate.
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always", "tzdb-concatenated", "tzdb-zoneinfo"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

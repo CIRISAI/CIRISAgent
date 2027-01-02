@@ -36,6 +36,7 @@ prune ciris_sdk/examples
 prune tools/test_*
 prune .github
 prune docker
+prune rust
 prune deployment
 
 # Runtime-shape rules — keep wheel content == canonical staged tree.

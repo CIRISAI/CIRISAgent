@@ -1,0 +1,30 @@
+[package]
+name = "ciris-texts"
+description = "Every text the agent is told and says, compiled in from ciris_engine/, where the Python has them too; and what Python's text functions do with them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+# Pydantic's own JSON reader: a model is told of a fault in its answer in the same words.
+jiter = { version = "0.21", default-features = false }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-normalization = "0.1"
+
+[build-dependencies]
+# In the order of the file: a template's members are shown in it. Of the build alone: in the program it would change the node's bytes.
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+# Reads all 247 YAML files of the agent exactly as PyYAML's safe_load does (compared on 2027-01-02).
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+sha2 = "0.10"

@@ -148,6 +148,9 @@ def on(out: Dict[str, str]) -> List[str]:
         ("apps/build.gradle.kts", "android"),
         ("apps/ios/substrate.lock.json", "ios"),
         ("apps/ios/iosApp/ContentView.swift", "ios"),
+        ("rust/texts/src/lib.rs", "rust"),
+        ("rust/tools/from_python.py", "rust"),
+        ("rust/README.md", "rust"),
         ("README.md", "docs"),
         ("CLAUDE.md", "docs"),
         ("FSD/CSD_STANDARD.md", "docs"),
@@ -203,6 +206,16 @@ def test_android_manifest_push_skips_the_product_jobs() -> None:
     out = push_of(["apps/android/src/main/AndroidManifest.xml"])
     assert out["android"] == "true" and out["ios"] == "false" and out["python"] == "false"
     assert on(out) == ["unit"]
+
+
+def test_a_push_to_the_rust_brain_runs_its_own_workflow_and_none_of_the_products_jobs() -> None:
+    """Nothing of the product reads rust/. What does read it has to start, and no test here may begin to."""
+    assert on(push_of(["rust/texts/src/lib.rs"])) == []
+    assert on(push_of(["rust/texts/src/lib.rs", "ciris_engine/data/localized/am.json"])) == list(GROUPS)
+    assert "rust/**" in _on(_load("rust-brain.yml"))["pull_request"]["paths"]
+    readers = [p for p in (ROOT / "tests").rglob("*.py") if p.resolve() != pathlib.Path(__file__).resolve()]
+    readers += sorted((ROOT / "tools" / "dev").glob("check_*.py"))
+    assert not [p for p in readers if '/ "rust"' in p.read_text(encoding="utf-8", errors="ignore")]
 
 
 def test_tests_only_push_skips_wheels_payloads_and_image() -> None:
@@ -729,9 +742,7 @@ def test_test_shards_fall_back_to_no_limit() -> None:
     assert len(strategy["matrix"]["shard"]) == cs.TEST_SHARDS
 
 
-@pytest.mark.parametrize(
-    "name,job_id", [("upgrade-longjump.yml", "longjump")]
-)
+@pytest.mark.parametrize("name,job_id", [("upgrade-longjump.yml", "longjump")])
 def test_path_table_workflows_are_gated_fail_open(name: str, job_id: str) -> None:
     workflow = _load(name)
     assert not fail_open_violations(workflow["jobs"], {job_id: "affected"})

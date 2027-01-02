@@ -1,0 +1,23 @@
+# The agent's brain in Rust, beside the Python one in ../ciris_engine. README.md says what is where.
+[workspace]
+resolver = "3"
+members = ["texts"]
+
+[workspace.package]
+# The agent has one version, in ../ciris_engine/constants.py. These crates have none of their own.
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/CIRISAI/CIRISAgent"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+# Searching for the engine's marks takes twenty times as long without this, and every test that takes a message in does it.
+[profile.dev.package]
+aho-corasick.opt-level = 2
+memchr.opt-level = 2
+regex-automata.opt-level = 2
+regex-syntax.opt-level = 2

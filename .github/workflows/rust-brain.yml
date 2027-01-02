@@ -1,0 +1,65 @@
+name: Rust Brain
+
+# The agent's brain in Rust (rust/, see its README). Its texts are read where the Python brain has them, and a test asks
+# the real Python for each of them, so a change to one starts this as well. What the list below forgets is found on
+# main, where this runs for every push.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/rust-brain.yml'
+      - 'ciris_engine/ciris_templates/**'
+      - 'ciris_engine/data/**'
+      - 'ciris_engine/logic/adapters/base_observer.py'
+      - 'ciris_engine/logic/buses/prohibitions.py'
+      - 'ciris_engine/logic/conscience/**'
+      - 'ciris_engine/logic/dma/**'
+      - 'ciris_engine/logic/formatters/**'
+      - 'ciris_engine/logic/handlers/control/ponder_handler.py'
+      - 'ciris_engine/logic/prompt_assembly/**'
+      - 'ciris_engine/logic/runtime/component_builder.py'
+      - 'ciris_engine/logic/utils/constants.py'
+      - 'ciris_engine/logic/utils/localization.py'
+      - 'ciris_engine/schemas/conscience/**'
+      - 'ciris_engine/schemas/dma/**'
+      - 'ciris_engine/schemas/resources/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  brain:
+    name: Rust Brain
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      # 3.12 and no other: its Unicode tables are the ones the texts are cleaned and compared by.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy, rustfmt
+      - name: What was taken over from Python is what Python says now
+        run: |
+          python rust/tools/unicode_table.py --check
+          python rust/tools/from_python.py --check
+      - name: Format, lints, tests
+        working-directory: rust
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+        env:
+          CIRIS_PYTHON: python

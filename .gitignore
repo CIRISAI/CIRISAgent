@@ -49,6 +49,7 @@ CIRISGUI/apps/agui/dist/
 CIRISGUI/apps/ciris-api/__pycache__/
 
 node_modules
+rust/target/
 *.pem
 data/*
 *.db-journal

@@ -47,6 +47,9 @@ logs/
 # host's is correct, so this is an unconditional exclusion, not a convenience.
 identity/
 
+# The brain in Rust: no image runs it yet
+rust/
+
 # Data files
 data/
 data_old/

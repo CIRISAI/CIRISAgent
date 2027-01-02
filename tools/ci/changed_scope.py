@@ -78,6 +78,7 @@ TESTS = "tests"  # the pytest tree
 ANDROID = "android"
 IOS = "ios"
 DOCS = "docs"  # prose and evidence the runtime does not read; tests and guards do
+RUST = "rust"  # the brain in Rust, which the product does not hold yet: rust-brain.yml builds and tests it
 INERT = "inert"  # read by no job in any scoped workflow
 UNKNOWN = "unknown"  # not recognised: runs everything
 
@@ -97,6 +98,7 @@ RULES: Tuple[Tuple[str, str], ...] = (
     ("apps/ios/**", IOS),
     # The rest of apps/ is the Android shell and the Gradle root it builds from.
     ("apps/**", ANDROID),
+    ("rust/**", RUST),
     ("docs/**", DOCS),
     ("FSD/**", DOCS),
     ("qa_reports/**", DOCS),

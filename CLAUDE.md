@@ -872,6 +872,7 @@ CIRISAgent/
 │   ├── logic/           # Business logic
 │   ├── schemas/         # Pydantic models
 │   └── protocols/       # Service interfaces
+├── rust/                # The engine's second implementation, in Rust; not shipped yet (rust/README.md)
 ├── FSD/                 # Functional specifications
 ├── tools/               # Development tools
 └── tests/               # Test suite

@@ -1,0 +1,4 @@
+# The node's own (CIRISServer, rust-toolchain.toml): the brain is linked into it.
+[toolchain]
+channel = "1.97.0"
+components = ["clippy", "rustfmt"]

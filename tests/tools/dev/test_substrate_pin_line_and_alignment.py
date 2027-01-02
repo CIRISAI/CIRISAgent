@@ -127,14 +127,15 @@ A_COMMIT, ANOTHER = "ea334d121ba1ee79ff4f45a2379f962ca9d9677f", "bba10672" + "0"
 def test_the_rust_brain_takes_the_node_from_one_place_and_a_release_from_the_pinned_one(
     monkeypatch, tmp_path, units, server, wrong
 ):
-    (tmp_path / "rust").mkdir()
+    manifest = tmp_path / "rust" / "Cargo.toml"
+    manifest.parent.mkdir()
     at = 'git = "https://github.com/CIRISAI/CIRISServer"'
     lines = [
         f"{name} = {{ {at}{place and ', '}{place} }}"
         for name, place in (("ciris-units", units), ("ciris-server", server))
         if place is not None
     ]
-    (tmp_path / "rust" / "Cargo.toml").write_text("[workspace.dependencies]\n" + "\n".join(lines) + "\n")
+    manifest.write_text("[workspace.dependencies]\n" + "\n".join(lines) + "\n")
     errors = _check(monkeypatch, tmp_path, OLD)
     assert len(errors) == wrong and all("rust/Cargo.toml" in e for e in errors), errors
 

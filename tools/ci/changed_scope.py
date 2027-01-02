@@ -98,6 +98,8 @@ RULES: Tuple[Tuple[str, str], ...] = (
     ("apps/ios/**", IOS),
     # The rest of apps/ is the Android shell and the Gradle root it builds from.
     ("apps/**", ANDROID),
+    # A unit test and check_version_alignment.py read which node the brain is built on.
+    ("rust/Cargo.toml", TESTS),
     ("rust/**", RUST),
     ("docs/**", DOCS),
     ("FSD/**", DOCS),

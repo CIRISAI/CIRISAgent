@@ -24,6 +24,7 @@ from __future__ import annotations
 import dataclasses
 import importlib.util
 import pathlib
+import re
 import sys
 from typing import Any, Dict, List, Optional, cast
 
@@ -209,13 +210,15 @@ def test_android_manifest_push_skips_the_product_jobs() -> None:
 
 
 def test_a_push_to_the_rust_brain_runs_its_own_workflow_and_none_of_the_products_jobs() -> None:
-    """Nothing of the product reads rust/. What does read it has to start, and no test here may begin to."""
+    """Nothing of the product reads rust/. What does read it has to start: the unit tests for the one file they read."""
     assert on(push_of(["rust/texts/src/lib.rs"])) == []
+    assert on(push_of(["rust/texts/src/lib.rs", "rust/Cargo.toml"])) == ["unit"]
     assert on(push_of(["rust/texts/src/lib.rs", "ciris_engine/data/localized/am.json"])) == list(GROUPS)
     assert "rust/**" in _on(_load("rust-brain.yml"))["pull_request"]["paths"]
     readers = [p for p in (ROOT / "tests").rglob("*.py") if p.resolve() != pathlib.Path(__file__).resolve()]
     readers += sorted((ROOT / "tools" / "dev").glob("check_*.py"))
-    assert not [p for p in readers if '/ "rust"' in p.read_text(encoding="utf-8", errors="ignore")]
+    another = re.compile(r'/ "rust(?!(/|" / ")Cargo\.toml")')
+    assert not [p for p in readers if another.search(p.read_text(encoding="utf-8", errors="ignore"))]
 
 
 def test_tests_only_push_skips_wheels_payloads_and_image() -> None:

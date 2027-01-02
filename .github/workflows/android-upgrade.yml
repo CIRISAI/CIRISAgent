@@ -12,13 +12,16 @@ name: Android upgrade
 #
 # Twice: `used` is a phone with some rooms and settings, `full` one that has been in use since 3.0.1, with 1,000
 # messages and about 14,000 made-up strangers' rows, taken off the network before they go in.
+#
+# The update starts from the newest release (tools/release/last_release.py), unless a version is named by hand. A
+# version written here went stale: the check ran from 3.1.0 when phones held 3.1.5 (CIRISAgent#1559).
 
 on:
   workflow_dispatch:
     inputs:
       from_version:
-        description: "The released version to update from, by its tag"
-        default: "v3.1.0-stable"
+        description: "The released version to update from, by its tag; empty: the newest release"
+        default: ""
         type: string
       client_preview:
         description: "A CIRISClient prerelease to build this branch's app on (preview-<tag>); empty: the pin"
@@ -55,15 +58,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: The released version to update from
+        id: from
+        env:
+          NAMED: ${{ inputs.from_version }}
+        run: |
+          FROM="$NAMED"
+          if [ -z "$FROM" ]; then
+            # Not this tree's own version: on the commit a release was made from, that would update it from itself.
+            OWN=$(sed -n 's/^CIRIS_VERSION = "\(.*\)"$/\1/p' ciris_engine/constants.py)
+            FROM=$(git ls-remote --tags --refs origin 'refs/tags/v*-stable' | python3 tools/release/last_release.py --not "v$OWN")
+          fi
+          [[ "$FROM" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-stable$ ]] || { echo "::error::'$FROM' is not a released version"; exit 1; }
+          echo "from=$FROM" >> "$GITHUB_OUTPUT"
+          echo "The update starts from $FROM" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.from_version || 'v3.1.0-stable' }}
+          ref: ${{ steps.from.outputs.from }}
           path: old
-
-      - name: Only a released version is built here
-        env:
-          FROM: ${{ inputs.from_version || 'v3.1.0-stable' }}
-        run: '[[ "$FROM" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-stable$ ]] || { echo "::error::$FROM is not a released version"; exit 1; }'
 
       - name: Room for two Android builds
         run: |

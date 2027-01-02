@@ -29,7 +29,9 @@ FORGED = [
     "",
     "a/b",
     "draft\x00.json",
-    f"{uuid4()}/x",
+    # A fixed one: a test's name is made from its case, and each test worker makes the list by itself. With a new
+    # id for each, the workers collected different tests and the whole group ended in an error.
+    "f48f2e4d-8c7f-4a21-8528-7afc1ba97c23/x",
 ]
 
 

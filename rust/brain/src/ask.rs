@@ -227,7 +227,7 @@ pub async fn ask<T: Reply>(a: &Asking<'_>, tries: Try, said: &[Said], fits: Fits
 fn may_do_better(no: &AskError) -> bool {
     use reason::*;
     let AskError::Refused(no) = no else { return true };
-    let in_vain = [RATE_LIMITED, FAULT, SPENDING_LIMIT, KEY_REFUSED, NO_SUCH_MODEL, TOO_LONG, FILTERED];
+    let in_vain = [RATE_LIMITED, FAULT, UNREACHABLE, SPENDING_LIMIT, KEY_REFUSED, NO_SUCH_MODEL, TOO_LONG, FILTERED];
     no.whose != Whose::Node && !in_vain.contains(&no.reason.as_str())
 }
 
@@ -325,8 +325,9 @@ impl Waited {
                 let left = Duration::from_secs(300).saturating_sub(waited).min((until - now).saturating_sub(LEAST));
                 (self.times <= 12 && wait <= left).then(|| wait + wait.min(seconds(2.0)).mul_f64(chance))
             }
-            // `llm_bus.py:853`. What the node itself refuses with a time helps only after it.
-            r if r == reason::RATE_LIMITED || r == reason::FAULT || no.whose == Whose::Node && told.is_some() => {
+            // `llm_bus.py:853`, which counts a connection that failed among the faults. What the node itself refuses with a time helps only
+            // after it.
+            r if [reason::RATE_LIMITED, reason::FAULT, reason::UNREACHABLE].contains(&r) || no.whose == Whose::Node && told.is_some() => {
                 let left = Duration::from_secs(90).saturating_sub(waited);
                 let wait = told.map_or(seconds(5.0), |told| told.saturating_add(seconds(0.5))).saturating_add(seconds(2.0 * chance));
                 (self.times <= 9 && !left.is_zero()).then_some(wait.min(left.max(seconds(0.5))))

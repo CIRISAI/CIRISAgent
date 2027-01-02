@@ -344,14 +344,16 @@ async def talk(form: Form, replies: List[Tuple[int, str, str]]) -> Dict[str, Any
     return {**said, "asked": len(asked), "again": asked[1][-2:] if len(asked) > 1 else None}
 
 
-#: What a service replies, the last reply for ever: a status, and after how many seconds it wants to be asked again.
+#: What a service replies, the last reply for ever: a status (0: there is no connection), and after how many seconds it wants to be
+#: asked again.
 Replies = List[Tuple[int, Optional[int]]]
-#: Services that want time, and how many seconds there are for it. One with a fault (503) for ever is not among them: after
+#: Services that want time, and how many seconds there are for it. One with a fault (503, 0) for ever is not among them: after
 #: five of those a breaker of the Python keeps everybody away from it.
 WAITS: List[Tuple[Replies, float]] = [
     ([(429, None)], 1000),
     ([(429, 200)], 1000),
     ([(503, None), (503, None), (503, None), (503, None), (200, None)], 1000),
+    ([(0, None), (0, None), (0, None), (0, None), (200, None)], 1000),
     ([(402, None)], 1000),
     ([(402, 1)], 1000),
     ([(402, 20)], 1000),
@@ -371,6 +373,8 @@ async def waits(replies: Replies, patience: float, chance: Callable[[float, floa
     def service(request: httpx.Request) -> httpx.Response:
         status, seconds = replies[min(len(asked), len(replies) - 1)]
         asked.append(now[0])
+        if status == 0:
+            raise httpx.ConnectError("no", request=request)
         if status == 200:
             return answered(written(members(EthicalDMAResult)), "stop")
         told = f"try again in {seconds}s" if seconds else "no"

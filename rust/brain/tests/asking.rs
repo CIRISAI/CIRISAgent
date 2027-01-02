@@ -520,6 +520,7 @@ async fn a_service_that_wants_time_is_asked_again_when_the_python_asks_it() {
         let reason = match status {
             429 => reason::RATE_LIMITED,
             503 => reason::FAULT,
+            0 => reason::UNREACHABLE,
             402 => reason::IN_FLIGHT_BUDGET,
             _ => return Ok(says(GOOD, "stop")),
         };
@@ -580,7 +581,7 @@ async fn what_waiting_cannot_help_is_not_waited_for() {
     let (service, unreachable, node) = (Whose::Service, Whose::Unreachable, Whose::Node);
     let once = [(service, SPENDING_LIMIT), (service, KEY_REFUSED), (service, NO_SUCH_MODEL), (service, TOO_LONG), (service, FILTERED)];
     let once = once.into_iter().chain([(node, HALTED), (node, "units.switched_off"), (node, "units.no_model")]).map(|no| (no, 1));
-    let again = [(unreachable, UNREACHABLE), (service, REFUSED), (service, "units.new"), (unreachable, "units.new")].map(|no| (no, 3));
+    let again = [(service, REFUSED), (service, "units.new"), (unreachable, "units.new")].map(|no| (no, 3));
     for ((whose, reason), times) in once.chain(again) {
         let no = no(whose, reason);
         assert_eq!(in_vain(&no, FAR, seconds(190)).await, (vec![0.0; times], 0.0, AskError::Refused(no)), "{reason}");

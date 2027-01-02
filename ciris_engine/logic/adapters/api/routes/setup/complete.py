@@ -6,13 +6,16 @@ node-claimed owner and keys the agent's consent and preferences to it.
 """
 
 import asyncio
+import hashlib
 import io
 import logging
 import os
+import secrets
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 
@@ -42,7 +45,7 @@ SETUP_REFUSAL_409: Dict[int | str, Dict[str, Any]] = {
         "description": "The node has no owner, or its owner binding is not verifiable yet. Nothing was written.",
     }
 }
-from .dependencies import SetupOnlyDep
+from .dependencies import SetupOnlyDep, require_setup_mode
 from .helpers import _validate_system_admin_password
 from .location import place_as_noted
 from .models import SetupCompleteRequest, SetupCompleteResponse
@@ -1076,11 +1079,72 @@ async def _try_get_ingress_user(request: Request) -> tuple[Optional[str], Option
     return None, None, None
 
 
+@dataclass
+class _Completions:
+    """The completions of one app that are under way at the same moment (CIRISAgent#1193)."""
+
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    #: Calls that have arrived and not yet answered, the running one included.
+    active: int = 0
+    #: The keyed digest of the request that completed while others waited, and its answer. Nothing of the request
+    #: itself is kept (it carries passwords and keys), and this is dropped when no call is left to answer.
+    done: Optional[Tuple[bytes, SuccessResponse[SetupCompleteResponse]]] = None
+    key: bytes = field(default_factory=lambda: secrets.token_bytes(32))
+
+    def digest(self, setup: SetupCompleteRequest) -> bytes:
+        return hashlib.blake2b(setup.model_dump_json().encode("utf-8"), key=self.key).digest()
+
+
+_COMPLETIONS_ATTR = "_setup_completions"
+
+
+def _completions_of(app: Any) -> _Completions:
+    """One per app, made at the first call. No await between the look and the set, so two calls get the same one."""
+    held = getattr(app.state, _COMPLETIONS_ATTR, None)
+    if not isinstance(held, _Completions):
+        held = _Completions()
+        setattr(app.state, _COMPLETIONS_ATTR, held)
+    return held
+
+
 @router.post(
     "/complete",
+    name="complete_setup",
     responses={**RESPONSES_400_403_500, **SETUP_REFUSAL_409},
     dependencies=[SetupOnlyDep],
 )
+async def complete_setup_one_at_a_time(
+    setup: SetupCompleteRequest, request: Request, background_tasks: BackgroundTasks
+) -> SuccessResponse[SetupCompleteResponse]:
+    """Complete initial setup: :func:`complete_setup`, one call at a time (CIRISAgent#1193).
+
+    Two calls 64 ms apart both passed the first-run check before either had finished, and each made an owner of the
+    same name; every login for that name was then refused as ambiguous. A call that arrives while another completes
+    waits for it. If that one succeeded, the same request gets the same answer and nothing is done twice; a different
+    request is checked against the first-run rule again, which by then answers 403 like any call after setup. If the
+    first one failed, the waiting call runs as its own try.
+    """
+    under_way = _completions_of(request.app)
+    waited = under_way.active > 0
+    under_way.active += 1
+    try:
+        async with under_way.lock:
+            if waited and under_way.done is not None:
+                digest, answer = under_way.done
+                if digest == under_way.digest(setup):
+                    logger.info("[SETUP] a second, identical completion arrived while the first ran: same answer")
+                    return answer
+                await require_setup_mode(request)
+            under_way.done = None
+            answer = await complete_setup(setup, request, background_tasks)
+            under_way.done = (under_way.digest(setup), answer)
+            return answer
+    finally:
+        under_way.active -= 1
+        if under_way.active == 0:
+            under_way.done = None
+
+
 async def complete_setup(
     setup: SetupCompleteRequest, request: Request, background_tasks: BackgroundTasks
 ) -> SuccessResponse[SetupCompleteResponse]:
@@ -1092,6 +1156,8 @@ async def complete_setup(
 
     For ingress auth scenarios (HA Supervisor, CIRISMedical), the user completing
     setup gets an auto-minted WA with ROOT role and a founding partnership.
+
+    The route is :func:`complete_setup_one_at_a_time`, which lets one of these run at a time.
     """
     _log_setup_debug_info(setup)
 

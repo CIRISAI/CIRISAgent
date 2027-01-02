@@ -10,9 +10,10 @@ import hashlib
 import os
 import platform
 import sqlite3
+import sys
 import tempfile
 import time
-from typing import Callable
+from typing import Callable, Sequence
 
 
 def cpu_model() -> str:
@@ -53,11 +54,18 @@ def commits() -> None:
         db.close()
 
 
-def report() -> None:
+def line(when: str, took: Sequence[float]) -> str:
+    """The line a reader of the log looks for: `Speed:` at the start of a job, `Speed at the end:` after its work."""
+    name = f"Speed {when}" if when else "Speed"
+    return f"{name}: python loop {took[0]:.2f} s, sha256 of 400 MB {took[1]:.2f} s, 2000 sqlite commits {took[2]:.2f} s"
+
+
+def report(when: str = "") -> None:
+    """`when` names a second measurement, such as "at the end": a hosted machine does not give the same all the time,
+    and one figure from before the work cannot show that (CIRISAgent#1572)."""
     print(f"CPU: {os.cpu_count()} cores, {cpu_model()}")
-    took = (timed(loop), timed(hashing), timed(commits))
-    print(f"Speed: python loop {took[0]:.2f} s, sha256 of 400 MB {took[1]:.2f} s, 2000 sqlite commits {took[2]:.2f} s")
+    print(line(when, (timed(loop), timed(hashing), timed(commits))))
 
 
 if __name__ == "__main__":
-    report()
+    report(" ".join(sys.argv[1:]))

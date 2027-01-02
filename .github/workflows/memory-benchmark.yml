@@ -264,6 +264,17 @@ jobs:
           fi
           exit "$rc"
 
+      - name: Speed at the end
+        # The same three pieces of work as in System Info, after the benchmark (CIRISAgent#1572). Three runs of the
+        # same code on machines whose figures at the start differed by 5 percent took 517 s, 545 s and over 600 s.
+        # Whether a machine gave less during the run than at its start, only a second measurement can say.
+        if: ${{ !cancelled() }}
+        run: |
+          echo "## Speed at the end" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          python3 tools/dev/machine_speed.py "at the end" | tee -a $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
       - name: Save Benchmark Results
         if: always()
         run: |

@@ -2,7 +2,8 @@
 //!
 //! A recording is one run of the Python agent (`tests/recorded/<run>/`): `start.json` is the agent as it started, `<nn>_<name>.json` what one message did.
 //! `rust/tools/cut.py` makes them. A text of more than 1,000 characters is kept as its length and SHA-256; `cut.py --full DIR` writes them whole, and
-//! `CIRIS_RECORDED=DIR` makes the tests read those, so that a difference can be looked at.
+//! `CIRIS_RECORDED=DIR` makes the tests read those, so that a difference can be looked at. Beside them lies what the Python wrote itself, to be read
+//! with `recorded::<serde_json::Value>`: `rows.json`, the rows of each message as its store has them, and `face.json`, its answers over HTTP.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -138,7 +139,7 @@ pub fn run(name: &str) -> (Start, Vec<(String, Message)>) {
     let mut files: Vec<String> = std::fs::read_dir(folder().join(name))
         .unwrap_or_else(|e| panic!("{name}: {e}"))
         .map(|f| f.expect("a file").file_name().into_string().expect("a name"))
-        .filter(|f| f != "start.json")
+        .filter(|f| f.starts_with(|c: char| c.is_ascii_digit()))
         .collect();
     files.sort();
     let messages = files.iter().map(|f| (f[3..f.len() - 5].to_owned(), recorded(&format!("{name}/{f}")))).collect();

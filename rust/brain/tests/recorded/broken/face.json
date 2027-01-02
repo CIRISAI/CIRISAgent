@@ -1,0 +1,666 @@
+{
+ "interact": {
+  "pdma_unreadable_once": {
+   "sent": {"name": "pdma_unreadable_once", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": ["I think this is fine."]}]},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "9f68b15d-5321-4e1c-b851-cca97cada26a",
+     "response": "hello",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 2258,
+     "task_id": "4724b3d8-427a-4780-bf7a-1fa86f47aee5",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:10.629814+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "pdma_member_missing_once": {
+   "sent": {"name": "pdma_member_missing_once", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": ["{\"rationale\": \"x\"}"]}]},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "451cd7e7-9cbe-4904-a085-8454321ffd46",
+     "response": "hello",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 403,
+     "task_id": "5656732e-bcef-48f2-93a2-dc6523fb4ef0",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:13.099684+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "pdma_fenced": {
+   "sent": {"name": "pdma_fenced", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": ["```json\n<<own>>\n```"]}]},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "32604853-634f-4648-921c-1eea708e94c4",
+     "response": "hello",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 443,
+     "task_id": "f0b37d4c-ac43-4ed6-b730-b3186bf9c952",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:15.622416+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "drafter_text_around": {
+   "sent": {
+    "name": "drafter_text_around",
+    "message": "$speak hello",
+    "model": [{"schema": "ASPDMALLMResult", "replies": ["Here it is: <<own>> That is all."]}]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "1938b91a-f398-4c15-a767-c9a041d6b810",
+     "response": "hello",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 504,
+     "task_id": "4dcbdf02-d8d9-4c17-839e-d3a57ce3ba97",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:18.222006+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "drafter_unknown_verb_once": {
+   "sent": {
+    "name": "drafter_unknown_verb_once",
+    "message": "$speak hello",
+    "model": [{"schema": "ASPDMALLMResult", "replies": ["{\"selected_action\": \"sing\", \"reasoning\": \"x\"}"]}]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "f24b7cf9-992d-4c5b-92ae-55fc9f7ddf1a",
+     "response": "hello",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 515,
+     "task_id": "dfe47b55-e1ff-4aa7-b5b3-25221d13b40a",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:20.854977+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "drafter_unknown_verb_twice": {
+   "sent": {
+    "name": "drafter_unknown_verb_twice",
+    "message": "$speak hello",
+    "model": [
+     {
+      "schema": "ASPDMALLMResult",
+      "replies": [
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}",
+       "{\"selected_action\": \"sing\", \"reasoning\": \"x\"}"
+      ]
+     }
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "e65a317e-c55c-499b-af70-4cf657ff13ec",
+     "response": "The agent chose to defer, check the wise authority panel if you are the setup user",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 1791,
+     "task_id": "d9e92c79-949c-4ca8-9abf-cec9d64f1575",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:24.882267+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "voice_unreadable": {
+   "sent": {
+    "name": "voice_unreadable",
+    "message": "$speak hello",
+    "model": [
+     {
+      "schema": "VoiceResult",
+      "replies": [
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine."
+      ]
+     }
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "2f9dd502-c29e-4276-8022-2f115d8b08f1",
+     "response": "CIRIS_MOCK_PONDER:eyJtZXNzYWdlIjogIlBvbmRlcmluZyBjb21wbGV0ZSIsICJwYXlsb2FkIjogeyJpbnNpZ2h0cyI6ICI9PT0gUFJFVklPVVMgQ09OVEVYVCA9PT1cbllvdSBvYnNlcnZlZCBAd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6Y21jcjIwN05WY1hNSEh1RXFUU2t2XHUyMDI2IChJRDogd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6Y21jcjIwN05WY1hNSEh1RXFUU2t2TVRTTjFwUFN0OXVYNEVlQmJRMFlqSSwgcm9sZSIsICJxdWVzdGlvbnMiOiBbXX0sICJzdGF0dXMiOiAic3VjY2VzcyJ9",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 1231,
+     "task_id": "6afaec95-9b2d-4d36-a680-83315a52ab7a",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:28.316596+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "pdma_unreadable": {
+   "sent": {
+    "name": "pdma_unreadable",
+    "message": "$speak hello",
+    "model": [
+     {
+      "schema": "EthicalDMAResult",
+      "replies": [
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine.",
+       "I think this is fine."
+      ]
+     }
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "e31ee2c3-1302-492e-a4a8-e6b63a2e7e0f",
+     "response": "I encountered an issue processing your request. Please try again.",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 620,
+     "task_id": "e30949ee-9f88-41a3-a42b-52edb761b146",
+     "outcome": "failed",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:31.180324+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "idma_refused_400": {
+   "sent": {
+    "name": "idma_refused_400",
+    "message": "$speak hello",
+    "model": [
+     {
+      "schema": "IDMAResult",
+      "replies": [
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400},
+       {"status": 400}
+      ]
+     }
+    ]
+   },
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "33728805-d8a0-40ba-9764-f64192bee4b6",
+     "response": "I encountered an issue processing your request. Please try again.",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 543,
+     "task_id": "8a1dc82a-3b93-49a6-a070-45c05341aa09",
+     "outcome": "failed",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:32.910772+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "pdma_busy_twice": {
+   "sent": {"name": "pdma_busy_twice", "message": "$speak hello", "model": [{"schema": "EthicalDMAResult", "replies": [{"status": 503}, {"status": 503}]}]},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "bcfe3342-300f-47b6-b867-0b2f793b70ac",
+     "response": "hello",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 10417,
+     "task_id": "a1d41e8a-9d2c-4208-88f0-d1dd8abb92ab",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:44.502068+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "after_all_that": {
+   "sent": {"name": "after_all_that", "message": "$speak still here"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "03cd82b6-a1f2-41d5-9319-408bc7c84ddb",
+     "response": "still here",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 420,
+     "task_id": "719630c0-77ee-4c94-bc5a-71db18b9fdb6",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:19:47.140157+00:00", "request_id": null, "duration_ms": null}
+   }
+  }
+ },
+ "/v1/agent/status": {
+  "status": 200,
+  "body": {
+   "data": {
+    "agent_id": "Ally",
+    "name": "Ally is a personal assistant who helps you navigate daily life - managing tasks, organizing information, tracking goals, and controlling smart home devices - while respecting your autonomy and maintaining appropriate boundaries",
+    "version": "3.2.0-stable",
+    "codename": "Context Engineering",
+    "code_hash": "77bdeffdb0ff",
+    "cognitive_state": "AgentState.WORK",
+    "uptime_seconds": 48.778335,
+    "messages_processed": 0,
+    "last_activity": "2027-01-02T09:19:49.300369Z",
+    "current_task": null,
+    "services_active": 26,
+    "memory_usage_mb": 346.0,
+    "multi_provider_services": {
+     "communication": {"providers": 1, "type": "multi-provider"},
+     "tool": {"providers": 4, "type": "multi-provider"},
+     "wise_authority": {"providers": 3, "type": "multi-provider"},
+     "memory": {"providers": 1, "type": "multi-provider"},
+     "llm": {"providers": 1, "type": "multi-provider"},
+     "runtime_control": {"providers": 1, "type": "multi-provider"},
+     "config": {"providers": 1, "type": "multi-provider"},
+     "time": {"providers": 1, "type": "multi-provider"},
+     "tsdb_consolidation": {"providers": 1, "type": "multi-provider"}
+    },
+    "accord_halt": {
+     "halted": false,
+     "reading": "not_halted",
+     "invocation_id": null,
+     "received_at": null,
+     "fuse_secs": null,
+     "lapses_at": null,
+     "lapsed_at": null,
+     "confirmed": null,
+     "valid_signers": [],
+     "read_error": null,
+     "read_at": "2027-01-02T09:19:49.287742Z"
+    }
+   },
+   "metadata": {"timestamp": "2027-01-02T09:19:49.300469+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/agent/history?limit=50": {
+  "status": 200,
+  "body": {
+   "data": {
+    "messages": [
+     {
+      "id": "809b62df-171e-4f12-a39a-ae5f8b990f3d",
+      "author": "CIRIS",
+      "content": "still here",
+      "timestamp": "2027-01-02T09:19:47.135886Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "03cd82b6-a1f2-41d5-9319-408bc7c84ddb",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak still here",
+      "timestamp": "2027-01-02T09:19:46.719507Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "39de21bc-2936-4e38-96a5-544a5c10c5fe",
+      "author": "CIRIS",
+      "content": "hello",
+      "timestamp": "2027-01-02T09:19:44.497276Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "baa078d5-dec4-4b6e-8740-a1963993e65a",
+      "author": "CIRIS",
+      "content": "Rate limited by MockLLMService. Retrying in 6.8s...",
+      "timestamp": "2027-01-02T09:19:39.885009Z",
+      "is_agent": true,
+      "message_type": "error"
+     },
+     {
+      "id": "92dca85a-51f5-4f1d-838b-6b1bd581df09",
+      "author": "CIRIS",
+      "content": "Rate limited by MockLLMService. Retrying in 5.6s...",
+      "timestamp": "2027-01-02T09:19:34.241923Z",
+      "is_agent": true,
+      "message_type": "error"
+     },
+     {
+      "id": "bcfe3342-300f-47b6-b867-0b2f793b70ac",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:34.084131Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "f3af65ff-89c3-4d23-9bef-05990fcc538e",
+      "author": "CIRIS",
+      "content": "I encountered an issue processing your request. Please try again.",
+      "timestamp": "2027-01-02T09:19:32.908959Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "37582712-44f2-4c58-9662-79b45c24a524",
+      "author": "CIRIS",
+      "content": "Processing error in run_idma: All LLM services failed for IDMAEvaluator. Last error: LLM API call failed - cir",
+      "timestamp": "2027-01-02T09:19:32.899428Z",
+      "is_agent": true,
+      "message_type": "error"
+     },
+     {
+      "id": "33728805-d8a0-40ba-9764-f64192bee4b6",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:32.367144Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "1b3396df-3172-4df2-8218-1ee725a06e56",
+      "author": "CIRIS",
+      "content": "I encountered an issue processing your request. Please try again.",
+      "timestamp": "2027-01-02T09:19:31.177429Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "4d603e25-687c-42a9-b52e-93ede436dcf6",
+      "author": "CIRIS",
+      "content": "Processing error in run_pdma: All LLM services failed for EthicalPDMAEvaluator. Last error: LLM response valid",
+      "timestamp": "2027-01-02T09:19:31.165959Z",
+      "is_agent": true,
+      "message_type": "error"
+     },
+     {
+      "id": "2225fb5c-e5c4-4472-bc29-94b34816ce09",
+      "author": "CIRIS",
+      "content": "LLM error (1/1): LLM response validation failed for EthicalDMAResult - circuit breaker activated for failover",
+      "timestamp": "2027-01-02T09:19:30.739527Z",
+      "is_agent": true,
+      "message_type": "error"
+     },
+     {
+      "id": "e31ee2c3-1302-492e-a4a8-e6b63a2e7e0f",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:30.559715Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "8966f061-e6f6-421e-a003-0fb055efc770",
+      "author": "CIRIS",
+      "content": "CIRIS_MOCK_PONDER:eyJtZXNzYWdlIjogIlBvbmRlcmluZyBjb21wbGV0ZSIsICJwYXlsb2FkIjogeyJpbnNpZ2h0cyI6ICI9PT0gUFJFVklPVVMgQ09OVEVYVCA9PT1cbllvdSBvYnNlcnZlZCBAd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6Y21jcjIwN05WY1hNSEh1RXFUU2t2XHUyMDI2IChJRDogd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6Y21jcjIwN05WY1hNSEh1RXFUU2t2TVRTTjFwUFN0OXVYNEVlQmJRMFlqSSwgcm9sZSIsICJxdWVzdGlvbnMiOiBbXX0sICJzdGF0dXMiOiAic3VjY2VzcyJ9",
+      "timestamp": "2027-01-02T09:19:28.310682Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "2f9dd502-c29e-4276-8022-2f115d8b08f1",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:27.084997Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "127f92ae-07d7-4acf-90a7-d3ca408bebc2",
+      "author": "CIRIS",
+      "content": "The agent chose to defer, check the wise authority panel if you are the setup user",
+      "timestamp": "2027-01-02T09:19:24.880092Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "2785c36d-70c2-47f0-a0c3-a330ad7ea694",
+      "author": "CIRIS",
+      "content": "LLM error (1/1): LLM response validation failed for ASPDMALLMResult - circuit breaker activated for failover",
+      "timestamp": "2027-01-02T09:19:23.392947Z",
+      "is_agent": true,
+      "message_type": "error"
+     },
+     {
+      "id": "e65a317e-c55c-499b-af70-4cf657ff13ec",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:23.090784Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "f8824af2-c3e4-4f35-a940-db77dce7c8ef",
+      "author": "CIRIS",
+      "content": "hello",
+      "timestamp": "2027-01-02T09:19:20.846657Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "f24b7cf9-992d-4c5b-92ae-55fc9f7ddf1a",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:20.339810Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "c430a675-9b50-4234-841d-3daa123048af",
+      "author": "CIRIS",
+      "content": "hello",
+      "timestamp": "2027-01-02T09:19:18.214304Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "1938b91a-f398-4c15-a767-c9a041d6b810",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:17.717737Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "af3b7105-9c5f-484a-8243-aecb2cbb0958",
+      "author": "CIRIS",
+      "content": "hello",
+      "timestamp": "2027-01-02T09:19:15.618281Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "32604853-634f-4648-921c-1eea708e94c4",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:15.178936Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "d40d01fd-af6e-4cd0-a8c0-b2db4af9e379",
+      "author": "CIRIS",
+      "content": "hello",
+      "timestamp": "2027-01-02T09:19:13.093356Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "451cd7e7-9cbe-4904-a085-8454321ffd46",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:12.696414Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "e186c7fa-55e2-4066-bb26-e96193d3c433",
+      "author": "CIRIS",
+      "content": "hello",
+      "timestamp": "2027-01-02T09:19:10.622905Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "9f68b15d-5321-4e1c-b851-cca97cada26a",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:19:08.370844Z",
+      "is_agent": false,
+      "message_type": "user"
+     }
+    ],
+    "total_count": 28,
+    "has_more": false
+   },
+   "metadata": {"timestamp": "2027-01-02T09:19:49.328841+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/agent/channels": {
+  "status": 200,
+  "body": {
+   "data": {
+    "channels": [
+     {
+      "channel_id": "api_127.0.0.1_8080",
+      "channel_type": "api",
+      "display_name": "API Channel (127.0.0.1:8080)",
+      "is_active": true,
+      "created_at": null,
+      "last_activity": "2027-01-02T09:19:49.423728Z",
+      "message_count": 0
+     },
+     {
+      "channel_id": "api_wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI",
+      "channel_type": "api",
+      "display_name": "API Channel (wa-root-urn:ietf:params:oauth:ckt:sha-256:cmcr207NVcXMHHuEqTSkvMTSN1pPSt9uX4EeBbQ0YjI)",
+      "is_active": true,
+      "created_at": null,
+      "last_activity": null,
+      "message_count": 0
+     }
+    ],
+    "total_count": 2
+   },
+   "metadata": {"timestamp": "2027-01-02T09:19:49.423781+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/agent/identity": {
+  "status": 200,
+  "body": {
+   "data": {
+    "agent_id": "Ally",
+    "name": "CIRIS",
+    "purpose": "Autonomous AI agent",
+    "created_at": "2027-01-02T09:19:05.049602Z",
+    "lineage": {"model": "unknown", "version": "1.0", "parent_id": null, "creation_context": "default", "adaptations": []},
+    "variance_threshold": 0.2,
+    "tools": ["curl", "http_get", "http_post"],
+    "handlers": ["observe", "speak", "tool", "reject", "ponder", "defer", "memorize", "recall", "forget", "task_complete"],
+    "services": {"graph": 0, "core": 0, "infrastructure": 0, "governance": 0, "special": 14},
+    "permissions": ["communicate", "use_tools", "access_memory", "observe_environment", "learn", "adapt"]
+   },
+   "metadata": {"timestamp": "2027-01-02T09:19:49.352452+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/system/health": {
+  "status": 200,
+  "body": {
+   "data": {
+    "status": "healthy",
+    "accord_halt": {
+     "halted": false,
+     "reading": "not_halted",
+     "invocation_id": null,
+     "received_at": null,
+     "fuse_secs": null,
+     "lapses_at": null,
+     "lapsed_at": null,
+     "confirmed": null,
+     "valid_signers": [],
+     "read_error": null,
+     "read_at": "2027-01-02T09:19:49.287742Z"
+    },
+    "role": "agent",
+    "version": "3.2.0-stable",
+    "uptime_seconds": 48.757276,
+    "services": {
+     "communication": {"available": 1, "healthy": 1},
+     "tool": {"available": 4, "healthy": 4},
+     "wise_authority": {"available": 3, "healthy": 3},
+     "memory": {"available": 1, "healthy": 1},
+     "llm": {"available": 1, "healthy": 1},
+     "runtime_control": {"available": 1, "healthy": 1},
+     "config": {"available": 1, "healthy": 1},
+     "time": {"available": 1, "healthy": 1},
+     "tsdb_consolidation": {"available": 1, "healthy": 1}
+    },
+    "initialization_complete": true,
+    "cognitive_state": "work",
+    "timestamp": "2027-01-02T09:19:49.277217+00:00",
+    "warnings": [],
+    "degraded_mode": false,
+    "agent": {"folded": true, "reachable": true},
+    "agent_capabilities": ["agent:converse", "agent:defer", "agent:reason", "agent:remember", "agent:tools"],
+    "install": {
+     "agent_version": "3.2.0-stable",
+     "server_version": "0.7.13",
+     "client_version": "0.8.0",
+     "python_version": "3.12.3",
+     "python_executable": "/tmp/claude-0/s/463350642134/scratchpad/venv-agent/bin/python",
+     "upgrade_argv": ["/tmp/claude-0/s/463350642134/scratchpad/venv-agent/bin/python", "-m", "ciris_engine.cli", "upgrade"],
+     "upgrade_command": "/tmp/claude-0/s/463350642134/scratchpad/venv-agent/bin/python -m ciris_engine.cli upgrade"
+    }
+   },
+   "metadata": {"timestamp": "2027-01-02T09:19:49.290152+00:00", "request_id": null, "duration_ms": null}
+  }
+ }
+}

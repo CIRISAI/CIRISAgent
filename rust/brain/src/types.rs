@@ -259,7 +259,8 @@ data! {
 }
 
 plain! {
-    /// Why the brain does not act, or not think.
+    /// Why the brain does not act, or not think. A gate that cannot be read stands: an owner nobody can name is none, a stop that cannot be read is
+    /// one, and a halt says so itself.
     pub enum Hold {
         Starting,
         NoOwner,
@@ -275,8 +276,6 @@ plain! {
         PythonsHome,
         /// An act could not be written down.
         AuditBroken,
-        /// Whether something forbids it could not be read. Then it does.
-        CannotTell(String),
         Stopping,
     }
 }

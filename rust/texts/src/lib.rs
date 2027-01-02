@@ -16,6 +16,7 @@ pub mod line {
     include!(concat!(env!("OUT_DIR"), "/line.rs"));
 }
 
+pub use python::Key;
 use python::PYTHON;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::fmt;
@@ -241,6 +242,16 @@ pub fn fields(act: &str, lang: Lang) -> Option<&'static str> {
 pub fn ponder(depth: u32) -> &'static str {
     let deepest = PYTHON.ponder.len() as u32;
     &PYTHON.ponder[&depth.clamp(1, deepest).to_string()]
+}
+
+/// What is said at the end of a follow-up to an act of a thought `depth` deep: nothing at first, then that the task may be done.
+pub fn follow_up(depth: u32) -> Option<&'static str> {
+    PYTHON.follow_up.range(..=depth).next_back().map(|(_, text)| text.as_str())
+}
+
+/// What is taken for a key somebody typed, in the order it is looked for.
+pub fn keys() -> &'static [Key] {
+    &PYTHON.keys
 }
 
 /// An agent to begin with (`ciris_templates/<name>.yaml`), as JSON and in the order of the file.

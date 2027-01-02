@@ -4,14 +4,17 @@
 With --check it only compares, and fails when the code says something else by now. The Python brain stays the place where these are changed.
 """
 
+import ast
+import asyncio
 import importlib
 import inspect
 import json
 import re
 import sys
+import textwrap
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Callable, Dict
+from typing import Any, Callable, Dict, List
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "rust" / "texts" / "from_python.json"
@@ -29,6 +32,7 @@ MODULES = (
     "ciris_engine.logic.dma.tkaspdma",
     "ciris_engine.logic.formatters.context_enrichment",
     "ciris_engine.logic.adapters.base_observer",
+    "ciris_engine.logic.adapters.api.routes.agent",
     "ciris_engine.schemas.dma.results",
 )
 
@@ -45,12 +49,90 @@ def lines() -> Dict[str, str]:
         "FIELDS_HEADING": ActionInstructionGenerator().generate_action_instructions([]),
         "REJECT_THOUGHT_GUIDANCE": reject(None),
         **{f"IDMA_LINE_{outcome.upper()}": text for outcome, text in IDMA_LINE_BY_OUTCOME.items()},
+        **put_together(),
+        **refusals(),
     }
     for module in map(importlib.import_module, MODULES):
         for name, text in vars(module).items():
             if name.isupper() and isinstance(text, str) and said.setdefault(name.lstrip("_"), text) != text:
                 raise ValueError(f"two texts are called {name}")
     return dict(sorted(said.items()))
+
+
+def put_together() -> Dict[str, str]:
+    """Sentences a function builds. What it puts into them stands in braces: the function is given the braces."""
+    from instructor.v2.providers.openai.handlers import reask_md_json
+
+    from ciris_adapters.ciris_verify.service import CIRISVerifyService
+    from ciris_engine.logic.dma.action_selection.context_builder import ActionSelectionContextBuilder
+
+    class Depth(int):
+        def __str__(self) -> str:
+            return "{depth}"
+
+    async def no_licence() -> None:
+        return None
+
+    ponders: Callable[..., str] = ActionSelectionContextBuilder._build_ponder_context
+    disclose: Callable[..., Any] = CIRISVerifyService.get_mandatory_disclosure
+    builder = SimpleNamespace(_followed_a_ponder=lambda thought: True)
+    return {
+        "DISCLOSURE_WITHOUT_LICENCE": asyncio.run(disclose(SimpleNamespace(get_license_status=no_licence))).text,
+        "PONDER_NOTES": ponders(builder, SimpleNamespace(ponder_notes=["{note}"]), Depth(1)),
+        "PONDERED_BEFORE": ponders(builder, SimpleNamespace(ponder_notes=None), Depth(1)),
+        "CORRECT_YOUR_ANSWER": reask_md_json({"messages": []}, None, ValueError("{fault}"))["messages"][-1]["content"],
+    }
+
+
+def refusals() -> Dict[str, str]:
+    """What a caller reads whose message nobody takes."""
+    from ciris_engine.logic.adapters.api.routes.agent import _accord_halt_refusal
+    from ciris_engine.logic.utils.agent_conditions import REFUSAL_MESSAGES
+    from ciris_engine.schemas.runtime import node_ownership as owner
+
+    def halted(admitted: bool) -> str:
+        detail: Any = _accord_halt_refusal(SimpleNamespace(model_dump=lambda mode: {}), None, admitted).detail
+        return str(detail["message"])
+
+    def without_owner(reading: Any) -> str:
+        unowned: Any = owner.NodeOwnership.model_construct
+        routes = list(owner.UPGRADE_CLAIM_ROUTES)
+        pin, claim = "{claim_pin_file}", owner.CLAIM_ROUTE
+        found = unowned(
+            reading=reading, read_error=None, claim_pin_file=pin, claim_route=claim, upgrade_claim_routes=routes
+        )
+        return str(found.unclaimed_message())
+
+    return {
+        "HALTED_BEFORE": halted(admitted=False),
+        "HALTED_MEANWHILE": halted(admitted=True),
+        "NODE_UNOWNED": without_owner(SimpleNamespace(value="{reading}")),
+        "NODE_STARTING": without_owner(owner.NodeOwnershipReading.NODE_STARTING),
+        **{f"REFUSED_{kind.name}": text for kind, text in REFUSAL_MESSAGES.items()},
+    }
+
+
+def follow_up() -> Dict[str, str]:
+    """What a follow-up is told from some depth on, by that depth; the deepest that is reached counts."""
+    from ciris_engine.logic.infrastructure.handlers.base_handler import BaseActionHandler
+
+    source = textwrap.dedent(inspect.getsource(BaseActionHandler.complete_thought_and_create_followup))
+    told = {}
+    for found in ast.walk(ast.parse(source)):
+        if isinstance(found, ast.If) and ast.unparse(found.test).startswith("current_depth >= "):
+            (say,) = found.body
+            assert isinstance(say, ast.AugAssign), ast.unparse(say)
+            told[ast.unparse(found.test).removeprefix("current_depth >= ")] = str(ast.literal_eval(say.value))
+    assert len(told) == 2, told
+    return told
+
+
+def keys() -> List[Dict[str, str]]:
+    """What is taken for a key somebody typed: patterns as Python's `re` reads them with ASCII on, and what stands in the key's place."""
+    from ciris_engine.logic.secrets.in_chat import BUILT_IN_PATTERNS
+
+    assert all(pattern.enabled for pattern in BUILT_IN_PATTERNS)
+    return [{"pattern": p.pattern, "label": p.description} for p in BUILT_IN_PATTERNS]
 
 
 def schemas() -> Dict[str, str]:
@@ -108,6 +190,8 @@ def from_python() -> str:
         "schemas": schemas(),
         "fields": fields(),
         "ponder": ponder(),
+        "follow_up": follow_up(),
+        "keys": keys(),
         "marks": [*observer._OBSERVATION_MARKER_PATTERNS, *observer._AUTHORITY_TOKEN_PATTERNS],
         "headings": observer._FALLBACK_AUTHORITY_HEADERS,
         "heading_keys": observer.AUTHORITY_HEADER_KEYS,

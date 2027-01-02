@@ -25,6 +25,7 @@ engine.
 cut into the named parts it is made of, every answer, and the rows it wrote. From the same facts the Rust has to make the
 same parts. A part of more than 1,000 characters is kept as its length and SHA-256. To see what such a part should have
 been, cut the recording again with `--full` into a folder of your own and run the tests with `CIRIS_RECORDED` set to it.
+Each run also has `rows.json` and `face.json`: the rows as they lie in the Python's store, and its answers over HTTP.
 
 Where the Rust may differ stands in one file, `brain/tests/differences.json`, each with its reason and how long it lasts.
 Anything else that differs is a fault.

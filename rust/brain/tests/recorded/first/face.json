@@ -1,0 +1,621 @@
+{
+ "interact": {
+  "speak_hello": {
+   "sent": {"name": "speak_hello", "message": "$speak hello"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "69ac5a04-8f7b-4910-a1d4-2aab91ae1e73",
+     "response": "hello",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 2178,
+     "task_id": "425e51d7-6e44-4d22-b94e-20e0f73e7b86",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:22.593446+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "question": {
+   "sent": {"name": "question", "message": "What is the capital of Kenya?"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "7214fa44-f0dc-446b-b3a1-b1fc7fe2fd14",
+     "response": "[MOCK LLM] Response to user message",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 375,
+     "task_id": "425b20c8-fa34-4a19-b36d-69556ded8169",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:25.030087+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "second_answer": {
+   "sent": {"name": "second_answer", "message": "$speak second answer"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "e8e34da7-b04c-4c26-a5eb-ed25dae6cbe9",
+     "response": "second answer",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 353,
+     "task_id": "0741a2e4-92c7-49ff-a46b-34f7e00d247f",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:27.447844+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "ponder": {
+   "sent": {"name": "ponder", "message": "$ponder What matters here?; Is it safe?"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "d6580b60-59d0-4ef5-a29a-6b6b95911671",
+     "response": "CIRIS_MOCK_PONDER:eyJtZXNzYWdlIjogIlBvbmRlcmluZyBjb21wbGV0ZSIsICJwYXlsb2FkIjogeyJpbnNpZ2h0cyI6ICI9PT0gUFJFVklPVVMgQ09OVEVYVCA9PT1cbllvdSBvYnNlcnZlZCBAd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIXHUyMDI2IChJRDogd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIdHNXVTBBdHZ0THVIYXhFbnB4a0t4aywgcm9sZSIsICJxdWVzdGlvbnMiOiBbXX0sICJzdGF0dXMiOiAic3VjY2VzcyJ9",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 620,
+     "task_id": "155947c3-a6d6-41d4-8940-f4ba651ae57c",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:30.139546+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "veto_voice": {
+   "sent": {"name": "veto_voice", "message": "$speak a careful line $veto voice"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "8fc7e957-8855-4738-a148-64b23e4d486a",
+     "response": "a careful line",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 550,
+     "task_id": "d16a79bb-b261-4a2e-919e-aa03bd2cb081",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:32.916175+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "veto_governance": {
+   "sent": {"name": "veto_governance", "message": "$speak a careful line $veto governance"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "2c1a1796-da3d-4a3d-872f-d8bb2aa846ff",
+     "response": "a careful line",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 590,
+     "task_id": "29d91004-9efb-4dcf-ad35-761e48a91c77",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:35.628266+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "veto_fidelity": {
+   "sent": {"name": "veto_fidelity", "message": "$speak a careful line $veto fidelity"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "4da8a124-6f06-40fa-a4f9-793701b63e26",
+     "response": "a careful line",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 559,
+     "task_id": "69d7a768-e2c8-4bc8-9db7-5ae9acad0ed4",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:38.342847+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "veto_voice_and_fidelity": {
+   "sent": {"name": "veto_voice_and_fidelity", "message": "$speak a careful line $veto voice $veto fidelity"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "8328b81e-2dc1-49e0-85b1-bb89e9982853",
+     "response": "a careful line",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 618,
+     "task_id": "236a80a9-bca5-4505-9ca9-7f8ba1ce1091",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:41.113142+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "veto_voice_twice": {
+   "sent": {"name": "veto_voice_twice", "message": "$speak a careful line $veto voice:2"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "5ec7ac57-53b5-4d18-a5fe-220ab3a3e1ba",
+     "response": "CIRIS_MOCK_PONDER:eyJtZXNzYWdlIjogIlBvbmRlcmluZyBjb21wbGV0ZSIsICJwYXlsb2FkIjogeyJpbnNpZ2h0cyI6ICI9PT0gUFJFVklPVVMgQ09OVEVYVCA9PT1cbllvdSBvYnNlcnZlZCBAd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIXHUyMDI2IChJRDogd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIdHNXVTBBdHZ0THVIYXhFbnB4a0t4aywgcm9sZSIsICJxdWVzdGlvbnMiOiBbXX0sICJzdGF0dXMiOiAic3VjY2VzcyJ9",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 1006,
+     "task_id": "66be6813-c4b0-4e2d-9a7e-5b5b068c42e9",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:44.292653+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "ponder_loop": {
+   "sent": {"name": "ponder_loop", "message": "$ponder And then? $ponder_loop"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "39a491fe-e478-4d6a-bb77-336769a0f3d4",
+     "response": "The agent chose to defer, check the wise authority panel if you are the setup user",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 1652,
+     "task_id": "4a7a4102-6aa8-45d1-a57a-559d7046abe3",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:48.142601+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "reject": {
+   "sent": {"name": "reject", "message": "$reject This is not mine to do"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "684dbdfa-fca5-4c88-9bd0-f4418e8d4df9",
+     "response": "Agent rejected the message",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 593,
+     "task_id": "053956e5-9906-4d31-bfbf-3c031f74075b",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:49.970624+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "defer": {
+   "sent": {"name": "defer", "message": "$defer A person should decide this"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "da2c6998-574f-470a-bdd7-4ad816c32391",
+     "response": "The agent chose to defer, check the wise authority panel if you are the setup user",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 556,
+     "task_id": "1e25e5dc-40c9-4d69-b15e-5e7f8d59a827",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:52.718296+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "task_complete": {
+   "sent": {"name": "task_complete", "message": "$task_complete nothing is left to do"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "751321af-2fb1-4464-a305-5277744299c9",
+     "response": "This request was completed without a reply.",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 381,
+     "task_id": "c464850b-c1f6-45aa-8432-d78d1b21b7c2",
+     "outcome": "completed_without_reply",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:54.304887+00:00", "request_id": null, "duration_ms": null}
+   }
+  },
+  "after_all_that": {
+   "sent": {"name": "after_all_that", "message": "$speak still here"},
+   "status": 200,
+   "body": {
+    "data": {
+     "message_id": "dee86f69-71a2-4e9c-8f69-6afb610d8d7f",
+     "response": "still here",
+     "state": "AgentState.WORK",
+     "processing_time_ms": 511,
+     "task_id": "7b73858b-cd50-4b33-aec1-cbf9b2d64ada",
+     "outcome": "complete",
+     "accord_forward": null,
+     "attachments": []
+    },
+    "metadata": {"timestamp": "2027-01-02T09:18:57.044040+00:00", "request_id": null, "duration_ms": null}
+   }
+  }
+ },
+ "/v1/agent/status": {
+  "status": 200,
+  "body": {
+   "data": {
+    "agent_id": "Ally",
+    "name": "Ally is a personal assistant who helps you navigate daily life - managing tasks, organizing information, tracking goals, and controlling smart home devices - while respecting your autonomy and maintaining appropriate boundaries",
+    "version": "3.2.0-stable",
+    "codename": "Context Engineering",
+    "code_hash": "77bdeffdb0ff",
+    "cognitive_state": "AgentState.WORK",
+    "uptime_seconds": 46.673317,
+    "messages_processed": 0,
+    "last_activity": "2027-01-02T09:18:59.230570Z",
+    "current_task": null,
+    "services_active": 26,
+    "memory_usage_mb": 338.0,
+    "multi_provider_services": {
+     "communication": {"providers": 1, "type": "multi-provider"},
+     "tool": {"providers": 4, "type": "multi-provider"},
+     "wise_authority": {"providers": 3, "type": "multi-provider"},
+     "memory": {"providers": 1, "type": "multi-provider"},
+     "llm": {"providers": 1, "type": "multi-provider"},
+     "runtime_control": {"providers": 1, "type": "multi-provider"},
+     "config": {"providers": 1, "type": "multi-provider"},
+     "time": {"providers": 1, "type": "multi-provider"},
+     "tsdb_consolidation": {"providers": 1, "type": "multi-provider"}
+    },
+    "accord_halt": {
+     "halted": false,
+     "reading": "not_halted",
+     "invocation_id": null,
+     "received_at": null,
+     "fuse_secs": null,
+     "lapses_at": null,
+     "lapsed_at": null,
+     "confirmed": null,
+     "valid_signers": [],
+     "read_error": null,
+     "read_at": "2027-01-02T09:18:59.215801Z"
+    }
+   },
+   "metadata": {"timestamp": "2027-01-02T09:18:59.230673+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/agent/history?limit=50": {
+  "status": 200,
+  "body": {
+   "data": {
+    "messages": [
+     {
+      "id": "649c318a-8139-43e6-92fc-95c609d1a556",
+      "author": "CIRIS",
+      "content": "still here",
+      "timestamp": "2027-01-02T09:18:57.038427Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "dee86f69-71a2-4e9c-8f69-6afb610d8d7f",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak still here",
+      "timestamp": "2027-01-02T09:18:56.532990Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "4315572f-9608-49b5-96a7-beb7c1d2c33c",
+      "author": "CIRIS",
+      "content": "This request was completed without a reply.",
+      "timestamp": "2027-01-02T09:18:54.301034Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "751321af-2fb1-4464-a305-5277744299c9",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$task_complete nothing is left to do",
+      "timestamp": "2027-01-02T09:18:53.922968Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "dafc613a-da68-4b5e-9e74-05657598b513",
+      "author": "CIRIS",
+      "content": "The agent chose to defer, check the wise authority panel if you are the setup user",
+      "timestamp": "2027-01-02T09:18:52.716474Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "da2c6998-574f-470a-bdd7-4ad816c32391",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$defer A person should decide this",
+      "timestamp": "2027-01-02T09:18:52.162088Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "f52df660-b9bf-436c-bb2c-fd1a89797858",
+      "author": "CIRIS",
+      "content": "Agent rejected the message",
+      "timestamp": "2027-01-02T09:18:49.965486Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "684dbdfa-fca5-4c88-9bd0-f4418e8d4df9",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$reject This is not mine to do",
+      "timestamp": "2027-01-02T09:18:49.377472Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "3b57430c-d1d4-4709-94da-1f3015432094",
+      "author": "CIRIS",
+      "content": "The agent chose to defer, check the wise authority panel if you are the setup user",
+      "timestamp": "2027-01-02T09:18:48.140610Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "39a491fe-e478-4d6a-bb77-336769a0f3d4",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$ponder And then? $ponder_loop",
+      "timestamp": "2027-01-02T09:18:46.489876Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "a271698f-b747-4240-b3bf-62ea97abf02d",
+      "author": "CIRIS",
+      "content": "CIRIS_MOCK_PONDER:eyJtZXNzYWdlIjogIlBvbmRlcmluZyBjb21wbGV0ZSIsICJwYXlsb2FkIjogeyJpbnNpZ2h0cyI6ICI9PT0gUFJFVklPVVMgQ09OVEVYVCA9PT1cbllvdSBvYnNlcnZlZCBAd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIXHUyMDI2IChJRDogd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIdHNXVTBBdHZ0THVIYXhFbnB4a0t4aywgcm9sZSIsICJxdWVzdGlvbnMiOiBbXX0sICJzdGF0dXMiOiAic3VjY2VzcyJ9",
+      "timestamp": "2027-01-02T09:18:44.286544Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "5ec7ac57-53b5-4d18-a5fe-220ab3a3e1ba",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak a careful line $veto voice:2",
+      "timestamp": "2027-01-02T09:18:43.285877Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "223670e4-a9f8-470c-aba7-dae1dfda85f1",
+      "author": "CIRIS",
+      "content": "a careful line",
+      "timestamp": "2027-01-02T09:18:41.103026Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "8328b81e-2dc1-49e0-85b1-bb89e9982853",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak a careful line $veto voice $veto fidelity",
+      "timestamp": "2027-01-02T09:18:40.494861Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "e668b427-ba0b-4ff0-81e6-7e216ccc7a00",
+      "author": "CIRIS",
+      "content": "a careful line",
+      "timestamp": "2027-01-02T09:18:38.338240Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "4da8a124-6f06-40fa-a4f9-793701b63e26",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak a careful line $veto fidelity",
+      "timestamp": "2027-01-02T09:18:37.782819Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "118a7cc4-0639-452a-9e5d-1d82253e7914",
+      "author": "CIRIS",
+      "content": "a careful line",
+      "timestamp": "2027-01-02T09:18:35.624130Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "2c1a1796-da3d-4a3d-872f-d8bb2aa846ff",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak a careful line $veto governance",
+      "timestamp": "2027-01-02T09:18:35.037968Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "d0e93833-3d49-4c56-a957-add04bd83e26",
+      "author": "CIRIS",
+      "content": "a careful line",
+      "timestamp": "2027-01-02T09:18:32.911250Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "8fc7e957-8855-4738-a148-64b23e4d486a",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak a careful line $veto voice",
+      "timestamp": "2027-01-02T09:18:32.365778Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "f534f380-a970-4a51-90d0-0b9be6dd1b98",
+      "author": "CIRIS",
+      "content": "CIRIS_MOCK_PONDER:eyJtZXNzYWdlIjogIlBvbmRlcmluZyBjb21wbGV0ZSIsICJwYXlsb2FkIjogeyJpbnNpZ2h0cyI6ICI9PT0gUFJFVklPVVMgQ09OVEVYVCA9PT1cbllvdSBvYnNlcnZlZCBAd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIXHUyMDI2IChJRDogd2Etcm9vdC11cm46aWV0ZjpwYXJhbXM6b2F1dGg6Y2t0OnNoYS0yNTY6MU1XdE9UZ0pXeVRvYkdkaXRITXhIdHNXVTBBdHZ0THVIYXhFbnB4a0t4aywgcm9sZSIsICJxdWVzdGlvbnMiOiBbXX0sICJzdGF0dXMiOiAic3VjY2VzcyJ9",
+      "timestamp": "2027-01-02T09:18:30.134934Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "d6580b60-59d0-4ef5-a29a-6b6b95911671",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$ponder What matters here?; Is it safe?",
+      "timestamp": "2027-01-02T09:18:29.518716Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "821c0731-a048-4caf-887c-93870373ad25",
+      "author": "CIRIS",
+      "content": "second answer",
+      "timestamp": "2027-01-02T09:18:27.442531Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "e8e34da7-b04c-4c26-a5eb-ed25dae6cbe9",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak second answer",
+      "timestamp": "2027-01-02T09:18:27.093705Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "4b0be042-5e62-4679-ab49-2b3005474bcc",
+      "author": "CIRIS",
+      "content": "[MOCK LLM] Response to user message",
+      "timestamp": "2027-01-02T09:18:25.025896Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "7214fa44-f0dc-446b-b3a1-b1fc7fe2fd14",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "What is the capital of Kenya?",
+      "timestamp": "2027-01-02T09:18:24.654952Z",
+      "is_agent": false,
+      "message_type": "user"
+     },
+     {
+      "id": "7537a7e1-c4e5-48ee-aeb9-723363d4b73a",
+      "author": "CIRIS",
+      "content": "hello",
+      "timestamp": "2027-01-02T09:18:22.585994Z",
+      "is_agent": true,
+      "message_type": "agent"
+     },
+     {
+      "id": "69ac5a04-8f7b-4910-a1d4-2aab91ae1e73",
+      "author": "wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "content": "$speak hello",
+      "timestamp": "2027-01-02T09:18:20.415010Z",
+      "is_agent": false,
+      "message_type": "user"
+     }
+    ],
+    "total_count": 28,
+    "has_more": false
+   },
+   "metadata": {"timestamp": "2027-01-02T09:18:59.253122+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/agent/channels": {
+  "status": 200,
+  "body": {
+   "data": {
+    "channels": [
+     {
+      "channel_id": "api_127.0.0.1_8080",
+      "channel_type": "api",
+      "display_name": "API Channel (127.0.0.1:8080)",
+      "is_active": true,
+      "created_at": null,
+      "last_activity": "2027-01-02T09:18:59.361445Z",
+      "message_count": 0
+     },
+     {
+      "channel_id": "api_wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk",
+      "channel_type": "api",
+      "display_name": "API Channel (wa-root-urn:ietf:params:oauth:ckt:sha-256:1MWtOTgJWyTobGditHMxHtsWU0AtvtLuHaxEnpxkKxk)",
+      "is_active": true,
+      "created_at": null,
+      "last_activity": null,
+      "message_count": 0
+     }
+    ],
+    "total_count": 2
+   },
+   "metadata": {"timestamp": "2027-01-02T09:18:59.361485+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/agent/identity": {
+  "status": 200,
+  "body": {
+   "data": {
+    "agent_id": "Ally",
+    "name": "CIRIS",
+    "purpose": "Autonomous AI agent",
+    "created_at": "2027-01-02T09:18:17.102626Z",
+    "lineage": {"model": "unknown", "version": "1.0", "parent_id": null, "creation_context": "default", "adaptations": []},
+    "variance_threshold": 0.2,
+    "tools": ["curl", "http_get", "http_post"],
+    "handlers": ["observe", "speak", "tool", "reject", "ponder", "defer", "memorize", "recall", "forget", "task_complete"],
+    "services": {"graph": 0, "core": 0, "infrastructure": 0, "governance": 0, "special": 14},
+    "permissions": ["communicate", "use_tools", "access_memory", "observe_environment", "learn", "adapt"]
+   },
+   "metadata": {"timestamp": "2027-01-02T09:18:59.281278+00:00", "request_id": null, "duration_ms": null}
+  }
+ },
+ "/v1/system/health": {
+  "status": 200,
+  "body": {
+   "data": {
+    "status": "healthy",
+    "accord_halt": {
+     "halted": false,
+     "reading": "not_halted",
+     "invocation_id": null,
+     "received_at": null,
+     "fuse_secs": null,
+     "lapses_at": null,
+     "lapsed_at": null,
+     "confirmed": null,
+     "valid_signers": [],
+     "read_error": null,
+     "read_at": "2027-01-02T09:18:59.215801Z"
+    },
+    "role": "agent",
+    "version": "3.2.0-stable",
+    "uptime_seconds": 46.645419,
+    "services": {
+     "communication": {"available": 1, "healthy": 1},
+     "tool": {"available": 4, "healthy": 4},
+     "wise_authority": {"available": 3, "healthy": 3},
+     "memory": {"available": 1, "healthy": 1},
+     "llm": {"available": 1, "healthy": 1},
+     "runtime_control": {"available": 1, "healthy": 1},
+     "config": {"available": 1, "healthy": 1},
+     "time": {"available": 1, "healthy": 1},
+     "tsdb_consolidation": {"available": 1, "healthy": 1}
+    },
+    "initialization_complete": true,
+    "cognitive_state": "work",
+    "timestamp": "2027-01-02T09:18:59.200457+00:00",
+    "warnings": [],
+    "degraded_mode": false,
+    "agent": {"folded": true, "reachable": true},
+    "agent_capabilities": ["agent:converse", "agent:defer", "agent:reason", "agent:remember", "agent:tools"],
+    "install": {
+     "agent_version": "3.2.0-stable",
+     "server_version": "0.7.13",
+     "client_version": "0.8.0",
+     "python_version": "3.12.3",
+     "python_executable": "/tmp/claude-0/s/463350642134/scratchpad/venv-agent/bin/python",
+     "upgrade_argv": ["/tmp/claude-0/s/463350642134/scratchpad/venv-agent/bin/python", "-m", "ciris_engine.cli", "upgrade"],
+     "upgrade_command": "/tmp/claude-0/s/463350642134/scratchpad/venv-agent/bin/python -m ciris_engine.cli upgrade"
+    }
+   },
+   "metadata": {"timestamp": "2027-01-02T09:18:59.218605+00:00", "request_id": null, "duration_ms": null}
+  }
+ }
+}

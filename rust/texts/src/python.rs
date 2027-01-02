@@ -5,6 +5,15 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
+/// How a key looks that somebody typed, as Python's `re` reads it with its `ASCII` on: `\b`, `\s` and `(?i)` know Latin letters alone, so that
+/// "我的密钥是sk-..." has a key in it.
+#[derive(Deserialize)]
+pub struct Key {
+    pub pattern: String,
+    /// What stands in its place: `[API key, hidden]`.
+    pub label: String,
+}
+
 #[derive(Deserialize)]
 pub struct Python {
     /// The forms a model fills in, by name.
@@ -13,6 +22,10 @@ pub struct Python {
     pub fields: BTreeMap<String, String>,
     /// What a thought is told that follows a ponder, by its depth.
     pub ponder: BTreeMap<String, String>,
+    /// What a follow-up is told from some depth on, by that depth.
+    pub follow_up: BTreeMap<u32, String>,
+    /// What is taken for a key somebody typed, and what it is called.
+    pub keys: Vec<Key>,
     /// Patterns of the marks only the engine may set, as Python's `re` reads them.
     pub marks: Vec<String>,
     /// Headings of blocks that carry authority: in English, and where each language has them.

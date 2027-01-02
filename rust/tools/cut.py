@@ -7,6 +7,9 @@ RECORDING is a folder `record.py` has made; its name ends in the name of the run
 `--into` says otherwise. A text of more than 1,000 characters is kept as its length and SHA-256; `--full` keeps it whole, for looking at a difference
 (run the tests with CIRIS_RECORDED=DIR then).
 
+Beside them stands what the Python wrote itself: `<run>/rows.json`, by message, its task, thoughts, chat and audit entries as the store has them (an
+entry without its seal; a message that takes more than 24,000 characters is left out, and said so), and `<run>/face.json`, its answers over HTTP.
+
 What cannot be placed ends it: a value this tool takes to be always the same and is not, text in a prompt that belongs to no part, a reply without a
 question.
 """
@@ -21,6 +24,27 @@ from typing import Any, Iterator, Optional, cast
 HERE = Path(__file__).resolve().parent.parent / "brain" / "tests" / "recorded"
 Obj = dict[str, Any]
 LONG = 1000
+#: A message with more than this in the store shows nothing another one does not.
+MUCH = 24_000
+#: What `<run>/face.json` has besides the answers to the messages.
+FACE = (
+    "/v1/agent/status",
+    "/v1/agent/history?limit=50",
+    "/v1/agent/channels",
+    "/v1/agent/identity",
+    "/v1/system/health",
+)
+#: The seal of an audit entry and its place in the chain: of no use without the key.
+SEAL = {
+    "sequence_number",
+    "prev_hash",
+    "entry_hash",
+    "signature",
+    "signing_key_id",
+    "persist_row_hash",
+    "signature_verified",
+    "actor_id",
+}
 #: Kept whole at any length: other parts are made of these, or they are known to differ, and nobody can change a hash afterwards.
 WHOLE = {"sys:task", "action_record", "sys:system_snapshot", "system_snapshot", "slot:system_snapshot_context_str"}
 IDENTITY = (
@@ -227,6 +251,36 @@ class Cut:
         check(self.person is not None, f"{thought_id}: nobody is known")
         return {"at": at.group(1) if at else "", "counts": counts, "person": self.person}
 
+    # ------------------------------------------------------------------------------------------------ as the Python wrote it
+
+    def rows(self) -> Obj:
+        kept: Obj = {}
+        for name in self.names:
+            rows = read(self.recording / name / "rows.json")
+            chat = [c for c in rows["cirislens_service_correlations"] if self.said(c) is not None]
+            mine = {
+                "tasks": rows["cirislens_tasks"],
+                "thoughts": sorted(rows["cirislens_thoughts"], key=lambda t: t["created_at"]),
+                "chat": sorted(chat, key=lambda c: c["timestamp"]),
+                "audit": [
+                    {k: v for k, v in a.items() if k not in SEAL}
+                    for a in sorted(rows["cirislens_audit_log"], key=lambda a: a["sequence_number"])
+                ],
+            }
+            size = len(json.dumps(mine, ensure_ascii=False))
+            if size > MUCH and not self.full:
+                print(f"  the rows of {name} are left out: {size:,} characters")
+            else:
+                kept[name] = mine
+        return kept
+
+    def face(self) -> Obj:
+        said = read(self.recording / "face.json")
+        answers = {name: read(self.recording / name / "answer.json") for name in self.names}
+        return {"interact": {n: pick(a, ["sent", "status", "body"]) for n, a in answers.items()}} | pick(
+            said, list(FACE)
+        )
+
     # ------------------------------------------------------------------------------------------------ the questions
 
     def parts(self, call: Obj) -> Iterator[tuple[str, int, str]]:
@@ -409,6 +463,7 @@ def main() -> None:
     for recording in given.recordings:
         cut, run = Cut(recording, given.full), recording.name.rsplit("_", 1)[-1]
         files = {"start": cut.start()} | {f"{n:02d}_{name}": cut.message(name) for n, name in enumerate(cut.names, 1)}
+        files |= {"rows": cut.rows(), "face": cut.face()}
         (given.into / run).mkdir(parents=True, exist_ok=True)
         for old in (given.into / run).glob("*.json"):
             old.unlink()

@@ -12,8 +12,8 @@ PLAN: {"verbs": [..], "without": [adapters], "setup": {members of POST /v1/setup
 the message is worked on; null is its own answer, and `<<own>>` in a text stands for it.
 
 Kept in OUT: `plan.json`, `start/` (the store before the first message), and for each message `<name>/`: `answer.json` (HTTP), `asks.json` (each request
-to the model as it came, with its reply), `events.json` (the reasoning stream), `rows.json` (the rows that are new or changed). `cut.py` makes the
-files of the brain's tests from it.
+to the model as it came, with its reply), `events.json` (the reasoning stream), `rows.json` (the rows that are new or changed). Last `face.json`: what
+the agent says of itself over HTTP after all of them. `cut.py` makes the files of the brain's tests from it.
 """
 
 import argparse
@@ -33,6 +33,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 import httpx
 import yaml
+from cut import FACE
 
 AGENT = "http://127.0.0.1:8080"
 USER, PASSWORD = "ada", "a-long-test-password-1"
@@ -266,6 +267,11 @@ class Recording:
                 keep(self.out / "start" / "rows.json", changed({}, before))
                 for m in self.plan["messages"]:
                     before = await self.message(client, m, before)
+                said = {path: await client.get(path) for path in FACE}
+                keep(
+                    self.out / "face.json",
+                    {path: {"status": r.status_code, "body": r.json()} for path, r in said.items()},
+                )
                 ear.cancel()
         finally:
             agent.send_signal(signal.SIGTERM)

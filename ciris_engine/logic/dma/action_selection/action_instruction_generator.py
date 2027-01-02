@@ -7,7 +7,7 @@ registered action handlers and their parameter schemas.
 
 import json
 import logging
-from typing import Any, Dict, FrozenSet, List, Optional, Type
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Type
 
 from pydantic import BaseModel
 
@@ -28,6 +28,11 @@ from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
+
+#: Services registered as tool services that offer no tools, by name. Each is named once in a run: the tools are
+#: gathered for every thought, and the Verify service, which is registered so for its licence checks, was named in a
+#: warning every time (CIRISAgent#1511).
+_NAMED_AS_HAVING_NO_TOOLS: Set[str] = set()
 
 
 class ActionInstructionGenerator:
@@ -276,8 +281,12 @@ class ActionInstructionGenerator:
             await self._cache_from_tool_info_api(tool_service, service_name, all_tools)
         elif hasattr(tool_service, "get_available_tools"):
             await self._cache_from_available_tools_api(tool_service, service_name, all_tools)
-        else:
-            logger.warning(f"[TOOL_CACHE] {service_name}: No get_all_tool_info or get_available_tools method!")
+        elif service_name not in _NAMED_AS_HAVING_NO_TOOLS:
+            _NAMED_AS_HAVING_NO_TOOLS.add(service_name)
+            logger.warning(
+                f"[TOOL_CACHE] {service_name}: No get_all_tool_info or get_available_tools method! "
+                "It offers no tools. This is said once in a run."
+            )
 
     async def _cache_from_tool_info_api(self, tool_service: Any, service_name: str, all_tools: JSONDict) -> None:
         """Cache tools using the get_all_tool_info() API."""

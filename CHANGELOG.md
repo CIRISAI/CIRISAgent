@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A device the owner added can stop and resume the agent,** not only their first one (CIRISAgent#1571). It takes effect with the server that knows the owner's list of devices.
 - **The check of the whole audit trail reports a gap when an entry can't be read,** also when it is the last one.
 - **A connector to somebody's database says what happened** (CIRISAgent#1222). It is registered only when the database took the connection; before, the answer was "registered" whatever happened. A connection test that could not run is no longer shown as healthy. Deleting a connector or switching it off closes its connection, and a changed address is connected to. A password with an `@` or a `/` in it works.
+- **A deletion receipt that names another key is answered as an unknown key, not as a bad signature** (CIRISAgent#1220). Nothing is checked in that case, and a genuine receipt from before a key change reads this way. The answer has a `reason` now.
 
 ### Removed
 - **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.

@@ -83,6 +83,7 @@ class TestVerifyDeletionProof:
         assert data["data"]["deletion_id"] == "DEL-TEST-001"
         assert data["data"]["user_identifier"] == "test@example.com"
         assert "verified" in data["data"]["message"].lower()
+        assert data["data"]["reason"] is None
 
     def test_verify_tampered_proof(self, client, valid_deletion_proof):
         """Test that tampered proof is rejected."""
@@ -97,6 +98,7 @@ class TestVerifyDeletionProof:
         data = response.json()
         assert data["success"] is False
         assert data["data"]["valid"] is False
+        assert data["data"]["reason"] == "invalid_signature"  # it was checked under this node's key and does not hold
 
     def test_verify_invalid_signature(self, client, valid_deletion_proof):
         """Test that invalid signature is rejected."""
@@ -314,7 +316,12 @@ class TestVerificationIntegration:
             }
         )
         response = client.post("/v1/verification/deletion", json={"deletion_proof": forged.model_dump()})
-        assert response.json()["data"]["valid"] is False
+        data = response.json()["data"]
+        assert data["valid"] is False
+        # Nothing was checked, and the answer says so: a genuine proof from before this node's key changed names
+        # another key as well, and must not read as a bad signature (CIRISAgent#1220).
+        assert data["reason"] == "unknown_key"
+        assert data["message"].startswith("Unknown key") and "Invalid signature" not in data["message"]
 
 
 class TestVerificationErrorHandling:
@@ -384,3 +391,4 @@ class TestOneCompositeSignature:
         named = valid_deletion_proof.model_copy(update={"signature_alg": "Ed25519"})
         response = client.post("/v1/verification/deletion", json={"deletion_proof": named.model_dump()})
         assert response.json()["data"]["valid"] is False
+        assert response.json()["data"]["reason"] == "unsupported_algorithm"

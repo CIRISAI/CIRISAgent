@@ -15,6 +15,7 @@ import textwrap
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "rust" / "texts" / "from_python.json"
@@ -31,6 +32,7 @@ MODULES = (
     "ciris_engine.logic.dma.idma",
     "ciris_engine.logic.dma.tkaspdma",
     "ciris_engine.logic.formatters.context_enrichment",
+    "ciris_engine.logic.infrastructure.handlers.action_record",
     "ciris_engine.logic.adapters.base_observer",
     "ciris_engine.logic.adapters.api.routes.agent",
     "ciris_engine.schemas.dma.results",
@@ -51,6 +53,7 @@ def lines() -> Dict[str, str]:
         **{f"IDMA_LINE_{outcome.upper()}": text for outcome, text in IDMA_LINE_BY_OUTCOME.items()},
         **put_together(),
         **refusals(),
+        **shown(),
     }
     for module in map(importlib.import_module, MODULES):
         for name, text in vars(module).items():
@@ -109,6 +112,49 @@ def refusals() -> Dict[str, str]:
         "NODE_UNOWNED": without_owner(SimpleNamespace(value="{reading}")),
         "NODE_STARTING": without_owner(owner.NodeOwnershipReading.NODE_STARTING),
         **{f"REFUSED_{kind.name}": text for kind, text in REFUSAL_MESSAGES.items()},
+    }
+
+
+def shown() -> Dict[str, str]:
+    """What a prompt says of the moment, of what ran, and what it takes out of a message."""
+    from ciris_engine.logic.conscience import shard_prompts as shards
+    from ciris_engine.logic.formatters import system_snapshot
+    from ciris_engine.logic.formatters.verified_sender import UNVERIFIED_SENDER
+    from ciris_engine.logic.infrastructure.handlers.action_record import last_action_line
+    from ciris_engine.schemas.runtime.enums import ThoughtStatus
+    from ciris_engine.schemas.services import attestation
+
+    def slots(text: str, **values: str) -> str:
+        for name, value in values.items():
+            assert text.count(value) == 1, text
+            text = text.replace(value, f"{{{name}}}")
+        return text
+
+    def checked(held: bool) -> str:
+        names = ("binary_ok", "env_ok", "registry_ok", "file_integrity_ok", "audit_ok")
+        found: Any = {"loaded": True, "key_status": "none", "attestation_status": "verified", "max_level": 3}
+        result = attestation.AttestationResult(**found | dict.fromkeys(names, held))
+        line = attestation.VerifyAttestationContext.from_attestation_result(result).attestation_summary
+        return slots(str(line), level="3")
+
+    def ran(verb: str) -> Any:
+        act = SimpleNamespace(action_type=verb, action_params={})
+        return SimpleNamespace(final_action=act, status=ThoughtStatus.COMPLETED, updated_at=None)
+
+    moment = "2027-01-02T09:18:21+00:00"
+    with patch.object(system_snapshot, "get_user_location", lambda: SimpleNamespace(timezone="UTC")):
+        lives = system_snapshot._where_the_person_lives(moment)
+    return {
+        "ALL_CHECKS_HELD": checked(True),
+        "NO_CHECK_HELD": checked(False),
+        "WHERE_THE_PERSON_LIVES": slots(lives, zone="UTC", day="Saturday", time=moment),
+        "LAST_ACT_BESIDES_PONDER": slots(
+            last_action_line([ran("speak"), ran("ponder")]).removeprefix("PONDER: done"), entry="SPEAK: done"
+        ),
+        "UNVERIFIED": UNVERIFIED_SENDER.source,
+        "OBSERVER_TASK_LINE": shards._OBSERVER_TASK_LINE.pattern,
+        # Rust's patterns cannot look ahead: the bracket behind a role is taken along and put back.
+        "OBSERVED_ROLE": shards._OBSERVED_ROLE.pattern.replace(r"(?=\))", r"(\))"),
     }
 
 

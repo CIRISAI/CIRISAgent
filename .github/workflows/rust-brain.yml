@@ -17,16 +17,19 @@ on:
       - 'ciris_engine/logic/adapters/base_observer.py'
       - 'ciris_engine/logic/buses/prohibitions.py'
       - 'ciris_engine/logic/conscience/**'
+      - 'ciris_engine/logic/context/**'
       - 'ciris_engine/logic/dma/**'
       - 'ciris_engine/logic/formatters/**'
       - 'ciris_engine/logic/handlers/control/ponder_handler.py'
+      - 'ciris_engine/logic/infrastructure/handlers/action_record.py'
       - 'ciris_engine/logic/prompt_assembly/**'
       - 'ciris_engine/logic/runtime/component_builder.py'
+      - 'ciris_engine/logic/runtime/identity_manager.py'
       - 'ciris_engine/logic/utils/constants.py'
       - 'ciris_engine/logic/utils/localization.py'
-      - 'ciris_engine/schemas/conscience/**'
-      - 'ciris_engine/schemas/dma/**'
-      - 'ciris_engine/schemas/resources/**'
+      - 'ciris_engine/logic/utils/profile_loader.py'
+      - 'ciris_engine/logic/utils/research_overrides.py'
+      - 'ciris_engine/schemas/**'
   workflow_dispatch:
 
 permissions:

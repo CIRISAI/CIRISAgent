@@ -60,8 +60,9 @@ data! {
         pub counts: Counts,
         pub person: Option<Profile>,
         pub asks: Vec<AskSeen>,
-        /// What became of the thought.
+        /// What became of the thought, and when. The record of a task says when each act was done.
         pub status: ThoughtStatus,
+        pub ended: At,
         pub end: Option<End>,
     }
     /// One question for one form, with every answer it got. Questions of the same words are one.
@@ -175,7 +176,7 @@ impl Message {
     #[must_use]
     pub fn ended(&self, n: usize) -> Thought {
         let seen = &self.thoughts[n];
-        Thought { status: seen.status, end: seen.end.clone(), ..seen.thought.clone() }
+        Thought { status: seen.status, updated_at: seen.ended, end: seen.end.clone(), ..seen.thought.clone() }
     }
     /// What a model answered during this message, by form and in order: what [`PlayedDoor`] plays.
     #[must_use]
@@ -397,7 +398,8 @@ impl Store for MemoryStore {
             total_tasks: m.tasks.len() as u64,
             pending_thoughts: m.thoughts.iter().filter(|t| matches!(t.status, ThoughtStatus::Pending | ThoughtStatus::Processing)).count()
                 as u64,
-            total_thoughts: m.thoughts.len() as u64,
+            // As the Python counts them (`queue_status.py:get_queue_status`).
+            total_thoughts: m.thoughts.iter().filter(|t| t.status != ThoughtStatus::Deferred).count() as u64,
         }))
     }
     async fn say(&self, message: &ChatMessage) -> Kept {
@@ -538,6 +540,9 @@ pub async fn store_rules(store: &dyn Store) {
     let after = store.counts().await.expect("counts");
     assert_eq!((after.total_tasks - before.total_tasks, after.total_thoughts - before.total_thoughts), (2, 3));
     assert_eq!((after.pending_tasks, after.pending_thoughts), (before.pending_tasks, before.pending_thoughts));
+    assert_eq!(store.new_thought(&thought("rule-4", "rule-b", 7)).await, Ok(()));
+    assert_eq!(store.move_thought("rule-4", &[ThoughtStatus::Pending], ThoughtStatus::Deferred, None).await, Ok(()));
+    assert_eq!(store.counts().await, Ok(after), "a thought that was deferred is not counted");
 
     // The chat: the newest first, each channel by itself, and whether there is more.
     let person = Speaker::Person { person: message.person.clone(), message_id: Uuid::from_u128(1) };

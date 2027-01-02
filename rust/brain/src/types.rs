@@ -246,15 +246,34 @@ data! {
         pub identity: String,
         pub approval: String,
         pub snapshot: String,
+        /// Empty when the task is nobody's.
         pub people: String,
+        /// When nobody was verified it says just that. IRIS-G is shown it then, the evaluators and the drafter are not.
         pub sender: String,
+        /// Empty when they have chosen none.
         pub sender_name: String,
         pub sender_end: String,
         pub task: String,
+        /// What IRIS-F and IRIS-G are shown of it. Whether there is one says [`crate::blocks::asked`], and not this text: where there is none it is the
+        /// word `unknown`, which a person may also have written.
         pub request: String,
         pub progress: String,
         pub record: String,
+        /// Stands on a line of its own before `record` in IRIS-F and IRIS-G. Empty when no message began the task.
         pub received: String,
+    }
+}
+
+impl Action {
+    #[must_use]
+    pub fn verb(&self) -> Verb {
+        match self {
+            Action::Speak { .. } => Verb::Speak,
+            Action::Ponder { .. } => Verb::Ponder,
+            Action::Reject { .. } => Verb::Reject,
+            Action::Defer { .. } => Verb::Defer,
+            Action::TaskComplete { .. } => Verb::TaskComplete,
+        }
     }
 }
 

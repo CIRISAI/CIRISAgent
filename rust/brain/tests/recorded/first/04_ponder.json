@@ -483,6 +483,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:29.765315Z",
    "end": {
     "did": {
      "action": {"verb": "ponder", "with": {"questions": ["What matters here?", "Is it safe?"]}},
@@ -1253,6 +1254,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:30.136606Z",
    "end": {
     "did": {
      "action": {
@@ -1807,6 +1809,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:30.430016Z",
    "end": {
     "did": {
      "action": {

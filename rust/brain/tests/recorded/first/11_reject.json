@@ -483,6 +483,7 @@
     }
    ],
    "status": "failed",
+   "ended": "2027-01-02T09:18:49.967197Z",
    "end": {
     "did": {
      "action": {"verb": "reject", "with": {"create_filter": false, "reason": "This is not mine to do"}},

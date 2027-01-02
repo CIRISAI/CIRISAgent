@@ -12,7 +12,7 @@ right.
 |---|---|
 | `texts/` | Every text the agent is told and says: prompts, ethics texts, guides, strings, in 29 languages. They are compiled in from `../ciris_engine`, so there is one copy of each. Also what Python's own text functions do with them, and the guard against a message that is written like one of the engine's own blocks. |
 | `brain/` | The brain itself. It knows the world through four traits: `Door` (the node's adapters, `ciris-units`), `Store`, `Node` and `Clock`. So it is built and tested without the node, and `tests/border.rs` keeps it that way. Most of its files are still stubs: simple bodies for the tests, `todo!()` in a program. |
-| `tools/` | Python programs that read or run the Python brain. `from_python.py` writes `texts/from_python.json`: what the agent is told that stands in Python code alone. `unicode_table.py` writes `texts/src/unicode.rs`. Both have `--check`. `as_python.py` is asked by the tests. `record.py` runs the real Python agent on the messages of a plan (`plans/`), and `cut.py` makes the files of `brain/tests/recorded` from what it did. |
+| `tools/` | Python programs that read or run the Python brain. `from_python.py` writes `texts/from_python.json`: what the agent is told that stands in Python code alone. `unicode_table.py` writes `texts/src/unicode.rs`. Both have `--check`. `as_python.py` and `scene.py` are asked by the tests. `record.py` runs the real Python agent on the messages of a plan (`plans/`), and `cut.py` makes the files of `brain/tests/recorded` from what it did. |
 
 ## How it is held to the Python
 
@@ -26,6 +26,11 @@ cut into the named parts it is made of, every answer, and the rows it wrote. Fro
 same parts. A part of more than 1,000 characters is kept as its length and SHA-256. To see what such a part should have
 been, cut the recording again with `--full` into a folder of your own and run the tests with `CIRIS_RECORDED` set to it.
 Each run also has `rows.json` and `face.json`: the rows as they lie in the Python's store, and its answers over HTTP.
+
+What no message of a recording brings about is asked of the Python on the spot. `brain/tests/scene.rs` starts
+`tools/scene.py`, which changes one thing at a time in a recorded scene, lets the Python's own functions make the blocks
+of it, and sends both. It does the same for the people the agent meets, the language it chooses, and the agent each
+template makes.
 
 Where the Rust may differ stands in one file, `brain/tests/differences.json`, each with its reason and how long it lasts.
 Anything else that differs is a fault.

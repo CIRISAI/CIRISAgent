@@ -541,6 +541,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:54.285082Z",
    "end": {
     "did": {
      "action": {"verb": "task_complete", "with": {"completion_reason": "[MOCK LLM] Task completed via context command"}},

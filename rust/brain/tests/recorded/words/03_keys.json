@@ -756,6 +756,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:27.323913Z",
    "end": {
     "did": {
      "action": {"verb": "speak", "with": {"content": "my key is {SECRET:268b0267-653b-46c2-82c4-bc2526a80b43:API key} and the password: hunter2hunter2"}},
@@ -1303,6 +1304,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:27.563326Z",
    "end": {
     "did": {
      "action": {

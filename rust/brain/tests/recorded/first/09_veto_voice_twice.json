@@ -1215,6 +1215,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:43.892636Z",
    "end": {
     "did": {
      "action": {
@@ -2037,6 +2038,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:44.288807Z",
    "end": {
     "did": {
      "action": {
@@ -2634,6 +2636,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:44.581686Z",
    "end": {
     "did": {
      "action": {

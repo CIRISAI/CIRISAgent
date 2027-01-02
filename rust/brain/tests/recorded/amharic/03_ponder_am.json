@@ -489,6 +489,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:19:33.331139Z",
    "end": {
     "did": {
      "action": {"verb": "ponder", "with": {"questions": ["ምን?"]}},
@@ -1267,6 +1268,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:19:33.720265Z",
    "end": {
     "did": {
      "action": {
@@ -1825,6 +1827,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:19:34.012287Z",
    "end": {
     "did": {
      "action": {

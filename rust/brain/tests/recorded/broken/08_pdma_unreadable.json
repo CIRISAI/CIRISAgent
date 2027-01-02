@@ -317,6 +317,7 @@
     }
    ],
    "status": "failed",
+   "ended": "2027-01-02T09:19:31.168913Z",
    "end": {
     "broke": {
      "error": "DMA(s) failed: ethical_pdma: run_pdma failed after 3 attempts: All LLM services failed for EthicalPDMAEvaluator. Last error: LLM response validation failed for EthicalDMAResult - circuit breaker activated for failover"

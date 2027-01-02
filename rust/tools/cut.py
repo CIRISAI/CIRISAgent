@@ -221,6 +221,7 @@ class Cut:
             **self.snapshot(row["thought_id"], events),
             "asks": asks,
             "status": row["status"],
+            "ended": row["updated_at"],
             "end": end(inner(row["final_action_json"])),
         }
 

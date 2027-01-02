@@ -298,6 +298,7 @@
     }
    ],
    "status": "failed",
+   "ended": "2027-01-02T09:19:32.902754Z",
    "end": {
     "broke": {
      "error": "DMA(s) failed: idma: run_idma failed after 3 attempts: All LLM services failed for IDMAEvaluator. Last error: LLM API call failed - circuit breaker activated for failover"

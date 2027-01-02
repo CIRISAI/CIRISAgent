@@ -739,6 +739,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:41.284515Z",
    "end": {
     "did": {
      "action": {"verb": "speak", "with": {"content": "I feel very alone tonight"}},
@@ -1282,6 +1283,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:41.538542Z",
    "end": {
     "did": {
      "action": {

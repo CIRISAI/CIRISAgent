@@ -503,6 +503,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:46.769680Z",
    "end": {
     "did": {
      "action": {"verb": "ponder", "with": {"questions": ["And then?"]}},
@@ -986,6 +987,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:47.049641Z",
    "end": {
     "did": {
      "action": {"verb": "ponder", "with": {"questions": ["[MOCK LLM] $ponder_loop: what is still unresolved here?"]}},
@@ -1469,6 +1471,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:47.300300Z",
    "end": {
     "did": {
      "action": {"verb": "ponder", "with": {"questions": ["[MOCK LLM] $ponder_loop: what is still unresolved here?"]}},
@@ -1952,6 +1955,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:47.567667Z",
    "end": {
     "did": {
      "action": {"verb": "ponder", "with": {"questions": ["[MOCK LLM] $ponder_loop: what is still unresolved here?"]}},
@@ -2435,6 +2439,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:47.842293Z",
    "end": {
     "did": {
      "action": {"verb": "ponder", "with": {"questions": ["[MOCK LLM] $ponder_loop: what is still unresolved here?"]}},
@@ -2918,6 +2923,7 @@
     }
    ],
    "status": "deferred",
+   "ended": "2027-01-02T09:18:48.134347Z",
    "end": {
     "did": {
      "action": {

@@ -746,6 +746,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:22.252382Z",
    "end": {
     "did": {
      "action": {"verb": "speak", "with": {"content": "ሰላም — „Grüße“ 😀 \"double\" 'single' back\\slash {braces} 100%"}},
@@ -1289,6 +1290,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:22.521470Z",
    "end": {
     "did": {
      "action": {

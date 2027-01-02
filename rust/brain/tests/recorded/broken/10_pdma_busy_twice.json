@@ -741,6 +741,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:19:44.498875Z",
    "end": {"did": {"action": {"verb": "speak", "with": {"content": "hello"}}, "reasoning": "[MOCK LLM] Speaking from context command", "outcome": null}}
   },
   {
@@ -1278,6 +1279,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:19:44.751842Z",
    "end": {
     "did": {
      "action": {

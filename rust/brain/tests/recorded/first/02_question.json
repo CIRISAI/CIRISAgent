@@ -741,6 +741,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:25.027399Z",
    "end": {
     "did": {
      "action": {"verb": "speak", "with": {"content": "[MOCK LLM] Response to user message"}},
@@ -1284,6 +1285,7 @@
     }
    ],
    "status": "completed",
+   "ended": "2027-01-02T09:18:25.280810Z",
    "end": {
     "did": {
      "action": {

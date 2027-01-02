@@ -484,6 +484,15 @@ def pytest_runtest_setup(item):  # noqa: ARG001
 
 
 @pytest.fixture(autouse=True)
+def _a_finished_setup_stays_in_the_test(monkeypatch):
+    """That a setup has finished is one flag for the whole process (CIRISAgent#1195): left set, it would keep
+    CIRIS_FORCE_FIRST_RUN from forcing a first run in every later test of the worker."""
+    from ciris_engine.logic.setup import first_run
+
+    monkeypatch.setattr(first_run, "_FORCED_FIRST_RUN_OVER", False)
+
+
+@pytest.fixture(autouse=True)
 def _a_shutdown_request_stays_in_the_test():
     """A shutdown request is one flag for the whole process. A test that asks for one and does not clear it makes every
     later test in its worker read "shutdown requested". 3.1.0's release run failed on that: a paused processor rightly

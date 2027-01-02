@@ -15,6 +15,14 @@ logger = logging.getLogger(__name__)
 #: Whether the first-run reasoning has already been logged at INFO once.
 #: The decision cannot change without a restart, so repeating it is noise.
 _FIRST_RUN_LOGGED = False
+#: A setup finished in this process, so CIRIS_FORCE_FIRST_RUN no longer forces one. The next start forces it again.
+_FORCED_FIRST_RUN_OVER = False
+
+
+def forced_first_run_is_over() -> None:
+    """A setup has finished: for the rest of this process CIRIS_FORCE_FIRST_RUN forces nothing."""
+    global _FORCED_FIRST_RUN_OVER
+    _FORCED_FIRST_RUN_OVER = True
 
 
 def _mark_first_run_logged() -> None:
@@ -175,9 +183,11 @@ def is_first_run() -> bool:
     logger.log(_lvl, f"Running in {'DEVELOPMENT' if dev_mode else 'INSTALLED'} mode (git repo: {dev_mode})")
 
     # FORCE first-run mode for testing (e.g., QA runner setup tests)
+    # It holds until a setup has finished in this process (CIRISAgent#1195): read on every call without that end, it
+    # answered "first run" after the setup too, and a client following the answer opened the wizard again.
     force_first_run = os.environ.get("CIRIS_FORCE_FIRST_RUN")
     logger.log(_lvl, f"CIRIS_FORCE_FIRST_RUN env var: {force_first_run}")
-    if force_first_run:
+    if force_first_run and not _FORCED_FIRST_RUN_OVER:
         logger.info("CIRIS_FORCE_FIRST_RUN is set - forcing first-run mode")
         return True
 

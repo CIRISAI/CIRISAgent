@@ -1289,6 +1289,11 @@ async def complete_setup(
         if setup.system_admin_password:
             next_steps += " Both user passwords have been configured."
 
+        # A forced first run ends with the setup it forced (CIRISAgent#1195).
+        from ciris_engine.logic.setup.first_run import forced_first_run_is_over
+
+        forced_first_run_is_over()
+
         return SuccessResponse(
             data=SetupCompleteResponse(
                 message=message,

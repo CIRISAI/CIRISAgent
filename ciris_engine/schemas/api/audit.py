@@ -94,6 +94,14 @@ class AuditEntriesResponse(BaseModel):
     offset: int = Field(0, description="Results offset")
     limit: int = Field(100, description="Results limit")
     integrity_checked: bool = Field(True, description=_CHECKED)
+    cohort_scoped: bool = Field(
+        False,
+        description=(
+            "Whether this list was narrowed to one circle. It is not, and the route takes no such filter: the trail "
+            "is the assistant's own record of what it did, one list. A page that shows it under several circles "
+            "shows the same list each time (CIRISAgent#1205)"
+        ),
+    )
 
 
 class AuditExportResponse(BaseModel):

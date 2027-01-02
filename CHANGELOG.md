@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A tool that fails for an ordinary reason,** such as a page that doesn't exist, is a warning in the log and no longer an error among the incidents.
 - **The list of languages has 29 entries,** not 59.
 - **The errors of a run are counted** on the telemetry page. The count was always 0 (part of CIRISAgent#1511).
-- **The public statistics answer again** (`/v1/transparency/feed`; they failed on every call, CIRISAgent#1415). They are counted from the audit trail and report only what it records: what the assistant did, by kind. The figures that had no source (uptime, answer time, the reason of a deferral) are gone.
+- **The public statistics answer again** (`/v1/transparency/feed`; they failed on every call, CIRISAgent#1415). They are counted from the audit trail and report only what it records: what the assistant did, by kind, without what a gate refused or what failed. The figures that had no source (uptime, answer time, the reason of a deferral) are gone.
+- **When a Wise Authority says no, the person who asked hears it** (CIRISAgent#1549). Before, the question was closed and nothing followed. What the Wise Authority wrote with a "modify" reaches the assistant as well (CIRISAgent#1206). Neither approves anything: the assistant gets a task to pass the answer on, with no more rights than any other task.
+- **The Wise Authority page counts an approved deferral once,** not twice.
 - **A setup forced for a test ends when it is finished** (CIRISAgent#1195).
 
 ### Removed

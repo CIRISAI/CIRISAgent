@@ -97,6 +97,31 @@ async def test_every_entry_is_there_once_with_who_did_what(service: GraphAuditSe
 
 
 @pytest.mark.asyncio
+async def test_a_tool_is_one_row_with_its_plain_name(service: GraphAuditService, ask: Any) -> None:
+    """CIRISClient#753: "turn on the lamp" on 3.1.4 showed two rows, "Unknown Tool" and one whose name had the
+    quotation marks of its JSON around it. The app draws a tool's row from `tool_name` and `tool_adapter`."""
+    from ciris_engine.logic.infrastructure.handlers.shared_helpers import extract_audit_parameters
+    from ciris_engine.schemas.actions.parameters import ToolParams
+
+    lamp = ToolParams(name="ha_device_control", parameters={"entity_id": "light.living_room", "action": "turn_on"})
+    about = AuditActionContext(
+        thought_id="th1",
+        task_id="ta1",
+        handler_name="ToolHandler",
+        parameters=extract_audit_parameters(HandlerActionType.TOOL, lamp),
+    )
+    done = await service.log_action(HandlerActionType.TOOL, about, outcome="success")
+
+    found = await ask()
+    assert [entry.id for entry in found.entries] == [done.entry_id]
+    row = found.entries[0]
+    assert (row.action, row.context.outcome) == ("tool", "success")
+    assert row.context.metadata["tool_name"] == "ha_device_control"
+    assert row.context.metadata["tool_adapter"] == "home_assistant"
+    assert json.loads(row.context.metadata["tool_parameters"]) == lamp.parameters
+
+
+@pytest.mark.asyncio
 async def test_an_event_by_its_plain_payload(service: GraphAuditService, ask: Any) -> None:
     await service.log_event("agent_configured", EventPayload(action="configure", user_id="u1", service_name="setup"))
     (entry,) = (await ask()).entries

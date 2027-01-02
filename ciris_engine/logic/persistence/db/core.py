@@ -157,10 +157,17 @@ OPENED_BY_A_NEWER_VERSION = (
 )
 
 
+#: What Persist says of a store that a newer version wrote. Up to 63.x the words of its migration tool ("migration
+#: V318__... is missing from the filesystem"); from 64.0.0 on its own sentence, which a test of Persist's holds in place.
+_A_NEWER_VERSION_WROTE_IT = re.compile(
+    r"migration V\d+__\w+ is missing from the filesystem|a newer version wrote this store"
+)
+
+
 def _written_by_a_newer_version(error: Exception) -> bool:
-    """The store holds a step this version doesn't have. Persist says it in the words of its tool ("migration V318__... is
-    missing from the filesystem"), which nobody who went back to an older CIRIS can make anything of."""
-    return re.search(r"migration V\d+__\w+ is missing from the filesystem", str(error)) is not None
+    """The store was written by a newer version. Persist's own words for it are nothing that somebody who went back to
+    an older CIRIS can make anything of."""
+    return _A_NEWER_VERSION_WROTE_IT.search(str(error)) is not None
 
 
 def _persist_dsn(db_path: str) -> str:

@@ -14,7 +14,7 @@ publish = false
 [workspace.dependencies]
 # What a brain and its node say to each other about a call to a service outside. It is the node's crate, taken from the node's branch by commit
 # until that is released. The program that holds both has to take the node from the same commit, or the types are two.
-ciris-units = { git = "https://github.com/CIRISAI/CIRISServer", rev = "ea334d121ba1ee79ff4f45a2379f962ca9d9677f" }
+ciris-units = { git = "https://github.com/CIRISAI/CIRISServer", rev = "ea5720585629489384d9cd6f5fe8c2860083bdab" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

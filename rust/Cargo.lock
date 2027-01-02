@@ -400,7 +400,7 @@ dependencies = [
 [[package]]
 name = "ciris-units"
 version = "0.1.0"
-source = "git+https://github.com/CIRISAI/CIRISServer?rev=ea334d121ba1ee79ff4f45a2379f962ca9d9677f#ea334d121ba1ee79ff4f45a2379f962ca9d9677f"
+source = "git+https://github.com/CIRISAI/CIRISServer?rev=ea5720585629489384d9cd6f5fe8c2860083bdab#ea5720585629489384d9cd6f5fe8c2860083bdab"
 dependencies = [
  "async-trait",
  "ciris-verify-core",

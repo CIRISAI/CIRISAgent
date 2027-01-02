@@ -43,7 +43,7 @@ from ciris_engine.schemas.services.authority.deferral_rows import (
     DeferralRowView,
 )
 from ciris_engine.schemas.services.authority.wise_authority import PendingDeferral
-from ciris_engine.schemas.services.authority_core import DeferralResponse
+from ciris_engine.schemas.services.authority_core import DeferralResponse, resolution_without_a_reason
 
 from ..constants import ERROR_WISE_AUTHORITY_SERVICE_NOT_AVAILABLE
 from ..dependencies.auth import AuthContext, require_authority, require_observer
@@ -644,7 +644,7 @@ async def resolve_deferral(
         signed_at = datetime.now(timezone.utc).isoformat()
         deferral_response = DeferralResponse(
             approved=approved,
-            reason=resolve_request.guidance or f"Resolved by {auth.user_id}",
+            reason=resolve_request.guidance or resolution_without_a_reason(auth.user_id),
             modified_time=None,
             wa_id=auth.user_id,
             signature="",

@@ -24,8 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A tool that fails for an ordinary reason,** such as a page that doesn't exist, is a warning in the log and no longer an error among the incidents.
 - **The list of languages has 29 entries,** not 59.
 - **The errors of a run are counted** on the telemetry page. The count was always 0 (part of CIRISAgent#1511).
+- **The public statistics answer again** (`/v1/transparency/feed`; they failed on every call, CIRISAgent#1415). They are counted from the audit trail and report only what it records: what the assistant did, by kind. The figures that had no source (uptime, answer time, the reason of a deferral) are gone.
+- **A setup forced for a test ends when it is finished** (CIRISAgent#1195).
 
 ### Removed
+- **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.
 - **The tool that reset an admin's password.** Since 3.0 the owner signs in at the device itself, which has its own way to set a new password.
 - `--verify-audit` of the memory benchmark and of `introspect_memory`, which compared with a file that is gone.
 

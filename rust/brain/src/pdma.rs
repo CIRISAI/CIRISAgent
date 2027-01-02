@@ -24,7 +24,7 @@ pub fn pdma(s: &Scene, b: &Blocks) -> Prompted {
     };
     let mut instructions = told(File::Pdma, s.lang);
     let mut question = member(File::Pdma, s.lang, "context_integration")?.to_owned();
-    // What an agent's template has for this question stands in front and replaces nothing: the one as it is, the other with its slots filled.
+    // What the agent's template says to it stands in front and replaces nothing: the one as it is, the other with its slots filled.
     let own = |name| s.agent.pdma_overrides.get(name).filter(|text| !text.is_empty());
     if let Some(text) = own("system_prompt") {
         instructions = format!("{}\n\n{instructions}", text.replace('{', "{{").replace('}', "}}"));
@@ -63,8 +63,8 @@ pub(crate) fn member(file: File, lang: Lang, name: &str) -> Result<&'static str,
     ciris_texts::prompt(file, lang, name).filter(|text| !text.is_empty()).ok_or_else(|| NoText(format!("{}.{name}", file.name())))
 }
 
-/// All that a file tells an evaluator, one member after the other (`prompt_loader.py get_system_message`, which knows three more that no file has).
-/// `{pipeline_position}` is left open: it is a part of its own.
+/// All that a file tells an evaluator, one member after the other (`prompt_loader.py get_system_message`, which knows three more that no
+/// file has). `{pipeline_position}` is left open: it is a part of its own.
 pub(crate) fn told(file: File, lang: Lang) -> String {
     let members = [
         "system_guidance_header",
@@ -92,10 +92,10 @@ pub(crate) fn put(name: &str, template: &str, values: &[(&str, &str)]) -> Result
     py::format(template, values).map_err(|slot| NoText(format!("{name}: {slot}")))
 }
 
-/// A template with its values, as parts (`segmenting.py split_template`). `parts` go into their slots as they are. What stands between them is the
-/// instruction `{name}:0`, `{name}:1`, .., with the `words` put in. A part that comes a second time is called `{id}#2`.
+/// A template with its values, as parts (`segmenting.py split_template`). `parts` go into their slots as they are. What stands between them
+/// is the instruction `{name}:0`, `{name}:1`, .., with the `words` put in. A part that comes a second time is called `{id}#2`.
 pub(crate) fn cut(name: &str, template: &str, words: &[(&str, &str)], parts: &[(&str, Vec<Segment>)]) -> Result<Vec<Segment>, NoText> {
-    // A slot is marked with a character that no text of the agent has. What people write is only ever in `parts`, and they are not looked through.
+    // A slot is marked with a character that no text of the agent has. What people write is in the `parts`, and those are not searched.
     let mark = |slot: &str, of: &[Segment]| if of.is_empty() { String::new() } else { format!("\0{slot}\0") };
     let marks: Vec<(&str, String)> = parts.iter().map(|(slot, of)| (*slot, mark(slot, of))).collect();
     let values: Vec<(&str, &str)> = words.iter().copied().chain(marks.iter().map(|(slot, mark)| (*slot, mark.as_str()))).collect();

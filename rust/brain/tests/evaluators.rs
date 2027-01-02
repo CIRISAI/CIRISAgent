@@ -1,5 +1,5 @@
-//! The three questions before an act are the Python's, part by part: as it was recorded asking them, and for what no recording has, as it asks them
-//! when it is given the same facts here and now (`tools/evaluators.py`; `CIRIS_PYTHON` says which Python to start).
+//! The three questions before an act are the Python's, part by part: as it was recorded asking them, and for what no recording has, as it
+//! asks them when it is given the same facts here and now (`tools/evaluators.py`; `CIRIS_PYTHON` says which Python to start).
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -105,8 +105,8 @@ fn what_the_rules_say_is_asked_as_recorded() {
     assert!(looked >= 80, "{looked} questions");
 }
 
-/// Each kind of it has to be there: when nothing has run, after a ponder, with the vetoes of the task, after an objection, and the one that was asked
-/// again because the act in the answer is not on offer.
+/// Each kind of it has to be there: when nothing has run, after a ponder, with the vetoes of the task, after an objection, and the one that
+/// was asked again because the act in the answer is not on offer.
 #[test]
 fn a_draft_is_asked_for_as_recorded() {
     let mut looked = BTreeMap::<&str, usize>::new();
@@ -114,7 +114,8 @@ fn a_draft_is_asked_for_as_recorded() {
         println!("{}", c.of);
         let blocks = blocks_of(&c.seen);
         for (n, ask) in c.seen.clone().asks_for("ASPDMALLMResult").enumerate() {
-            let objection = ask.said.iter().flat_map(|m| &m.segments).find(|s| s.id == "conscience_feedback").map(|s| s.text.stand_in());
+            let objection = ask.said.iter().flat_map(|m| &m.segments).find(|s| s.id == "conscience_feedback");
+            let objection = objection.map(|s| s.text.stand_in().trim_matches('\n').to_owned());
             // In the first draft of a thought it is what the scene has: the vetoes of the task.
             c.again = objection.clone().filter(|_| n > 0);
             same(&draft(&c, &blocks).expect("a question"), ask);
@@ -144,8 +145,8 @@ fn a_draft_is_asked_for_as_recorded() {
     assert!(least.iter().all(|(kind, n)| looked.get(kind).is_some_and(|seen| seen >= n)), "{looked:?}");
 }
 
-/// The recorded agent had fourteen tools. This brain has none, and says so. The words of [`but`] are the English ones; how it is said in the other
-/// languages is asked of the Python, in the test below.
+/// The recorded agent had fourteen tools. This brain has none, and says so. The words of [`but`] are the English ones; how it is said in
+/// the other languages is asked of the Python, in the test below.
 #[test]
 fn without_tools_the_line_says_so() {
     let mut looked = 0;
@@ -232,9 +233,13 @@ fn unrecorded() -> Vec<Case> {
         "action_params_observe_guidance",
         "reasoning_ambiguity_guidance",
         // No template replaces these.
+        "system_guidance_header",
         "stage_contract",
         "pipeline_position",
         "context_integration",
+        "action_parameter_schemas",
+        "action_params_defer_guidance",
+        "final_ponder_advisory",
     ];
     for (of, text) in [("nothing", ""), ("blank lines", "\n \n"), ("blank lines around it", "\n\n  Words with {{braces}}. \n\n")] {
         // The first is taken in the place of `system_header`.
@@ -258,32 +263,43 @@ fn unrecorded() -> Vec<Case> {
         c.scene.agent.action_selection_pdma_overrides = own(text);
     });
 
+    // No blanks stand at the end of the question, wherever they come from.
+    for (of, text) in [
+        ("a place that stays empty", "As it is. {final_ponder_advisory}\n"),
+        ("a text of blanks", "As it is.{action_parameters_ponder_guidance}"),
+        ("blanks after a part of its own", "As it is. {ethical_summary} \n"),
+    ] {
+        add(&format!("a template whose last text ends with {of}"), &later, &|c| {
+            let own = [("tool_selection_guidance", text), ("action_params_ponder_guidance", " \n ")];
+            c.scene.agent.action_selection_pdma_overrides = own.map(|(name, text)| (name.to_owned(), text.to_owned())).into();
+        });
+    }
     let five = [Verb::Speak, Verb::Reject, Verb::Ponder, Verb::Defer, Verb::TaskComplete];
     add("every act is permitted, and five are offered", &first, &|c| {
         use Verb::{Defer, Forget, Memorize, Observe, Ponder, Recall, Reject, Speak, TaskComplete, Tool};
         c.scene.verbs = vec![Observe, Speak, Tool, Reject, Ponder, Defer, Memorize, Recall, Forget, TaskComplete];
         c.offered = five.to_vec();
     });
-    for without in five {
-        add(&format!("{without:?} is not permitted"), &first, &|c| {
-            c.scene.verbs.retain(|verb| *verb != without);
-            c.offered = c.scene.verbs.clone();
-        });
+    for (n, one) in five.into_iter().enumerate() {
+        let others = || five.into_iter().cycle().skip(n + 1).take(4);
+        for (of, verbs) in
+            [("alone is permitted", vec![one]), ("is not permitted, and the others stand in another order", others().collect())]
+        {
+            add(&format!("{one:?} {of}"), &first, &|c| (c.scene.verbs, c.offered) = (verbs.clone(), verbs.clone()));
+        }
     }
 
-    add("notes of a ponder", &later, &|c| {
+    add("ten notes of a ponder", &later, &|c| {
         c.scene.thought.thought_depth = 2;
-        c.scene.thought.ponder_notes = vec!["Why {depth}?".to_owned(), "1. {note}".to_owned(), "And?".to_owned()];
+        c.scene.thought.ponder_notes = (1..=10).map(|n| format!("Why {{depth}} {n}?\n1. {{note}}")).collect();
     });
-    add("after a ponder, and the thought is of the first kind", &later, &|c| {
-        c.last = "PONDER (done)".to_owned();
-        c.scene.thought.thought_type = ThoughtType::Standard;
-        c.scene.thought.thought_depth = 3;
-    });
-    add("after a ponder, in a thought that has no depth", &later, &|c| {
-        c.last = "PONDER (done)".to_owned();
-        c.scene.thought.thought_depth = 0;
-    });
+    for depth in 0..=5 {
+        add(&format!("after a ponder, {depth} deep"), &later, &|c| {
+            c.last = "PONDER: done; the task's last action outside pondering: SPEAK: done".to_owned();
+            c.scene.thought.thought_depth = depth;
+            c.scene.thought.thought_type = if depth == 0 { ThoughtType::Standard } else { ThoughtType::FollowUp };
+        });
+    }
     add("a sender without a role, who chose no name", &later, &|c| {
         let sender = Sender { user_id: Some("ada".to_owned()), role: None, source: "api_auth".to_owned(), self_chosen_display_name: None };
         c.scene.thought.verified_sender = Some(sender);
@@ -294,48 +310,90 @@ fn unrecorded() -> Vec<Case> {
             c.scene.task.context.verified_sender = None;
         });
     }
+    add("the sender stands in the thought alone", &later, &|c| c.scene.task.context.verified_sender = None);
     add("the sender stands in the task alone, and nobody has a profile", &later, &|c| {
         c.scene.thought.verified_sender = None;
         c.scene.snapshot.person = None;
     });
-    add("a task below another one, with a priority and no correlation", &later, &|c| {
-        c.scene.task.priority = 7;
-        c.scene.task.parent_task_id = Some("the one above".to_owned());
-        c.scene.task.context.correlation_id = String::new();
-    });
+    for correlation in ["", "the {one} beside it"] {
+        add(&format!("a task below another one, with a priority and the correlation \"{correlation}\""), &later, &|c| {
+            c.scene.task.priority = 7;
+            c.scene.task.parent_task_id = Some("the {one} above".to_owned());
+            c.scene.task.context.correlation_id = correlation.to_owned();
+        });
+    }
     add("more vetoes than are shown", &later, &|c| c.scene.task.context.vetoes = (0..10).map(veto).collect());
     add("an objection, which goes before the vetoes", &later, &|c| {
         c.scene.task.context.vetoes = vec![veto(0)];
-        c.again = Some("**STOPPED**\n\nSay it {differently}.".to_owned());
+        c.again = Some("\n**STOPPED**\n\nSay it {differently}. \n\n".to_owned());
     });
-    add("what people write", &later, &|c| {
-        c.scene.thought.content = " it's \"{thought_content}\" {{ \\ \t\r\n\0\u{1}\u{200b}\u{202e} ሰላም 👋🏽 {\n".to_owned();
-        c.scene.task.description = "{original_task_str} \0full_context_str\0 {{".to_owned();
+    // Braces that are no place to fill, signs that look like the mark of one, and what cannot be seen; wherever somebody or a model writes.
+    add("what people and models write", &later, &|c| {
+        let odd = |slot: &str| format!(" it's \"{{{slot}}}\" {{{{ \0{slot}\0 \\ \t\r\n\u{1}\u{200b}\u{202e} ሰላም 👋🏽 {{\n");
+        c.scene.thought.content = odd("thought_content");
+        c.scene.task.description = odd("original_task_str");
+        c.scene.thought.ponder_notes = vec![odd("note"), odd("depth")];
+        c.scene.thought.verified_sender = Some(Sender {
+            user_id: Some(odd("user_id")),
+            role: Some("OBSERVER".to_owned()),
+            source: odd("source"),
+            self_chosen_display_name: Some(odd("name")),
+        });
+        c.again = Some(odd("conscience_guidance"));
+        c.weighed = serde_json::json!({
+            "rationale": odd("ethical_summary"), "weight_alignment_score": 1, "ethical_alignment_score": 0, "plausibility_score": 1,
+            "domain_alignment": 0, "flags": [odd("flags"), odd("rationale")],
+        })
+        .to_string();
+        c.read = serde_json::json!({
+            "reasoning": odd("idma_summary_str"), "rule_requirements": [odd("missing"), odd("reasoning")], "rule_outcome": "act",
+            "change_standing": "stated", "missing": [odd("reasoning"), odd("missing")],
+        })
+        .to_string();
+    });
+    add("an agent whose description has braces", &later, &|c| {
+        c.scene.agent.description = "Helps {users}, {{all}} of them {full_context_str}. \n\n".to_owned();
+        c.scene.agent.role_description = "{role} }".to_owned();
     });
     add("nothing was written", &later, &|c| {
         c.scene.thought.content = String::new();
         c.scene.task.description = String::new();
     });
-    add("one tool", &later, &|c| c.scene.tools = vec!["a {tools}".to_owned()]);
+    add("tools, in no order and one of them twice", &later, &|c| {
+        c.scene.tools = ["weather", "a {tools}", "weather", "Maps"].map(str::to_owned).to_vec();
+    });
 
     for (n, outcome) in ["act", "decline", "none"].into_iter().enumerate() {
         for (m, standing) in ["signed", "stated", "none"].into_iter().enumerate() {
             add(&format!("the rules say {outcome}, and the change is {standing}"), &later, &|c| {
                 c.read = serde_json::json!({
-                    "reasoning": "As {it} is.", "rule_requirements": vec!["a rule"; n], "rule_outcome": outcome, "change_standing": standing,
-                    "missing": vec!["something missing"; m],
+                    "reasoning": "As {it} is.", "rule_requirements": vec!["a rule"; n], "rule_outcome": outcome,
+                    "change_standing": standing, "missing": vec!["something missing"; m],
                 })
                 .to_string();
             });
         }
     }
+    add("lists without end", &later, &|c| {
+        let many = |what: &str| (0..300).map(|n| format!("{what} {n}; with more, {{and}} more")).collect::<Vec<_>>();
+        c.weighed = serde_json::json!({
+            "rationale": "As {it} is.", "weight_alignment_score": 0.1 + 0.2, "ethical_alignment_score": 1e-7, "plausibility_score": 0.995,
+            "domain_alignment": 0.285, "flags": many("a flag"),
+        })
+        .to_string();
+        c.read = serde_json::json!({
+            "reasoning": many("because").join("\n"), "rule_requirements": many("a rule"), "rule_outcome": "decline",
+            "change_standing": "none", "missing": many("a thing"),
+        })
+        .to_string();
+    });
     // The pull one way, the other, and none; halves, where it shows how a number is rounded; and differences that are nothing when rounded.
     let pulls = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.125, 0.375), (0.875, 0.625), (0.0049, 0.005), (0.005, 0.0049), (0.045, 0.015)];
     for (n, (weight, ethics)) in pulls.into_iter().enumerate() {
         add(&format!("weighed {weight} against {ethics}"), &later, &|c| {
             c.weighed = serde_json::json!({
-                "rationale": "As {it} is.", "weight_alignment_score": weight, "ethical_alignment_score": ethics, "plausibility_score": weight,
-                "domain_alignment": ethics, "flags": vec!["a flag"; n % 3],
+                "rationale": "As {it} is.", "weight_alignment_score": weight, "ethical_alignment_score": ethics,
+                "plausibility_score": weight, "domain_alignment": ethics, "flags": vec!["a flag"; n % 3],
             })
             .to_string();
         });
@@ -388,7 +446,7 @@ fn python(cases: &[Case]) -> Vec<Vec<AskSeen>> {
 fn what_no_recording_has_is_asked_as_the_python_asks_it() {
     let cases = unrecorded();
     let said = python(&cases);
-    assert!(cases.len() >= 113 && said.len() == cases.len(), "{} cases, {} answers", cases.len(), said.len());
+    assert!(cases.len() >= 133 && said.len() == cases.len(), "{} cases, {} answers", cases.len(), said.len());
     for (c, asks) in cases.into_iter().zip(said) {
         println!("{}", c.of);
         let seen = ThoughtSeen { asks, ..c.seen.clone() };
@@ -412,8 +470,9 @@ fn what_no_recording_has_is_asked_as_the_python_asks_it() {
     }
 }
 
-/// The questions the repository keeps to hold the Python to (`tests/ciris_engine/logic/dma/golden`), where a scene can say what they were made of.
-/// Left out are those with pictures, with what a Wise Authority granted or with an amendment: `pdma_full`, `idma_full` and `governed`.
+/// The questions the repository keeps to hold the Python to (`tests/ciris_engine/logic/dma/golden`), where a scene can say what they were
+/// made of. Left out are those with pictures, with what a Wise Authority granted or with an amendment: `pdma_full`, `idma_full` and
+/// `governed`.
 #[test]
 fn the_goldens_of_the_repository_hold() {
     /// The role and the text of each message. A long text that is the same for everybody is a name there.
@@ -460,6 +519,7 @@ fn the_goldens_of_the_repository_hold() {
     })
     .to_string();
     let weighing = golden("pdma_messages.json", "");
+    assert_eq!(weighing, golden("evaluator_assembly_messages.json", "pdma_plain"));
     let mut blocks = Blocks {
         guide: "<GOLDEN-LANGUAGE-GUIDANCE lang=en>".to_owned(),
         crisis: "<GOLDEN-CRISIS-RESOURCES lang=en>".to_owned(),
@@ -497,7 +557,7 @@ fn the_goldens_of_the_repository_hold() {
         if name.starts_with("retry") {
             // The objection is all that it has more than the first one.
             let (first, at) = (&first[4]["content"], first[4]["content"].bytes().zip(question.bytes()).take_while(|(a, b)| a == b).count());
-            c.again = Some(question[at..at + question.len() - first.len()].to_owned());
+            c.again = Some(question[at..at + question.len() - first.len()].trim_matches('\n').to_owned());
         }
         if name == "ponder_notes" {
             c.scene.thought.thought_depth = 2;
@@ -526,7 +586,7 @@ fn what_cannot_be_said_is_refused() {
 
     // A rule in force has to stand in these two, and how it is written there is not built. The weighing is never shown one.
     let mut c = case.clone();
-    c.scene.rules = vec![SignedRule { rule_id: "a rule".to_owned(), text: "Never.".to_owned() }];
+    c.scene.rules = vec![SignedRule { rule_id: "a rule".to_owned(), amends: false, says: "Never.".to_owned(), text: "Never.".to_owned() }];
     assert_eq!(refused(idma(&c.scene, &blocks)), "prompts.wa_governance");
     assert_eq!(refused(draft(&c, &blocks)), "prompts.wa_governance");
     assert!(pdma(&c.scene, &blocks).is_ok());
@@ -536,8 +596,8 @@ fn what_cannot_be_said_is_refused() {
     c.scene.verbs = vec![Verb::Observe, Verb::Tool];
     assert_eq!(refused(draft(&c, &blocks)), "action_options_str: no act is offered");
 
-    // The template's own text for the weighing has a place that nobody fills. (The same for the drafter is asked of the Python, above.) Or one that
-    // says how its value is to be written, which the Python can do.
+    // The template's own text for the weighing has a place that nobody fills. (The same for the drafter is asked of the Python, above.) Or
+    // one that says how its value is to be written, which the Python can do.
     for place in ["nobody", "thought_content!r", "thought_content:>9", "thought_content!s"] {
         let mut c = case.clone();
         c.scene.agent.pdma_overrides = BTreeMap::from([("user_prompt_template".to_owned(), format!("As {{{place}}} says."))]);

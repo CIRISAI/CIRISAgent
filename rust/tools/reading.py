@@ -7,24 +7,27 @@ without a change here:
            each word a member takes, in several spellings; whole answers with something around them, cut short, and
            without their first brace
   talks    what the client asks a second time, and what it takes in the end
-  waits    when the bus asks a service again that says no for now
+  waits    when a service that says no is asked again, and when no more
   budgets  the times that follow from the address of a model
   keys     what is left of a text with keys in it
 Needs the agent's own Python packages (requirements.txt).
 """
 
 import asyncio
+import contextlib
 import importlib
 import json
 import logging
 import os
 import random
 import re
+import selectors
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Type, get_args
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple, Type, get_args
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,13 +40,16 @@ from pydantic import BaseModel, ValidationError  # noqa: E402
 
 from ciris_engine.logic.buses import llm_bus  # noqa: E402
 from ciris_engine.logic.config import env_utils, llm_budget  # noqa: E402
+from ciris_engine.logic.dma.dma_executor import run_dma_with_retries  # noqa: E402
+from ciris_engine.logic.dma.exceptions import DMAFailure  # noqa: E402
+from ciris_engine.logic.registries.base import ServiceRegistry  # noqa: E402
 from ciris_engine.logic.secrets.in_chat import _COMPILED, hide_keys  # noqa: E402
 from ciris_engine.logic.services.lifecycle.time import TimeService  # noqa: E402
 from ciris_engine.logic.services.runtime.llm_service import service as llm_service  # noqa: E402
 from ciris_engine.schemas.config.llm_budget import LLMBudgetProfile  # noqa: E402
 from ciris_engine.schemas.conscience import shards  # noqa: E402
 from ciris_engine.schemas.dma.results import ASPDMALLMResult, EthicalDMAResult, IDMAResult  # noqa: E402
-from ciris_engine.schemas.runtime.enums import HandlerActionType  # noqa: E402
+from ciris_engine.schemas.runtime.enums import HandlerActionType, ServiceType  # noqa: E402
 
 #: What is asked here is the code, not what somebody has set on this machine.
 env_utils._ENV_LOADED = True
@@ -161,6 +167,8 @@ def around(whole: str, least: str) -> Iterator[str]:
     behind = ("}", ",}", " b}", ".}", "e}", "e9,}", ',"b":01}', f',"b":"{digits}', f',"b":-{digits},}}')
     yield from (unfinished + f',"a":{digits}' + rest for rest in behind)
     yield whole[:-1].replace("ቃላት", f'\\"{digits}') + f',"a":{digits}}}'
+    # Nor is one of more than 4,300 digits an integer to pydantic.
+    yield from (unfinished + f',"a":{"9" * n}}}' for n in (4300, 4301))
     yield from (whole[:n] for n in range(len(whole)))
 
 
@@ -263,8 +271,10 @@ def fits(one_of: Any, c: str) -> bool:
 
 
 def texts_with_keys() -> Iterator[str]:
-    """Keys of every kind, whole, too short and in other letters, and all around them that may or may not end a word."""
+    """Keys of every kind, whole, too short, in other letters, right behind another and inside one, and around them all that
+    may or may not end a word."""
     chance = random.Random("keys")
+    keys: List[str] = []
     before = ["", " ", "我的密钥是", "é", "x", "_", "-", ".", "'", "=", "\n", "0", "`"]
     before += ["the api key is ", "my secret-key:\t", "Bearer ", "client_secret = "]
     after = ["", " ", ".", "是", "é", "x", "-", "\n", "@", "/", "0" * 450, " and the rest", "`. Bye"]
@@ -272,9 +282,11 @@ def texts_with_keys() -> Iterator[str]:
         parts: Any = importlib.import_module("re._parser").parse(pattern.pattern, re.ASCII)
         for _ in range(100):
             key = like(parts, chance)
+            keys.append(key)
             changes: List[Callable[[str], str]] = [str.upper, str.lower, lambda k: k[:-1], lambda k: k[1:]]
             changes += [lambda k: k.replace("k", "\u212a"), lambda k: k.replace("s", "ſ")]
             changes += [lambda k: k.replace(" ", "\u00a0"), lambda k: k + " " + k]
+            changes += [lambda k: k + chance.choice(keys), lambda k: k[:9] + chance.choice(keys) + k[9:]]
             for change in (str, str, chance.choice(changes)):
                 yield chance.choice(before) + change(key) + chance.choice(after)
 
@@ -291,7 +303,7 @@ HOSTS += "[fe80::1] [febf::1] [fec0::1] [2606:4700::1] [::ffff:192.168.1.5] [::f
 def budgets() -> Iterator[List[Any]]:
     """An address, what the owner set for a waiting request, and the seconds and tries that follow from both."""
     forms = ["{}", "{}/v1", "http://{}", "https://{}/v1", "HTTP://{}:8000/v1", "http://me:at@{}:80", "http://{}.com"]
-    forms += ["//{}", "https://a.com/{}", "http://{}?/@a.com", "http://x{}:1234"]
+    forms += ["//{}", "https://a.com/{}", "http://{}?/@a.com", "http://x{}:1234", "http://{}\r\n"]
     forms += ["{}:" + port for port in ("11434", "01234/v1", "8000?a=b", "8080#c", "80", "99999", "", "x")]
     for host in HOSTS:
         for form in forms:
@@ -344,60 +356,87 @@ async def talk(form: Form, replies: List[Tuple[int, str, str]]) -> Dict[str, Any
     return {**said, "asked": len(asked), "again": asked[1][-2:] if len(asked) > 1 else None}
 
 
-#: What a service replies, the last reply for ever: a status (0: there is no connection), and after how many seconds it wants to be
-#: asked again.
-Replies = List[Tuple[int, Optional[int]]]
-#: Services that want time, and how many seconds there are for it. One with a fault (503, 0) for ever is not among them: after
-#: five of those a breaker of the Python keeps everybody away from it.
-WAITS: List[Tuple[Replies, float]] = [
-    ([(429, None)], 1000),
-    ([(429, 200)], 1000),
-    ([(503, None), (503, None), (503, None), (503, None), (200, None)], 1000),
-    ([(0, None), (0, None), (0, None), (0, None), (200, None)], 1000),
-    ([(402, None)], 1000),
-    ([(402, 1)], 1000),
-    ([(402, 20)], 1000),
-    ([(402, 20)], 90),
-    ([(429, None), (429, None), (429, None), (402, None), (402, None), (402, None), (429, None)], 1000),
-    ([(402, None), (402, None), (402, None), (402, None), (402, None), (429, None)], 1000),
+#: What a service replies, the last reply for ever: a status (0: the connection drops), and after how many seconds it wants
+#: to be asked again.
+Replies = Sequence[Tuple[int, Optional[int]]]
+#: Such a service, how often it is tried and for how long each time, and how long the thought has, where that counts.
+WAITS: List[Tuple[Replies, int, float, Optional[float]]] = [
+    # It says no for ever, to an evaluator and to a judge.
+    *(([(status, None)], 3, 90, 190) for status in (0, 400, 401, 402, 408, 429, 503)),
+    *(([(status, None)], 4, 45, None) for status in (0, 429, 503)),
+    # It says no once.
+    *(([(status, None), (200, None)], 1, 90, None) for status in (0, 402, 429, 503)),
+    # It names a time: at once, soon, and later than anybody waits.
+    *(([(429, seconds)], 1, 1000, None) for seconds in (0, 200)),
+    *(([(402, seconds)], 1, 1000, None) for seconds in (None, 0, 1, 20, 301)),
+    *(([(402, seconds)], 1, 90, None) for seconds in (20, 79, 81)),
+    # It wants time for one reason and then for another. Each has its own count.
+    ([(429, None), (0, None), (503, None), (402, None), (402, None), (402, None), (429, None)], 1, 1000, None),
+    ([(402, None), (402, None), (402, None), (402, None), (402, None), (429, None)], 1, 1000, None),
 ]
 #: The one reason for a 402 that goes away by itself: the requests under way use up what may be spent at once.
 IN_FLIGHT = {"limit_source": "openrouter_in_flight_budget", "reason": "in_flight_budget_exhausted"}
 
 
-async def waits(replies: Replies, patience: float, chance: Callable[[float, float], float]) -> List[float]:
-    """The seconds at which the Python's own bus asks such a service. Time goes on only while it sleeps."""
-    now = [0.0]
-    asked: List[float] = []
+class Clock(selectors.SelectSelector):
+    """The time of an event loop that goes on only while everybody waits, and then to the next thing there is to do."""
+
+    now = 0.0
+
+    def select(self, timeout: Optional[float] = None) -> List[Tuple[selectors.SelectorKey, int]]:
+        if timeout:
+            self.now += timeout
+        return super().select(0)
+
+
+def waits(
+    replies: Replies, times: int, patience: float, left: Optional[float], chance: Callable[[float, float], float]
+) -> List[List[float]]:
+    """The seconds at which the Python asks such a service in each of its tries: its loop over them, its bus and its client."""
+    clock = Clock()
+    loop = asyncio.SelectorEventLoop(clock)
+    tries: List[List[float]] = []
+
+    def now() -> float:
+        return clock.now
 
     def service(request: httpx.Request) -> httpx.Response:
-        status, seconds = replies[min(len(asked), len(replies) - 1)]
-        asked.append(now[0])
+        status, seconds = replies[min(sum(len(asked) for asked in tries), len(replies) - 1)]
+        tries[-1].append(now())
         if status == 0:
-            raise httpx.ConnectError("no", request=request)
+            raise httpx.ConnectError("no")
         if status == 200:
             return answered(written(members(EthicalDMAResult)), "stop")
-        told = f"try again in {seconds}s" if seconds else "no"
+        told = "no" if seconds is None else f"try again in {seconds}s"
         error = {"message": told, "code": status, "metadata": IN_FLIGHT if status == 402 else None}
-        return httpx.Response(status, json={"error": error}, headers={"retry-after": str(seconds)} if seconds else None)
+        headers = {} if seconds is None else {"retry-after": str(seconds)}
+        return httpx.Response(status, json={"error": error}, headers=headers)
 
-    async def sleep(seconds: float) -> None:
-        now[0] += seconds
+    async def evaluate() -> Any:
+        tries.append([])
+        question: Any = [{"role": "user", "content": "U"}]
+        return await bus.call_llm_structured(question, EthicalDMAResult, 8192, 0.0, handler_name="")
 
-    clock: Any = SimpleNamespace(**dict.fromkeys(("time", "monotonic", "perf_counter", "timestamp"), lambda: now[0]))
-    clock.now = lambda: datetime.fromtimestamp(now[0], timezone.utc)
-    bus, asks = llm_bus.LLMBus(service_registry=Mock(), time_service=clock), client(service, clock)
-    question: Any = [{"role": "user", "content": "U"}]
+    async def at_once(work: Callable[[], Any]) -> Any:
+        return work()
+
+    time_service: Any = SimpleNamespace(timestamp=now, now=lambda: datetime.fromtimestamp(now(), timezone.utc))
+    registry = ServiceRegistry()
+    registry.register_service(ServiceType.LLM, client(service, time_service))
+    bus = llm_bus.LLMBus(service_registry=registry, time_service=time_service)
     with (
-        patch.object(llm_bus, "asyncio", SimpleNamespace(**{**vars(asyncio), "sleep": sleep})),
-        patch.object(llm_bus, "time", clock),
-        patch.object(llm_budget, "time", clock),
-        patch.object(llm_budget.Deadline.__init__, "__defaults__", (clock.monotonic,)),
+        patch.object(loop, "time", now),
+        patch.multiple(time, time=now, monotonic=now, perf_counter=now),
+        patch.object(llm_budget.Deadline.__init__, "__defaults__", (now,)),
+        patch.object(asyncio, "to_thread", at_once),
         patch.object(random, "uniform", chance),
-        llm_budget.llm_call_deadline(patience),
+        contextlib.suppress(DMAFailure),
     ):
-        await bus._try_service(asks, "", question, EthicalDMAResult, 8192, 0.0, "", "", "", 0.0, 1)
-    return asked
+        deadline = llm_budget.Deadline(left) if left else None
+        stage = run_dma_with_retries(evaluate, retry_limit=times, timeout_seconds=patience, deadline=deadline)
+        loop.run_until_complete(stage)
+    # A service whose fault did not end is left alone for a while, so that a further try finds nobody to ask.
+    return [asked for asked in tries if asked]
 
 
 def client(service: Callable[[httpx.Request], httpx.Response], clock: Any) -> Any:
@@ -419,7 +458,7 @@ if __name__ == "__main__":
     said = {
         "talks": list(talks()),
         # With the shortest waits that chance gives it, and with the longest.
-        "waits": [(*case, *(asyncio.run(waits(*case, end)) for end in (min, max))) for case in WAITS],
+        "waits": [(*case, *(waits(*case, end) for end in (min, max))) for case in WAITS],
         "budgets": list(budgets()),
         "forms": {form.__name__: [read(form, answer) for answer in dict.fromkeys(answers(form))] for form in FORMS},
         "keys": [[text, hide_keys(text)] for text in dict.fromkeys(texts_with_keys())],

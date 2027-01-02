@@ -1,4 +1,5 @@
-//! The question that makes the draft: which act, and in which words (`dma/action_selection_pdma.py`, `dma/action_selection/context_builder.py`).
+//! The question that makes the draft: which act, and in which words (`dma/action_selection_pdma.py compose_prompt`; its last message comes
+//! from `dma/action_selection/context_builder.py`).
 
 use ciris_texts::{File, Lang, fill, line, py};
 use ciris_units::Role;
@@ -9,8 +10,8 @@ use crate::pdma::{cut, member, one, people, position, put, spaced};
 use crate::results::{ChangeStanding, EthicalDMAResult, IDMAResult, RuleOutcome};
 use crate::types::*;
 
-/// `again`: what the conscience said against the last draft; the blank lines around it are put here. Without it its slot takes the vetoes of the
-/// task, if there are any.
+/// `again`: what the conscience said against the last draft; the blank lines around it are put here. Without it its slot takes the vetoes
+/// of the task, if there are any (`processors/core/thought_processor/main.py _carry_task_vetoes`).
 pub fn drafter(s: &Scene, b: &Blocks, weighed: &EthicalDMAResult, read: &IDMAResult, again: Option<&str>) -> Prompted {
     no_rule(s)?;
     // Who cannot say who it is and what for does not choose an act (`_validate_and_build_identity_block`).
@@ -33,8 +34,7 @@ pub fn drafter(s: &Scene, b: &Blocks, weighed: &EthicalDMAResult, read: &IDMARes
 }
 
 /// What the drafter may choose: of the acts the agent's template permits those this brain can carry out, in the template's order.
-#[must_use]
-pub fn offered(s: &Scene) -> Vec<Verb> {
+fn offered(s: &Scene) -> Vec<Verb> {
     let built = [Verb::Speak, Verb::Ponder, Verb::Reject, Verb::Defer, Verb::TaskComplete];
     s.verbs.iter().copied().filter(|verb| built.contains(verb)).collect()
 }
@@ -47,16 +47,10 @@ pub fn vetoes(all: &[Veto], lang: Lang) -> Result<String, NoText> {
     let text = |name: &str| text(lang, &format!("conscience.{name}"));
     let mut lines = vec![text("prior_vetoes_header")?.to_owned()];
     for veto in &all[all.len().saturating_sub(8)..] {
-        let objection = match veto.objection_type {
-            ObjectionType::Evidence => "evidence",
-            ObjectionType::Justification => "justification",
-            ObjectionType::Substantive => "substantive",
-            ObjectionType::Unavailable => "unavailable",
-        };
         let values = [
             ("action", if veto.action_summary.is_empty() { &*veto.action_fingerprint } else { &*veto.action_summary }),
             ("conscience", &*veto.conscience),
-            ("objection_type", objection),
+            ("objection_type", veto.objection_type.word()),
             ("status", text(if veto.banned { "veto_status_banned" } else { "veto_status_open" })?),
             ("reason", if veto.reason.is_empty() { "-" } else { py::cut(&veto.reason, 300) }),
         ];
@@ -81,7 +75,7 @@ fn instructions(s: &Scene, b: &Blocks) -> Result<Vec<Segment>, NoText> {
     let header = own.map_or_else(|| agent_has(s, "system_header"), |text| Ok(text))?;
     // No template replaces the first of these: it says who may decide what.
     let after = [engine_has(s, "stage_contract")?, agent_has(s, "decision_format")?, agent_has(s, "closing_reminder")?].join("\n\n");
-    Ok(spaced([
+    Ok(unblanked(spaced([
         one("identity:base:0", &b.identity),
         one("instr:rules_in_force", line::DRAFTER_NO_RULE_LINE),
         one("instr:approval_facts", &b.approval),
@@ -90,8 +84,20 @@ fn instructions(s: &Scene, b: &Blocks) -> Result<Vec<Segment>, NoText> {
         position(File::Drafter, s.lang)?,
         one("instr:system:after_position", put("instr:system:after_position", &after, &[])?),
         one("system_snapshot", &b.snapshot),
-        one("user_profiles", py::rstrip(&people(b))),
-    ]))
+        one("user_profiles", people(b)),
+    ])))
+}
+
+/// Without blanks at the end, whatever the last part is (`segmenting.py stripped_ends`, `context_builder.py render_main_user`).
+fn unblanked(mut parts: Vec<Segment>) -> Vec<Segment> {
+    while let Some(mut last) = parts.pop() {
+        last.text.truncate(py::rstrip(&last.text).len());
+        if !last.text.is_empty() {
+            parts.push(last);
+            break;
+        }
+    }
+    parts
 }
 
 fn question(s: &Scene, b: &Blocks, weighed: &EthicalDMAResult, read: &IDMAResult, again: Option<&str>) -> Result<Vec<Segment>, NoText> {
@@ -113,14 +119,14 @@ fn question(s: &Scene, b: &Blocks, weighed: &EthicalDMAResult, read: &IDMAResult
         ("reasoning_ambiguity_guidance", agent_has(s, "reasoning_ambiguity_guidance")?),
         ("reject_thought_guidance", line::REJECT_THOUGHT_GUIDANCE),
         ("thought_depth", &*s.thought.thought_depth.to_string()),
-        // There are no tools and no wakeup, and no thought gets to the tenth round, before which the Python gives a last warning.
+        // There are no tools and no wakeup, and no thought gets nine deep, where the Python begins to warn that pondering ends.
         ("available_tools_str", ""),
         ("installable_tools_str", ""),
         ("startup_guidance", ""),
         ("final_ponder_advisory", ""),
     ];
     let objection = match again {
-        Some(text) => text.trim_matches('\n').to_owned(),
+        Some(text) => text.to_owned(),
         None => vetoes(&s.task.context.vetoes, s.lang)?,
     };
     let objection = if objection.is_empty() { objection } else { format!("\n\n{objection}\n") };
@@ -150,10 +156,10 @@ fn question(s: &Scene, b: &Blocks, weighed: &EthicalDMAResult, read: &IDMAResult
         }
         None => vec![],
     };
-    Ok(spaced([framing, cut("instr:user", py::strip(&template), &words, &parts)?]))
+    Ok(spaced([framing, unblanked(cut("instr:user", &template, &words, &parts)?)]))
 }
 
-/// The task, who it is from, how far it is, and what was done in it.
+/// The task, who it is from, how far it is, and what was done in it (`_build_original_task_context`).
 fn task(s: &Scene, b: &Blocks) -> Vec<Segment> {
     let mut task = b.task.clone();
     if !s.task.context.correlation_id.is_empty() {
@@ -173,7 +179,7 @@ fn task(s: &Scene, b: &Blocks) -> Vec<Segment> {
     }
 }
 
-/// That this was pondered before, so that it is not asked again what was asked then.
+/// That this was pondered before, so that it is not asked again what was asked then (`_build_ponder_context`).
 fn pondered(s: &Scene, b: &Blocks) -> String {
     let depth = s.thought.thought_depth.to_string();
     let notes: Vec<String> = s.thought.ponder_notes.iter().enumerate().map(|(n, note)| format!("{}. {note}", n + 1)).collect();
@@ -184,6 +190,7 @@ fn pondered(s: &Scene, b: &Blocks) -> String {
     if s.thought.thought_depth > 0 && after_a_ponder { fill(line::PONDERED_BEFORE, &[("depth", &depth)]) } else { String::new() }
 }
 
+/// What came of [`crate::pdma`], on one line (`_build_ethical_summary`).
 fn weighing(lang: Lang, r: &EthicalDMAResult) -> Result<String, NoText> {
     let label = |name: &str| text(lang, &format!("handlers.{name}"));
     let flags = if r.flags.is_empty() { label("idma_label_none")?.to_owned() } else { r.flags.join(", ") };
@@ -206,6 +213,7 @@ fn weighing(lang: Lang, r: &EthicalDMAResult) -> Result<String, NoText> {
     ))
 }
 
+/// What came of [`crate::idma`], a line for each answer (`_build_idma_summary`).
 fn reading(lang: Lang, r: &IDMAResult) -> Result<String, NoText> {
     let label = |name: &str| text(lang, &format!("handlers.idma_{name}"));
     let list = |all: &[String]| if all.is_empty() { label("label_none").map(str::to_owned) } else { Ok(all.join("; ")) };

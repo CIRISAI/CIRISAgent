@@ -138,19 +138,23 @@ fn read<T>(
     read(answer, false).or_else(|fault| mended(answer).filter(|_| mend).and_then(|answer| read(&answer, true).ok()).ok_or(fault))
 }
 
-/// Pydantic has integers of any length, [`Json::read`] those of 64 bits. Where there is a longer one, all of 19 digits and more are read as
-/// a number of the same sign that fits, and is as long, so that a fault behind it stays at its column. No member takes one of them as it
-/// is: to a score only the sign counts.
+/// Pydantic has integers of up to 4,300 digits, [`Json::read`] those of 64 bits. Where there is a longer one, all of 19 digits and more are
+/// read as a number of the same size that is written in as many characters, so that a fault behind it stays at its column. No member takes
+/// one of them as it is: a score is moved to 0 or 1.
 fn json(answer: &str) -> Result<Json, String> {
     static LONG: LazyLock<Regex> = LazyLock::new(|| pattern(r#""(?:[^"\\]|\\.)*"|-?[0-9]+[.eE][0-9.eE+-]*|(-?[0-9]{17,})[0-9]{2}"#));
-    let fits = |found: &Captures| found.get(1).map_or_else(|| found[0].to_owned(), |most| format!("{}.0", most.as_str()));
+    let fits = |found: &Captures| match found.get(1).map(|most| most.as_str()) {
+        Some(most) if most.trim_start_matches('-').len() <= 4298 => format!("{most}e2"),
+        _ => found[0].to_owned(),
+    };
     match Json::read(answer) {
         Err(at) if at.starts_with("number out of range") => Json::read(&LONG.replace_all(answer, fits)),
         read => read,
     }
 }
 
-/// Some models lose the first `{` of their answer, or that and the quotation mark behind it (`service.py:297`). `None`: it was not that.
+/// Some models lose the first `{` of their answer, or that and the quotation mark behind it (`llm_service/service.py:297`). `None`: it was
+/// not that.
 fn mended(answer: &str) -> Option<String> {
     let start = answer.trim_start_matches(py::is_space);
     let name = start.strip_prefix('"').unwrap_or(start);
@@ -377,7 +381,7 @@ fn evidence(slots: &[(Text, &Slot)]) -> Result<(), String> {
     Ok(())
 }
 
-/// What the answer about a signed rule has to have besides (`shards.py:245`).
+/// What the answer about a signed rule has to have besides (`shards.py:248`).
 fn of_rule(form: GovernanceRuleResult) -> Result<GovernanceRuleResult, String> {
     let fail = form.rule.verdict == Verdict::Fail;
     // Who keeps the rule breaks it in no direction, whatever the model wrote.

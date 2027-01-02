@@ -46,6 +46,19 @@ impl Verb {
     }
 }
 
+impl ObjectionType {
+    /// `substantive`
+    #[must_use]
+    pub fn word(self) -> Text {
+        match self {
+            ObjectionType::Evidence => "evidence",
+            ObjectionType::Justification => "justification",
+            ObjectionType::Substantive => "substantive",
+            ObjectionType::Unavailable => "unavailable",
+        }
+    }
+}
+
 data! {
     /// Who speaks: from the session that was checked, never from what the text says.
     pub struct Person { pub user_id: String, pub name: String, pub role: String }
@@ -218,7 +231,16 @@ data! {
         pub person: Option<Profile>,
     }
     /// A rule a person with the right to it has signed for this agent.
-    pub struct SignedRule { pub rule_id: String, pub text: String }
+    pub struct SignedRule {
+        /// The deferral it has answered, or the amendment's own id.
+        pub rule_id: String,
+        /// It amends who the agent is, for every task. Else it is what was said to one deferral.
+        pub amends: bool,
+        /// What was signed.
+        pub says: String,
+        /// The same as a prompt shows it: with who signed it and by which rows.
+        pub text: String,
+    }
 
     /// All that a prompt is made of. A composer reads nothing else, so a recorded scene is a whole test.
     pub struct Scene {

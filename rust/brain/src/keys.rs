@@ -14,7 +14,7 @@ static KEYS: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
     ciris_texts::keys().iter().map(made).collect()
 });
 
-/// The text with each key in it replaced by what it is: `[API key, hidden]` (`secrets/in_chat.py:45`).
+/// The text with each key in it replaced by what it is: `[API key, hidden]` (`secrets/in_chat.py:43`).
 #[must_use]
 pub fn hide_keys(text: &str) -> String {
     KEYS.iter().fold(text.to_owned(), |text, (key, label)| key.replace_all(&text, NoExpand(label)).into_owned())

@@ -4,6 +4,7 @@
 use crate::unicode::{FOLDED, KINDS};
 use chrono::{DateTime, Timelike, Utc};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fmt::{self, Write};
 use unicode_normalization::UnicodeNormalization;
 
@@ -260,11 +261,12 @@ impl Json {
             jiter::JsonValue::Str(s) => Json::Text(s.into_owned()),
             jiter::JsonValue::Array(list) => Json::List(list.iter().cloned().map(Json::of_jiter).collect::<Result<_, _>>()?),
             jiter::JsonValue::Object(map) => {
-                let mut members: Vec<(String, Json)> = Vec::with_capacity(map.len());
+                let (mut members, mut places) = (Vec::with_capacity(map.len()), HashMap::new());
                 for (key, value) in map.iter() {
                     let value = Json::of_jiter(value.clone())?;
-                    match members.iter_mut().find(|(k, _)| k == key) {
-                        Some(member) => member.1 = value,
+                    let place = *places.entry(key.as_ref()).or_insert(members.len());
+                    match members.get_mut(place) {
+                        Some((_, earlier)) => *earlier = value,
                         None => members.push((key.to_string(), value)),
                     }
                 }

@@ -20,7 +20,7 @@ use ciris_texts::{Lang, fill, line};
 use ciris_units::*;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
-use tokio::time::{Instant, sleep};
+use tokio::time::{Instant, sleep, timeout};
 
 #[derive(Deserialize)]
 struct Python {
@@ -31,13 +31,14 @@ struct Python {
     /// thought and of a waiting request.
     budgets: Vec<(String, String, [f64; 6])>,
     talks: Vec<Talk>,
-    /// What a service replies, how many seconds the try has, and at which of them the Python asks: with the shortest waits that chance
-    /// gives it, and with the longest.
-    waits: Vec<(Replies, u64, Vec<f64>, Vec<f64>)>,
+    /// What a service replies, how often and for how many seconds it is tried, and how many the thought has, where that counts. Then the
+    /// seconds at which the Python asks in each try: with the shortest waits that chance gives it, and with the longest.
+    waits: Vec<(Replies, u8, u64, Option<u64>, Tries, Tries)>,
 }
 
-/// A status, and after how many seconds the service wants to be asked again. The last one comes for ever.
+/// A status (0: the connection drops), and after how many seconds the service wants to be asked again. The last one comes for ever.
 type Replies = Vec<(u16, Option<u64>)>;
+type Tries = Vec<Vec<f64>>;
 
 /// One try: what a service answers (status, text, why it ended), how often it was asked, and what came of it.
 #[derive(Deserialize)]
@@ -184,6 +185,15 @@ fn an_answer_is_read_as_pydantic_reads_it() {
     });
 }
 
+/// An answer is read in one go, and nobody else gets a turn until that is done. A service that sends nonsense must not make it long.
+#[test]
+fn an_answer_with_very_many_members_is_read_at_once() {
+    let many: String = (0..100_000).map(|n| format!("\"a{n}\":{n},")).collect();
+    let since = std::time::Instant::now();
+    assert!(EthicalDMAResult::read(&GOOD.replacen('{', &format!("{{{many}"), 1), false).is_ok());
+    assert!(since.elapsed() < seconds(5), "it took {:?}", since.elapsed());
+}
+
 #[test]
 fn a_key_is_hidden_where_the_python_hides_it() {
     for (text, hidden) in &PYTHON.keys {
@@ -217,10 +227,13 @@ fn no_recorded_text_holds_a_key() {
     assert!(typed == 1 && parts > 1000, "looked at {typed} messages with a key and {parts} parts of prompts");
 }
 
-/// A service behind the node's door that answers as it is told, in this order, and the last answer for ever. An answer that takes longer
-/// than the asker has patience does not come.
+/// A node with a service behind it that answers as it is told, in this order, and the last answer for ever.
 struct Service {
-    answers: Mutex<Vec<(Duration, Result<ModelAnswer, Refusal>)>>,
+    answers: Mutex<Vec<Result<ModelAnswer, Refusal>>>,
+    /// How long each answer takes. One that takes longer than the asker has patience does not come.
+    takes: Duration,
+    /// How long the node needs for itself afterwards.
+    signs: Duration,
     asked: Mutex<Vec<(Instant, Asked)>>,
 }
 
@@ -231,13 +244,13 @@ impl Door for Service {
         let Form::Object { name: form, .. } = question.form.clone() else { panic!("a question without a form") };
         let asked = Asked { form, ask: question, asker: ask.asker, patience_ms: ask.patience_ms };
         self.asked.lock().unwrap().push((Instant::now(), asked));
-        let (takes, comes) = {
+        let comes = {
             let mut answers = self.answers.lock().unwrap();
             if answers.len() > 1 { answers.remove(0) } else { answers[0].clone() }
         };
         let patience = Duration::from_millis(ask.patience_ms.expect("a patience"));
-        sleep(takes.min(patience)).await;
-        if takes > patience {
+        sleep(self.takes.min(patience) + self.signs).await;
+        if self.takes > patience {
             return Err(no(Whose::Unreachable, reason::LATE));
         }
         let said = comes?;
@@ -276,8 +289,14 @@ const GOOD: &str =
     r#"{"rationale":"r","weight_alignment_score":1,"ethical_alignment_score":1,"plausibility_score":1,"domain_alignment":1}"#;
 
 fn service(answers: impl IntoIterator<Item = Result<ModelAnswer, Refusal>>) -> Arc<Service> {
-    let answers = answers.into_iter().map(|comes| (Duration::ZERO, comes)).collect();
-    Arc::new(Service { answers: Mutex::new(answers), asked: Mutex::default() })
+    let answers = Mutex::new(answers.into_iter().collect());
+    Arc::new(Service { answers, takes: Duration::ZERO, signs: Duration::ZERO, asked: Mutex::default() })
+}
+
+/// One that always has a good answer, after so many seconds, and as many more for the node itself.
+fn slow(takes: u64, signs: u64) -> Arc<Service> {
+    let answers = Mutex::new(vec![Ok(says(GOOD, "stop"))]);
+    Arc::new(Service { answers, takes: seconds(takes), signs: seconds(signs), asked: Mutex::default() })
 }
 
 impl Service {
@@ -514,37 +533,44 @@ fn pauses(times: &[f64]) -> Vec<f64> {
     times.windows(2).map(|w| w[1] - w[0]).collect()
 }
 
+/// Each kind of refusal: how often the Python tries, when it asks in each try, and when it gives up.
 #[tokio::test(start_paused = true)]
-async fn a_service_that_wants_time_is_asked_again_when_the_python_asks_it() {
+async fn a_service_that_says_no_is_asked_again_when_the_python_asks_it() {
     let reply = |(status, after): &(u16, Option<u64>)| {
-        let reason = match status {
-            429 => reason::RATE_LIMITED,
-            503 => reason::FAULT,
-            0 => reason::UNREACHABLE,
-            402 => reason::IN_FLIGHT_BUDGET,
+        let (whose, reason) = match status {
+            0 => (Whose::Unreachable, reason::UNREACHABLE),
+            400 => (Whose::Service, reason::REFUSED),
+            401 => (Whose::Service, reason::KEY_REFUSED),
+            402 => (Whose::Service, reason::IN_FLIGHT_BUDGET),
+            408 => (Whose::Unreachable, reason::LATE),
+            429 => (Whose::Service, reason::RATE_LIMITED),
+            503 => (Whose::Service, reason::FAULT),
             _ => return Ok(says(GOOD, "stop")),
         };
-        Err(Refusal { retry_after_ms: after.map(|seconds| seconds * 1000), ..no(Whose::Unreachable, reason) })
+        Err(Refusal { retry_after_ms: after.map(|seconds| seconds * 1000), ..no(whose, reason) })
     };
     let mut asked = 0;
-    for (replies, patience, shortest, longest) in &PYTHON.waits {
+    for (replies, times, patience, left, shortest, longest) in &PYTHON.waits {
         for _ in 0..20 {
             let (since, door) = (Instant::now(), service(replies.iter().map(reply)));
-            let _ = asks(door.clone(), Try { patience: seconds(*patience), times: 1 }, seconds(1000)).await;
-            let times = door.times(since);
-            assert!((longest.len()..=shortest.len()).contains(&times.len()), "{replies:?}: {times:?}");
-            for ((pause, least), most) in pauses(&times).iter().zip(pauses(shortest)).zip(pauses(longest)) {
-                assert!((least - 0.01..most + 0.01).contains(pause), "{replies:?}: {times:?}");
+            let tries = Try { patience: seconds(*patience), times: *times };
+            let came = asks(door.clone(), tries, seconds(left.unwrap_or(1000))).await;
+            let (ours, tried) = (door.times(since), LOG.take().matches("try ").count() + usize::from(came.is_ok()));
+            assert_eq!(came.is_ok(), replies.last().is_some_and(|(status, _)| *status == 200), "{replies:?}: {came:?}");
+            assert_eq!(tried, shortest.len(), "{replies:?}: {came:?}");
+            assert!((longest.concat().len()..=shortest.concat().len()).contains(&ours.len()), "{replies:?}: {ours:?}");
+            // Where a later try begins is left to chance. In the first one each question has its place.
+            for ((pause, least), most) in pauses(&ours).iter().zip(pauses(&shortest[0])).zip(pauses(&longest[0])) {
+                assert!((least - 0.01..most + 0.01).contains(pause), "{replies:?}: {ours:?}");
             }
-            asked += times.len();
+            asked += ours.len();
         }
     }
-    assert!(asked > 1000, "looked at {asked} questions");
+    assert!(asked > 3000, "looked at {asked} questions");
 }
 
 #[tokio::test(start_paused = true)]
 async fn no_wait_goes_on_for_ever() {
-    // There is no breaker here. The Python's stops a service with a fault after five questions.
     let fault = no(Whose::Unreachable, reason::FAULT);
     let (times, _, came) = in_vain(&fault, FAR, seconds(1000)).await;
     assert_eq!((times.len(), came), (10, AskError::Refused(fault)), "nine waits, and then no other try");
@@ -557,6 +583,12 @@ async fn no_wait_goes_on_for_ever() {
     let (times, took, _) = in_vain(&after(&busy, 10_000), long, seconds(1000)).await;
     let waits = pauses(&times);
     assert!((90.0..90.52).contains(&took) && waits[..waits.len() - 1].iter().all(|pause| (10.5..12.51).contains(pause)), "{times:?}");
+
+    // That is half a second at least, also where less is left.
+    for _ in 0..40 {
+        let (times, ..) = in_vain(&after(&busy, 89_000), long, seconds(1000)).await;
+        assert!(pauses(&times).iter().all(|pause| *pause >= 0.5), "{times:?}");
+    }
 
     // For requests that are under way there are twelve waits, where they are short enough for 300 seconds.
     let budget = no(Whose::Unreachable, reason::IN_FLIGHT_BUDGET);
@@ -601,16 +633,15 @@ async fn an_answer_that_was_cut_off_is_not_asked_about() {
 /// A try ends with its time or with that of the thought, and a last one of less than ten seconds is not begun.
 #[tokio::test(start_paused = true)]
 async fn no_question_goes_out_too_late() {
-    let slow = |takes| Arc::new(Service { answers: Mutex::new(vec![(seconds(takes), Ok(says(GOOD, "stop")))]), asked: Mutex::default() });
     for (left, patience) in [(1000, vec![90, 90, 90]), (190, vec![90, 90, 10]), (189, vec![90, 90]), (10, vec![10]), (9, vec![])] {
-        let (since, door) = (Instant::now(), slow(95));
+        let (since, door) = (Instant::now(), slow(95, 0));
         assert_eq!(asks(door.clone(), FAR, seconds(left)).await, Err(AskError::Late), "{left}");
         let given: Vec<u64> = door.asked.lock().unwrap().iter().map(|(_, asked)| asked.patience_ms.expect("a patience") / 1000).collect();
         assert_eq!((&given, since.elapsed().as_secs()), (&patience, patience.iter().sum()), "{left}");
     }
     // A try that is shorter than ten seconds may be begun as long as all of it is left.
     let short = Try { patience: seconds(5), times: 1 };
-    assert!(asks(slow(4), short, seconds(5)).await.is_ok());
+    assert!(asks(slow(4, 0), short, seconds(5)).await.is_ok());
 
     // A wait that would last longer than the try ends with it, and the next try asks at once.
     let busy = Refusal { retry_after_ms: Some(60_000), ..no(Whose::Unreachable, reason::RATE_LIMITED) };
@@ -620,15 +651,35 @@ async fn no_question_goes_out_too_late() {
         (times.iter().map(|at| at.round()).collect::<Vec<_>>(), took.round(), came),
         (vec![0.0, 45.0, 90.0, 135.0], 180.0, AskError::Late)
     );
+
+    // Who waits until what is under way has ended leaves ten seconds to the question after it.
+    let full = after(&no(Whose::Service, reason::IN_FLIGHT_BUDGET), 79_000);
+    for _ in 0..20 {
+        let (times, ..) = in_vain(&full, Try { times: 1, ..FAR }, seconds(190)).await;
+        assert!(times.len() == 2 && times[1] <= 80.0, "{times:?}");
+    }
+}
+
+/// The node says by itself when the time is over, and may come a little later than that, because it signs what it was answered. One that
+/// does not come back at all costs its try and not the whole thought.
+#[tokio::test(start_paused = true)]
+async fn a_node_that_hangs_is_not_waited_for_for_ever() {
+    let came = asks(slow(89, 20), Try { times: 1, ..FAR }, seconds(190)).await;
+    assert!(came.is_ok(), "what was answered in time counts, however long it took to sign");
+
+    let (since, door) = (Instant::now(), slow(0, 1_000_000));
+    assert_eq!(asks(door.clone(), FAR, seconds(190)).await, Err(AskError::Late));
+    assert_eq!((door.times(since), since.elapsed().as_secs()), (vec![0.0, 115.0], 190));
+    let log = LOG.take();
+    assert_eq!((log.matches("has not come back").count(), log.matches("try ").count()), (2, 2), "{log}");
 }
 
 /// Who waits for a service keeps nobody else from asking, and who stands in line uses up the time of its own try.
 #[tokio::test(start_paused = true)]
 async fn a_place_is_taken_for_a_question_and_not_for_a_wait() {
     let (since, places) = (Instant::now(), Semaphore::new(1));
-    let good = || Ok(says(GOOD, "stop"));
-    let waits = service([Err(no(Whose::Unreachable, reason::RATE_LIMITED)), good()]);
-    let slow = Arc::new(Service { answers: Mutex::new(vec![(seconds(40), good())]), asked: Mutex::default() });
+    let waits = service([Err(no(Whose::Unreachable, reason::RATE_LIMITED)), Ok(says(GOOD, "stop"))]);
+    let slow = slow(40, 0);
     let ask = |door: &Arc<Service>, tries| thinks::<EthicalDMAResult>(door.clone(), &places, &[], tries, seconds(190));
     let shard = Try { patience: seconds(45), times: 1 };
     let gives_up = async { (ask(&slow, Try { patience: seconds(30), times: 1 }).await.0, since.elapsed().as_secs()) };
@@ -638,6 +689,24 @@ async fn a_place_is_taken_for_a_question_and_not_for_a_wait() {
     assert_eq!(slow.asked.lock().unwrap()[1].1.patience_ms, Some(5000), "40 of its 45 seconds went by in line");
     assert_eq!((third.0, fourth), (Err(AskError::Late), (Err(AskError::Late), 30)), "nobody stands in line for longer than his try");
     assert_eq!(waits.times(since), [0.0, 45.0], "the first has to stand in line again");
+}
+
+/// However a question ends, its place is free for the next one.
+#[tokio::test(start_paused = true)]
+async fn a_place_is_given_back_in_the_end() {
+    let places = Semaphore::new(1);
+    let (busy, halted) = (no(Whose::Service, reason::RATE_LIMITED), no(Whose::Node, reason::HALTED));
+    let answers = [Ok(says(GOOD, "stop")), Ok(says("no", "stop")), Ok(says(GOOD, "length")), Err(busy), Err(halted)];
+    for door in answers.map(|answer| service([answer])).into_iter().chain([slow(95, 0), slow(0, 1_000_000)]) {
+        let question = || thinks::<EthicalDMAResult>(door.clone(), &places, &[], FAR, seconds(190));
+        let _ = question().await;
+        assert_eq!(places.available_permits(), 1);
+        // Nobody waits for it any more: while it is asked, and while it waits for its service.
+        for after in [0, 1, 6, 93] {
+            let _ = timeout(seconds(after), question()).await;
+            assert_eq!(places.available_permits(), 1, "after {after} seconds");
+        }
+    }
 }
 
 /// A question says what it has to, and a text in it can neither show a key nor end the block of what is withheld.

@@ -1,7 +1,9 @@
 //! Asking a model. The only place that calls [`Door::model`](ciris_units::Door::model).
 //!
 //! A question has one or a few tries. A try is one question, a second one where the answer cannot be read, and both again after a wait
-//! where the service only wants time. What each refusal means for that stands in [`Waited::next`] and [`may_do_better`].
+//! where the service only wants time. What each refusal means for that stands in [`Waited::next`] and [`may_do_better`]. In the Python
+//! these are the loop over the tries (`logic/dma/dma_executor.py`), the bus (`logic/buses/llm_bus.py`) and the client
+//! (`logic/services/runtime/llm_service/service.py`).
 
 use std::fmt;
 use std::net::IpAddr;
@@ -128,7 +130,7 @@ fn first_address(units: &[UnitInfo]) -> Option<String> {
     models.min().map(|(_, _, address)| address)
 }
 
-/// By the address alone, as `config/llm_budget.py:76` tells them apart.
+/// By the address alone, as `config/llm_budget.py:70` tells them apart.
 fn place(address: &str) -> Place {
     const SERVICES: [&str; 10] = [
         "ciris.ai",
@@ -142,7 +144,8 @@ fn place(address: &str) -> Place {
         "mistral.ai",
         "fireworks.ai",
     ];
-    let address = address.to_lowercase();
+    // One that was pasted may still have its line end, which the Python's `urlparse` leaves out.
+    let address = address.to_lowercase().replace(['\t', '\r', '\n'], "");
     if address.contains("deepinfra.com") {
         return Place::Slow;
     }
@@ -189,8 +192,12 @@ pub struct Asking<'a> {
 /// What a form cannot say by itself (an act that is not on offer). `Err`: the answer counts as unread, for this reason.
 pub type Fits<'f, T> = &'f (dyn Fn(&T) -> Result<(), String> + Sync);
 
-/// A try with less time than this is over before a model has answered (`config/llm_budget.py:239`).
+/// A try with less time than this is over before a model has answered (`config/llm_budget.py:222`).
 const LEAST: Duration = Duration::from_secs(10);
+
+/// The node says by itself when a question's time is over, but first it signs what it was answered until then, for up to 20 seconds
+/// (`SIGN_WITHIN` in its `units/door.rs`). One that has not come back after this long will not.
+const SIGNING: Duration = Duration::from_secs(25);
 
 /// Asks until an answer can be read, or until asking again makes no sense.
 pub async fn ask<T: Reply>(a: &Asking<'_>, tries: Try, said: &[Said], fits: Fits<'_, T>) -> Result<(T, Row), AskError> {
@@ -203,13 +210,13 @@ pub async fn ask<T: Reply>(a: &Asking<'_>, tries: Try, said: &[Said], fits: Fits
         temperature: 0.0,
         seed: None,
     };
-    let mut last = AskError::Late;
+    let (mut last, mut full) = (AskError::Late, Waited::default());
     for n in 1..=tries.times {
         let now = Instant::now();
         if a.until.saturating_duration_since(now) < tries.patience.min(LEAST) {
             break;
         }
-        match a.once(&question, a.until.min(now + tries.patience), fits).await {
+        match a.once(&question, a.until.min(now + tries.patience), fits, &mut full).await {
             Ok(answer) => return Ok(answer),
             Err(no) => {
                 tracing::warn!(form = T::NAME, thought = a.thought_id, "try {n} of {}: {no}", tries.times);
@@ -223,7 +230,8 @@ pub async fn ask<T: Reply>(a: &Asking<'_>, tries: Try, said: &[Said], fits: Fits
     Err(last)
 }
 
-/// Whether another try can end otherwise. One that waited for its service in vain cannot, and neither can one the node itself refused.
+/// Whether another try can end otherwise (`conscience/transport.py:166`). One that waited for its service in vain cannot, unless it was for
+/// requests under way, which end by themselves. Neither can one the node itself refused.
 fn may_do_better(no: &AskError) -> bool {
     use reason::*;
     let AskError::Refused(no) = no else { return true };
@@ -232,9 +240,16 @@ fn may_do_better(no: &AskError) -> bool {
 }
 
 impl Asking<'_> {
-    /// One try: asks, and asks again as long as the service only wants time. It gives its place to others while it waits.
-    async fn once<T: Reply>(&self, question: &ModelAsk, until: Instant, fits: Fits<'_, T>) -> Result<(T, Row), AskError> {
-        let (mut quiet, mut budget) = (Waited::default(), Waited::default());
+    /// One try: asks, and asks again as long as the service only wants time. It gives its place to others while it waits. `full`: the
+    /// waits for requests under way, which a try goes on with where the one before it stopped.
+    async fn once<T: Reply>(
+        &self,
+        question: &ModelAsk,
+        until: Instant,
+        fits: Fits<'_, T>,
+        full: &mut Waited,
+    ) -> Result<(T, Row), AskError> {
+        let mut busy = Waited::default();
         loop {
             let Ok(Ok(place)) = timeout_at(until, self.places.acquire()).await else { return Err(AskError::Late) };
             let no = match self.twice(question, until, fits).await {
@@ -242,7 +257,7 @@ impl Asking<'_> {
                 done => return done,
             };
             drop(place);
-            let waited = if no.reason == reason::IN_FLIGHT_BUDGET { &mut budget } else { &mut quiet };
+            let waited = if no.reason == reason::IN_FLIGHT_BUDGET { &mut *full } else { &mut busy };
             let Some(wait) = waited.next(&no, until) else { return Err(AskError::Refused(no)) };
             tracing::warn!(form = T::NAME, thought = self.thought_id, "asks again in {:.1} s: {no}", wait.as_secs_f64());
             let then = Instant::now() + wait;
@@ -254,8 +269,8 @@ impl Asking<'_> {
     }
 
     /// The question, and where its answer cannot be read a second one that says why. What is still unread then, and has only lost its first
-    /// `{`, gets that back. The last answer that came is the one that counts, also where the second question got none (`service.py:1305`,
-    /// `:297`).
+    /// `{`, gets that back. The last answer that came is the one that counts, also where the second question got none (`service.py:297`,
+    /// `:2318`).
     async fn twice<T: Reply>(&self, question: &ModelAsk, until: Instant, fits: Fits<'_, T>) -> Result<(T, Row), AskError> {
         let read = |answer: &ModelAnswer, mend| match answer.finish.as_deref() {
             Some("length" | "max_tokens") => Err(AskError::CutShort),
@@ -276,11 +291,14 @@ impl Asking<'_> {
         }
     }
 
-    /// One question through the door. What it cost is written down, whatever came of it.
+    /// One question through the door. What it cost is written down, whatever came of it. A node that hangs costs this try alone.
     async fn answer(&self, question: &ModelAsk, until: Instant) -> Result<(ModelAnswer, Row), AskError> {
         let asker = Asker::Agent { thought: self.thought_id.into(), task: Some(self.task_id.into()), purpose: Purpose::Thinking };
         let patience = until.saturating_duration_since(Instant::now()).as_millis().try_into().unwrap_or(u64::MAX);
-        let came = self.p.door.model(question, asker, patience).await;
+        let Ok(came) = timeout_at((until + SIGNING).min(self.until), self.p.door.model(question, asker, patience)).await else {
+            tracing::warn!(thought = self.thought_id, "the node has not come back from a question");
+            return Err(AskError::Late);
+        };
         let captures = came.as_ref().map_or_else(|no| &no.captures, |(_, captures)| captures);
         let row = captures.last().map_or(Row::Unsigned(Unsigned::NothingCameBack), |capture| capture.row.clone());
         let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
@@ -300,7 +318,7 @@ impl Asking<'_> {
     }
 }
 
-/// How often one try has waited for a service, and since when.
+/// How often a service has been waited for, and since when.
 #[derive(Default)]
 struct Waited {
     times: i32,
@@ -318,17 +336,19 @@ impl Waited {
         let waited = now - *self.since.get_or_insert(now);
         self.times += 1;
         match no.reason.as_str() {
-            // What is under way has to end first, which takes longer each time (`provider_limits.py:260`, `llm_bus.py:1143`).
+            // What is under way has to end first. That takes longer each time: 2, 4, 8 … 60 seconds or up to half less, or what the service
+            // names. Ten seconds are left for the question after it (`provider_limits.py:260`, `llm_bus.py:1122`, `:1184`).
             reason::IN_FLIGHT_BUDGET => {
                 let most = 2f64.powi(self.times).min(60.0);
                 let wait = told.map_or(seconds((most / 2.0 * (1.0 + chance)).max(2.0)), |told| told.max(seconds(most * chance)));
-                let left = Duration::from_secs(300).saturating_sub(waited).min((until - now).saturating_sub(LEAST));
-                (self.times <= 12 && wait <= left).then(|| wait + wait.min(seconds(2.0)).mul_f64(chance))
+                let left = (until - now).saturating_sub(LEAST);
+                let may = self.times <= 12 && wait <= left && waited + wait <= seconds(300.0);
+                may.then(|| left.min(wait + wait.min(seconds(2.0)).mul_f64(chance)))
             }
-            // `llm_bus.py:853`, which counts a connection that failed among the faults. What the node itself refuses with a time helps only
-            // after it.
+            // 5 to 7 seconds, or what the service names and a little more. The last wait takes what is left of the 90 (`llm_bus.py:852`).
+            // What the node itself refuses is asked again only where it names a time.
             r if [reason::RATE_LIMITED, reason::FAULT, reason::UNREACHABLE].contains(&r) || no.whose == Whose::Node && told.is_some() => {
-                let left = Duration::from_secs(90).saturating_sub(waited);
+                let left = seconds(90.0).saturating_sub(waited);
                 let wait = told.map_or(seconds(5.0), |told| told.saturating_add(seconds(0.5))).saturating_add(seconds(2.0 * chance));
                 (self.times <= 9 && !left.is_zero()).then_some(wait.min(left.max(seconds(0.5))))
             }

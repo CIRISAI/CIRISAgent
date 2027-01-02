@@ -87,6 +87,8 @@ async def asks_of(case: Obj) -> List[Obj]:
         {"system_snapshot": {"agent_identity": identity, "user_profiles": people}}
     )
 
+    # An objection goes before the vetoes of the task (`thought_processor/main.py _carry_task_vetoes`, which is not run
+    # here).
     vetoes = [VetoRecordEntry.model_validate(v) for v in scene["task"]["context"]["vetoes"]]
     against = case["again"] if case["again"] is not None else format_prior_vetoes_block(vetoes, lang)
     weighed = EthicalDMAResult.model_validate_json(case["weighed"])

@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Wise Authority page counts an approved deferral once,** not twice.
 - **A setup forced for a test ends when it is finished** (CIRISAgent#1195).
 - **The list of adapters that can be added comes by name, the same at every start** (CIRISClient#752).
+- **A device the owner added can stop and resume the agent,** not only their first one (CIRISAgent#1571). It takes effect with the server that knows the owner's list of devices.
+- **The check of the whole audit trail reports a gap when an entry can't be read,** also when it is the last one.
 
 ### Removed
 - **`POST /v1/wa/guidance`.** It answered with one of two fixed texts as if a Wise Authority had spoken; nobody was asked (CIRISAgent#1506). Whoever wants a Wise Authority's word has the deferral.

@@ -32,9 +32,59 @@ def client_with_auth(test_db):
     client.auth_headers = make_login_request(client)
     client.app = app
 
+    # An adapter that takes every connector and answers every test, unless a test puts another in its place.
+    app.state.tool_bus = _a_tool_bus(success=True)
     connector_routes._connector_registry.clear()
+    connector_routes.bind_service(None)
 
     yield client
+
+    connector_routes.bind_service(None)
+
+
+def _a_tool_bus(success, error=None):
+    bus = MagicMock()
+    bus.execute_tool = AsyncMock(return_value=SimpleNamespace(success=success, error=error))
+    return bus
+
+
+def _sql_request(name="Test DB", **changed):
+    config = {
+        "connector_name": name,
+        "database_type": "postgres",
+        "host": "localhost",
+        "port": 5432,
+        "database": "db",
+        "username": "user",
+        "password": "pass",
+    }
+    config.update(changed)
+    return {"connector_type": "sql", "config": config}
+
+
+def _register(client, **changed):
+    answer = client.post("/v1/connectors/sql", json=_sql_request(**changed), headers=client.auth_headers)
+    assert answer.status_code == status.HTTP_200_OK, answer.text
+    return answer.json()["data"]["connector_id"]
+
+
+def _listed(client):
+    return client.get("/v1/connectors", headers=client.auth_headers).json()["data"]["connectors"]
+
+
+class _AService:
+    """Stands in for the adapter's SQL service: it holds one connector and says what it was told to forget."""
+
+    def __init__(self, holds):
+        self.holds = holds
+        self.forgotten = []
+
+    def forget_connector(self, connector_id):
+        self.forgotten.append(connector_id)
+        if connector_id != self.holds:
+            return False
+        self.holds = None
+        return True
 
 
 class TestRegisterSQLConnector:
@@ -233,7 +283,8 @@ class TestTestConnector:
 
         assert test_response.status_code == status.HTTP_200_OK
         data = test_response.json()
-        # Will be success because we're simulating
+        # The adapter answered the test query, so the test ran and passed.
+        assert data["data"]["success"] is True and data["data"]["performed"] is True
         assert data["data"]["connector_id"] == connector_id
         assert "message" in data["data"]
         assert "latency_ms" in data["data"]
@@ -549,7 +600,7 @@ class TestToolBusIntegration:
         mock_tool_bus.execute_tool.assert_called_once()
 
     def test_register_with_tool_bus_failure(self, client_with_auth):
-        """Test graceful handling when tool bus registration fails."""
+        """The adapter's refusal is the answer."""
         mock_tool_bus = MagicMock()
         mock_result = MagicMock()
         mock_result.success = False
@@ -570,11 +621,13 @@ class TestToolBusIntegration:
             },
         }
         response = client_with_auth.post("/v1/connectors/sql", json=request_data, headers=client_with_auth.auth_headers)
-        # Should still succeed even though tool bus registration failed
-        assert response.status_code == status.HTTP_200_OK
+        # A connector the adapter did not take is not registered (CIRISAgent#1222).
+        assert response.status_code == status.HTTP_502_BAD_GATEWAY
+        assert "Connection refused" in response.json()["detail"]
+        assert _listed(client_with_auth) == []
 
     def test_register_with_tool_bus_exception(self, client_with_auth):
-        """Test graceful handling when tool bus throws exception."""
+        """A hand-over that raised is a refusal too, without the error's text."""
         mock_tool_bus = MagicMock()
         mock_tool_bus.execute_tool = AsyncMock(side_effect=RuntimeError("Bus unavailable"))
         client_with_auth.app.state.tool_bus = mock_tool_bus
@@ -592,8 +645,10 @@ class TestToolBusIntegration:
             },
         }
         response = client_with_auth.post("/v1/connectors/sql", json=request_data, headers=client_with_auth.auth_headers)
-        # Should still succeed even if tool bus throws
-        assert response.status_code == status.HTTP_200_OK
+        # Nor is one that could not be handed over at all.
+        assert response.status_code == status.HTTP_502_BAD_GATEWAY
+        assert "Bus unavailable" not in response.text
+        assert _listed(client_with_auth) == []
 
 
 class TestTestConnectorTypes:
@@ -648,9 +703,9 @@ class TestHelperFunctions:
     @pytest.mark.asyncio
     async def test_test_sql_connector_no_tool_bus(self):
         """Test SQL connector test when tool bus is not available."""
-        success, message = await connector_routes._test_sql_connector("test_id", None)
-        assert success is True
-        assert "skipped" in message.lower()
+        performed, success, message = await connector_routes._test_sql_connector("test_id", None)
+        assert performed is False and success is False  # a test that could not run is not a success
+        assert "could not run" in message.lower()
 
     @pytest.mark.asyncio
     async def test_test_sql_connector_with_tool_bus_success(self):
@@ -660,8 +715,8 @@ class TestHelperFunctions:
         mock_result.success = True
         mock_bus.execute_tool = AsyncMock(return_value=mock_result)
 
-        success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
-        assert success is True
+        performed, success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
+        assert performed is True and success is True
         assert "successful" in message.lower()
 
     @pytest.mark.asyncio
@@ -673,8 +728,8 @@ class TestHelperFunctions:
         mock_result.error = "Connection refused"
         mock_bus.execute_tool = AsyncMock(return_value=mock_result)
 
-        success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
-        assert success is False
+        performed, success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
+        assert performed is True and success is False
 
     @pytest.mark.asyncio
     async def test_test_sql_connector_with_tool_bus_exception(self):
@@ -682,12 +737,155 @@ class TestHelperFunctions:
         mock_bus = MagicMock()
         mock_bus.execute_tool = AsyncMock(side_effect=RuntimeError("Error"))
 
-        success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
-        assert success is False
+        performed, success, message = await connector_routes._test_sql_connector("test_id", mock_bus)
+        assert performed is True and success is False
         assert "error" in message.lower()
 
     def test_test_rest_connector(self):
         """Test REST connector test (simulated)."""
-        success, message = connector_routes._test_rest_connector()
-        assert success is True
+        performed, success, message = connector_routes._test_rest_connector()
+        assert performed is False and success is False  # nothing is tried for a REST connector
         assert "rest" in message.lower()
+
+
+class TestWhatHappenedIsWhatIsSaid:
+    """CIRISAgent#1222: a connector was answered as registered, healthy, switched off or deleted whatever the adapter
+    had done with it."""
+
+    def test_without_the_adapters_tools_nothing_is_registered(self, client_with_auth):
+        client_with_auth.app.state.tool_bus = None
+        answer = client_with_auth.post("/v1/connectors/sql", json=_sql_request(), headers=client_with_auth.auth_headers)
+        assert answer.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert _listed(client_with_auth) == []
+
+    def test_a_refusal_is_shown_without_the_password(self, client_with_auth):
+        said = "could not connect to postgresql://user:p%40ss%2Fword@localhost:5432/db (tried p@ss/word)"
+        client_with_auth.app.state.tool_bus = _a_tool_bus(success=False, error=said)
+        answer = client_with_auth.post(
+            "/v1/connectors/sql", json=_sql_request(password="p@ss/word"), headers=client_with_auth.auth_headers
+        )
+        assert answer.status_code == status.HTTP_502_BAD_GATEWAY
+        detail = answer.json()["detail"]
+        assert "could not connect to postgresql://user:***@localhost:5432/db (tried ***)" in detail
+        assert "p@ss" not in detail and "p%40ss" not in detail
+
+    def test_the_name_and_the_password_are_quoted_in_the_address(self, client_with_auth):
+        _register(client_with_auth, username="a@b", password="p@ss/word")
+        handed = client_with_auth.app.state.tool_bus.execute_tool.call_args.args[1]
+        assert handed["connection_string"] == "postgresql://a%40b:p%40ss%2Fword@localhost:5432/db"
+        assert handed["dialect"] == "postgres"
+
+    def test_a_field_of_the_wrong_kind_is_a_400(self, client_with_auth):
+        answer = client_with_auth.post(
+            "/v1/connectors/sql", json=_sql_request(port="not a number"), headers=client_with_auth.auth_headers
+        )
+        assert answer.status_code == status.HTTP_400_BAD_REQUEST
+        assert "port" in answer.json()["detail"]
+        client_with_auth.app.state.tool_bus.execute_tool.assert_not_called()
+
+    def test_a_test_that_could_not_run_is_not_stored_as_healthy(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        client_with_auth.app.state.tool_bus = None
+        answer = client_with_auth.post(f"/v1/connectors/{connector_id}/test", headers=client_with_auth.auth_headers)
+        assert answer.status_code == status.HTTP_200_OK
+        assert answer.json()["success"] is False
+        data = answer.json()["data"]
+        assert data["performed"] is False and data["success"] is False
+        (connector,) = _listed(client_with_auth)
+        assert connector["status"] == "registered"
+        assert connector["last_tested"] is None and connector["last_test_result"] is None
+
+    def test_a_test_that_ran_and_failed_is_stored_as_unhealthy(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        client_with_auth.app.state.tool_bus = _a_tool_bus(success=False, error="no route to host")
+        answer = client_with_auth.post(f"/v1/connectors/{connector_id}/test", headers=client_with_auth.auth_headers)
+        data = answer.json()["data"]
+        assert data["performed"] is True and data["success"] is False and data["message"] == "no route to host"
+        (connector,) = _listed(client_with_auth)
+        assert connector["status"] == "unhealthy" and connector["last_test_result"] == "failure"
+
+    def test_a_rest_connector_has_no_test_and_says_so(self, client_with_auth):
+        connector_routes._connector_registry["rest_1"] = {
+            "connector_id": "rest_1",
+            "connector_type": "rest",
+            "connector_name": "An API",
+            "config": {},
+            "status": "registered",
+            "registered_at": "2027-01-01T00:00:00+00:00",
+            "enabled": True,
+        }
+        answer = client_with_auth.post("/v1/connectors/rest_1/test", headers=client_with_auth.auth_headers)
+        data = answer.json()["data"]
+        assert data["performed"] is False and data["success"] is False
+        assert connector_routes._connector_registry["rest_1"]["status"] == "registered"
+
+    def test_a_deleted_connector_has_its_connection_closed(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        service = _AService(holds=connector_id)
+        connector_routes.bind_service(service)
+        answer = client_with_auth.delete(f"/v1/connectors/{connector_id}", headers=client_with_auth.auth_headers)
+        assert answer.status_code == status.HTTP_200_OK
+        assert answer.json()["data"]["connection_closed"] is True
+        assert service.forgotten == [connector_id] and service.holds is None
+
+    def test_a_delete_says_when_there_was_no_connection_to_close(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        answer = client_with_auth.delete(f"/v1/connectors/{connector_id}", headers=client_with_auth.auth_headers)
+        assert answer.json()["data"]["connection_closed"] is False  # no adapter is bound in this test
+        connector_id = _register(client_with_auth)
+        connector_routes.bind_service(_AService(holds="another"))
+        answer = client_with_auth.delete(f"/v1/connectors/{connector_id}", headers=client_with_auth.auth_headers)
+        assert answer.json()["data"]["connection_closed"] is False
+
+    def test_switching_off_closes_the_connection_and_switching_on_hands_it_over_again(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        service = _AService(holds=connector_id)
+        connector_routes.bind_service(service)
+        bus = client_with_auth.app.state.tool_bus
+        assert bus.execute_tool.call_count == 1
+
+        off = client_with_auth.patch(
+            f"/v1/connectors/{connector_id}", json={"enabled": False}, headers=client_with_auth.auth_headers
+        )
+        assert off.json()["data"]["status"] == "disabled"
+        assert service.forgotten == [connector_id] and bus.execute_tool.call_count == 1
+
+        on = client_with_auth.patch(
+            f"/v1/connectors/{connector_id}", json={"enabled": True}, headers=client_with_auth.auth_headers
+        )
+        assert on.json()["data"]["status"] == "registered"
+        assert bus.execute_tool.call_count == 2
+        assert bus.execute_tool.call_args.args[0] == "initialize_sql_connector"
+        assert bus.execute_tool.call_args.args[1]["connector_id"] == connector_id
+
+    def test_a_changed_address_is_connected_to(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        bus = client_with_auth.app.state.tool_bus
+        changed = client_with_auth.patch(
+            f"/v1/connectors/{connector_id}", json={"config": {"host": "db2"}}, headers=client_with_auth.auth_headers
+        )
+        assert changed.status_code == status.HTTP_200_OK
+        assert bus.execute_tool.call_args.args[1]["connection_string"] == "postgresql://user:pass@db2:5432/db"
+
+    def test_a_change_the_database_refuses_leaves_the_connector_as_it_was(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        client_with_auth.app.state.tool_bus = _a_tool_bus(success=False, error="no such host")
+        refused = client_with_auth.patch(
+            f"/v1/connectors/{connector_id}",
+            json={"config": {"host": "nowhere"}},
+            headers=client_with_auth.auth_headers,
+        )
+        assert refused.status_code == status.HTTP_502_BAD_GATEWAY
+        assert connector_routes._connector_registry[connector_id]["config"]["host"] == "localhost"
+
+    def test_a_connector_that_is_off_takes_a_change_without_connecting(self, client_with_auth):
+        connector_id = _register(client_with_auth)
+        bus = client_with_auth.app.state.tool_bus
+        client_with_auth.patch(
+            f"/v1/connectors/{connector_id}", json={"enabled": False}, headers=client_with_auth.auth_headers
+        )
+        client_with_auth.patch(
+            f"/v1/connectors/{connector_id}", json={"config": {"host": "db3"}}, headers=client_with_auth.auth_headers
+        )
+        assert bus.execute_tool.call_count == 1
+        assert connector_routes._connector_registry[connector_id]["config"]["host"] == "db3"

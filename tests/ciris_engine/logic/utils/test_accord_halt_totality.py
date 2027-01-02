@@ -435,8 +435,9 @@ EXEMPT_CALL_SITES = {
     "ciris_engine/logic/adapters/api/routes/agent.py#_inject_error_to_channel": (
         "a route's credit/billing refusal shown to the person who made the request"
     ),
-    "ciris_adapters/external_data_sql/connector_routes.py#register_sql_connector": (
-        "operator administration of a SQL connector: a human data-plane act (CC 4.2.1.1 A3)"
+    "ciris_adapters/external_data_sql/connector_routes.py#_hand_to_the_adapter": (
+        "operator administration of a SQL connector: a human data-plane act (CC 4.2.1.1 A3). "
+        "Reached only from the administrator's register and update routes"
     ),
     "ciris_adapters/external_data_sql/connector_routes.py#_test_sql_connector": (
         "operator administration of a SQL connector: a human data-plane act"

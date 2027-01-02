@@ -110,6 +110,7 @@ class ExternalDataSQLAdapter(Service):
         """Start the External Data SQL adapter."""
         logger.info("Starting External Data SQL adapter")
         await self.sql_service.initialize()
+        connector_routes.bind_service(self.sql_service)
         if not self._routes:
             self._routes = serve(self.runtime, connector_routes.router, data_request_routes.router)
         self._running = True
@@ -121,6 +122,7 @@ class ExternalDataSQLAdapter(Service):
         self._running = False
         stop_serving(self.runtime, self._routes)
         self._routes = []
+        connector_routes.bind_service(None)
 
         if self._lifecycle_task and not self._lifecycle_task.done():
             self._lifecycle_task.cancel()

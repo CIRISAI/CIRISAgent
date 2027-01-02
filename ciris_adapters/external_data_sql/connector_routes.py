@@ -6,12 +6,13 @@ Manages registration and configuration of SQL, REST, and HL7 connectors.
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Annotated, Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, NamedTuple, Optional, Protocol
+from urllib.parse import quote_plus
 
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ciris_engine.logic.adapters.api.auth import get_current_user
 from ciris_engine.logic.adapters.api.models import StandardResponse, TokenData
@@ -127,6 +128,10 @@ class ConnectorTestResult(BaseModel):
 
     connector_id: str
     success: bool
+    performed: bool = Field(
+        default=True,
+        description="False when no test could run. Then `success` is false and says nothing about the connection.",
+    )
     message: str
     latency_ms: float
     tested_at: str
@@ -141,6 +146,105 @@ class ConnectorUpdateRequest(BaseModel):
 
 # In-memory connector registry (would be persisted in production)
 _connector_registry: Dict[str, Dict[str, Any]] = {}
+
+
+class HoldsTheConnection(Protocol):
+    """What these routes ask of the adapter's SQL service beyond its tools."""
+
+    def forget_connector(self, connector_id: str) -> bool: ...
+
+
+#: The adapter's own SQL service; the adapter sets it when it starts. Closing a connection is the adapter's own
+#: lifecycle and not a tool: nothing that takes a connector away is offered to the model.
+_sql_service: Optional[HoldsTheConnection] = None
+
+
+def bind_service(service: Optional[HoldsTheConnection]) -> None:
+    """The adapter says which service holds the connections these routes manage, and None when it stops."""
+    global _sql_service
+    _sql_service = service
+
+
+def _close_the_connection(connector_id: str) -> bool:
+    """Has the adapter close the connection to `connector_id`. False when it holds none to it."""
+    return _sql_service.forget_connector(connector_id) if _sql_service is not None else False
+
+
+class _Tried(NamedTuple):
+    """What a connection test came to. A test that could not run is not a success and not a failure."""
+
+    performed: bool
+    success: bool
+    message: str
+
+
+def _typed(config: Dict[str, Any]) -> SQLConnectorConfig:
+    try:
+        return SQLConnectorConfig(**config)
+    except ValidationError as e:
+        fields = sorted({str(error["loc"][0]) for error in e.errors() if error.get("loc")})
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid SQL connector fields: {fields}",
+        ) from e
+
+
+def _connection_string(config: SQLConnectorConfig) -> str:
+    """The address the adapter connects to. The name and the password are quoted: one with an `@` or a `/` in it
+    would otherwise be read as part of the address."""
+    if config.database_type == "sqlite":
+        return f"sqlite:///{config.database}"
+    scheme = {"postgres": "postgresql", "mysql": "mysql+pymysql"}.get(config.database_type, config.database_type)
+    who = f"{quote_plus(config.username)}:{quote_plus(config.password)}"
+    return f"{scheme}://{who}@{config.host}:{config.port}/{config.database}"
+
+
+def _without_the_password(text: str, config: SQLConnectorConfig) -> str:
+    """A reason the database or its driver gave, fit to be shown: some of them repeat the address they were given."""
+    for secret in {config.password, quote_plus(config.password)}:
+        if secret:
+            text = text.replace(secret, "***")
+    return text
+
+
+async def _hand_to_the_adapter(
+    req: Request, connector_id: str, config: SQLConnectorConfig, current_user: TokenData
+) -> None:
+    """Gives the SQL adapter the connection, and raises when it is not taken.
+
+    A connector the adapter did not take is not registered: the answer used to be `registered` whatever happened here
+    (CIRISAgent#1222).
+    """
+    tool_bus = getattr(req.app.state, "tool_bus", None)
+    if not tool_bus:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The SQL adapter's tools are not available, so the connector was not taken.",
+        )
+    try:
+        taken = await tool_bus.execute_tool(
+            "initialize_sql_connector",
+            {
+                "connector_id": connector_id,
+                "connection_string": _connection_string(config),
+                "dialect": config.database_type,
+                "privacy_schema": config.privacy_schema,
+            },
+            subject=_connector_subject(connector_id, current_user),
+        )
+    except Exception as e:
+        logger.warning("The connector could not be handed to the SQL adapter (%s)", type(e).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The connector could not be handed to the SQL adapter, so it was not taken.",
+        ) from e
+    if not taken.success:
+        reason = _without_the_password(str(taken.error or "no reason was given"), config)
+        logger.warning("The SQL adapter did not take the connector")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"The database did not accept the connection, so the connector was not taken: {reason}",
+        )
 
 
 def _validate_sql_config(config: Dict[str, Any]) -> None:
@@ -233,11 +337,12 @@ async def register_sql_connector(
     if request.connector_type != "sql":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint only accepts SQL connectors. Use POST /connectors for other types.",
+            detail="This endpoint only accepts SQL connectors.",
         )
 
     # Validate SQL configuration
     _validate_sql_config(request.config)
+    config = _typed(request.config)
 
     # Generate connector ID
     connector_id = f"sql_{request.config['database_type']}_{uuid.uuid4().hex[:8]}"
@@ -255,46 +360,9 @@ async def register_sql_connector(
         "total_requests": 0,
     }
 
+    # The adapter gets the connection first. Only a connector it took is kept and answered as registered.
+    await _hand_to_the_adapter(req, connector_id, config, current_user)
     _connector_registry[connector_id] = connector_record
-
-    # Register with tool bus via initialize_sql_connector tool
-    # This enables the orchestrator to discover and use this connector
-    tool_bus = getattr(req.app.state, "tool_bus", None)
-    if tool_bus:
-        try:
-            # Build connection string based on database type
-            db_type = request.config.get("database_type", "sqlite")
-            host = request.config.get("host", "localhost")
-            port = request.config.get("port", 5432)
-            database = request.config.get("database", "")
-            username = request.config.get("username", "")
-            password = request.config.get("password", "")
-
-            if db_type == "sqlite":
-                connection_string = f"sqlite:///{database}"
-            elif db_type == "postgres":
-                connection_string = f"postgresql://{username}:{password}@{host}:{port}/{database}"
-            elif db_type == "mysql":
-                connection_string = f"mysql+pymysql://{username}:{password}@{host}:{port}/{database}"
-            else:
-                connection_string = f"{db_type}://{username}:{password}@{host}:{port}/{database}"
-
-            init_result = await tool_bus.execute_tool(
-                "initialize_sql_connector",
-                {
-                    "connector_id": connector_id,
-                    "connection_string": connection_string,
-                    "dialect": db_type,
-                    "privacy_schema": request.config.get("privacy_schema"),
-                },
-                subject=_connector_subject(connector_id, current_user),
-            )
-            if init_result.success:
-                logger.info("Registered connector with tool bus")
-            else:
-                logger.warning("Tool bus registration returned an error")
-        except Exception as e:
-            logger.warning(f"Could not register with tool bus: {e}")
 
     from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log, sanitize_username
 
@@ -376,12 +444,10 @@ async def list_connectors(
     )
 
 
-async def _test_sql_connector(
-    connector_id: str, tool_bus: Any, current_user: Optional[TokenData] = None
-) -> tuple[bool, str]:
+async def _test_sql_connector(connector_id: str, tool_bus: Any, current_user: Optional[TokenData] = None) -> _Tried:
     """Test SQL connector via tool bus."""
     if not tool_bus:
-        return True, "SQL connection test successful (tool bus unavailable, skipped)"
+        return _Tried(False, False, "The test could not run: the SQL adapter's tools are not available.")
 
     try:
         test_result = await tool_bus.execute_tool(
@@ -390,15 +456,15 @@ async def _test_sql_connector(
             subject=_connector_subject(connector_id, current_user),
         )
         if test_result.success:
-            return True, "SQL connection test successful"
-        return False, test_result.error or "Connection test failed"
+            return _Tried(True, True, "SQL connection test successful")
+        return _Tried(True, False, test_result.error or "Connection test failed")
     except Exception as e:
-        return False, f"Connection test error: {str(e)}"
+        return _Tried(True, False, f"Connection test error: {str(e)}")
 
 
-def _test_rest_connector() -> tuple[bool, str]:
-    """Test REST connector (simulated for now)."""
-    return True, "REST API connection test successful (simulated)"
+def _test_rest_connector() -> _Tried:
+    """There is no test for a REST connector. It used to answer success without trying anything."""
+    return _Tried(False, False, "The test could not run: there is no test for a REST connector yet.")
 
 
 @router.post("/{connector_id}/test")
@@ -438,23 +504,27 @@ async def test_connector(
 
     if connector_type == "sql":
         tool_bus = getattr(req.app.state, "tool_bus", None)
-        success, message = await _test_sql_connector(connector_id, tool_bus, current_user)
+        tried = await _test_sql_connector(connector_id, tool_bus, current_user)
     elif connector_type == "rest":
-        success, message = _test_rest_connector()
+        tried = _test_rest_connector()
     else:
-        success, message = False, f"Testing not implemented for {connector_type}"
+        tried = _Tried(False, False, f"The test could not run: there is no test for a {connector_type} connector.")
+    performed, success, message = tried
 
     latency_ms = (time.time() - start_time) * 1000
     tested_at = datetime.now(timezone.utc).isoformat()
 
-    # Update connector record
-    connector["last_tested"] = tested_at
-    connector["last_test_result"] = "success" if success else "failure"
-    connector["status"] = "healthy" if success else "unhealthy"
+    # Only a test that ran says something about the connector. One that could not run leaves the record as it was:
+    # it used to be stored as `healthy` (CIRISAgent#1222).
+    if performed:
+        connector["last_tested"] = tested_at
+        connector["last_test_result"] = "success" if success else "failure"
+        connector["status"] = "healthy" if success else "unhealthy"
 
     result = ConnectorTestResult(
         connector_id=connector_id,
         success=success,
+        performed=performed,
         message=message,
         latency_ms=latency_ms,
         tested_at=tested_at,
@@ -481,6 +551,7 @@ async def test_connector(
 async def update_connector(
     connector_id: str,
     update_request: ConnectorUpdateRequest,
+    req: Request,
     current_user: Annotated[TokenData, Depends(get_current_user)],
 ) -> StandardResponse:
     """
@@ -510,14 +581,21 @@ async def update_connector(
 
     connector = _connector_registry[connector_id]
 
-    # Update configuration (merge with existing)
-    if update_request.config:
-        connector["config"].update(update_request.config)
+    # What is asked for reaches the adapter before the record says so: a changed address is connected to, a switched-on
+    # connector is handed over again, and a switched-off one has its connection closed. Neither the changed fields nor
+    # the switch had any effect on the tools before (CIRISAgent#1222).
+    merged = {**connector["config"], **(update_request.config or {})}
+    enabled = connector["enabled"] if update_request.enabled is None else update_request.enabled
+    if connector["connector_type"] == "sql":
+        if enabled and (update_request.config or not connector["enabled"]):
+            await _hand_to_the_adapter(req, connector_id, _typed(merged), current_user)
+        elif not enabled and connector["enabled"]:
+            _close_the_connection(connector_id)
 
-    # Update enabled status
+    connector["config"] = merged
     if update_request.enabled is not None:
-        connector["enabled"] = update_request.enabled
-        connector["status"] = "registered" if update_request.enabled else "disabled"
+        connector["enabled"] = enabled
+        connector["status"] = "registered" if enabled else "disabled"
 
     connector["last_updated"] = datetime.now(timezone.utc).isoformat()
     connector["last_updated_by"] = current_user.username
@@ -576,12 +654,10 @@ async def delete_connector(
 
     connector_name = _connector_registry[connector_id]["connector_name"]
 
-    # Remove from registry
+    # Remove from registry, and have the adapter close the connection: it used to keep it, and the tools with it,
+    # until the next start (CIRISAgent#1222).
     del _connector_registry[connector_id]
-
-    # Note: The SQLToolService in the adapter handles its own lifecycle.
-    # Removing from the local registry prevents API access to this connector.
-    # The adapter's service can be reconfigured with a new connector if needed.
+    connection_closed = _close_the_connection(connector_id)
 
     from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log, sanitize_username
 
@@ -595,6 +671,7 @@ async def delete_connector(
         data={
             "connector_id": connector_id,
             "connector_name": connector_name,
+            "connection_closed": connection_closed,
             "deleted_at": datetime.now(timezone.utc).isoformat(),
         },
         message=f"Connector '{connector_name}' removed successfully",

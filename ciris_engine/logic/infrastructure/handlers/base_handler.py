@@ -16,8 +16,6 @@ from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.utils.channel_utils import extract_channel_id
 from ciris_engine.logic.utils.shutdown_manager import request_global_shutdown
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
-from ciris_engine.schemas.audit.core import AuditEventType
-from ciris_engine.schemas.audit.hash_chain import AuditEntryResult
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.persistence.core import CorrelationUpdateRequest
 from ciris_engine.schemas.runtime.contexts import DispatchContext
@@ -274,49 +272,6 @@ class BaseActionHandler(ABC):
         Returns:
             Optional thought ID of any follow-up thought created
         """
-
-    async def _audit_log(
-        self, action_type: HandlerActionType, dispatch_context: DispatchContext, outcome: str = "success"
-    ) -> "AuditEntryResult":
-        """Log an audit event through the audit service.
-
-        Returns:
-            AuditEntryResult with entry_id and hash chain data (if hash chain enabled)
-        """
-        from ciris_engine.schemas.audit.hash_chain import AuditEntryResult
-
-        # Debug logging
-        self.logger.debug(f"[AUDIT DEBUG] _audit_log called for {action_type.value} with outcome={outcome}")
-        self.logger.debug(f"[AUDIT DEBUG] bus_manager has audit_service: {hasattr(self.bus_manager, 'audit_service')}")
-        if hasattr(self.bus_manager, "audit_service"):
-            self.logger.debug(f"[AUDIT DEBUG] audit_service is: {self.bus_manager.audit_service}")
-
-        # FAIL FAST AND LOUD if audit service is missing
-        if not hasattr(self.bus_manager, "audit_service"):
-            raise RuntimeError("CRITICAL: BusManager missing audit_service attribute!")
-
-        if not self.bus_manager.audit_service:
-            raise RuntimeError("CRITICAL: BusManager.audit_service is None! Audit service must ALWAYS be available!")
-
-        # Convert to proper audit event type
-        audit_event_type = AuditEventType(f"handler_action_{action_type.value}")
-        self.logger.debug(f"[AUDIT DEBUG] Creating audit event type: {audit_event_type}")
-
-        # Use the audit service directly (it's not a bussed service) and capture result
-        self.logger.debug(f"[AUDIT DEBUG] Calling audit_service.log_event with handler={self.__class__.__name__}")
-        audit_result = await self.bus_manager.audit_service.log_event(
-            event_type=str(audit_event_type),
-            event_data={
-                "handler_name": self.__class__.__name__,
-                "thought_id": dispatch_context.thought_id,
-                "task_id": dispatch_context.task_id,
-                "action": action_type.value,
-                "outcome": outcome,
-                "wa_authorized": dispatch_context.wa_authorized,
-            },
-        )
-        self.logger.debug(f"[AUDIT DEBUG] Successfully logged audit event with entry_id={audit_result.entry_id}")
-        return audit_result  # type: ignore[no-any-return]
 
     async def _handle_error(
         self, action_type: HandlerActionType, dispatch_context: DispatchContext, thought_id: str, error: Exception

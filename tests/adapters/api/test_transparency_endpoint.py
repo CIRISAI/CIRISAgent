@@ -42,8 +42,6 @@ _TRAIL = [
     # What was not carried out is in the trail under the action's name, and is no action taken.
     _entry("tool", outcome="refused:no_envelope"),
     _entry("speak", outcome="error:TimeoutError"),
-    # The handler's own second entry of an action (CIRISAgent#1553) is filed as an event under this name.
-    _entry("AuditEventType.HANDLER_ACTION_SPEAK"),
 ]
 
 

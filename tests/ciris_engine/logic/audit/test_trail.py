@@ -297,3 +297,23 @@ async def test_only_the_newest_entries_are_checked_when_that_is_asked(service: G
     assert trail.walk_through() == trail.Walked(6, None)
     assert trail.walk_through(4) == trail.Walked(4, None)
     assert trail.walk_through(100) == trail.Walked(6, None)
+
+
+class _AWalkThatPassesAnEntry:
+    """A store that counts six entries, walks five of them and has no complaint: what a walk looks like that passed an
+    entry it could not read (named by Persist for the chain's last entry on the store of 64.0.0)."""
+
+    def audit_next_chain_position(self, tenant_id: str) -> str:
+        return json.dumps({"next_sequence_number": 7})
+
+    def audit_verify_chain(self, tenant_id: str, from_sequence: int, to_sequence: int) -> str:
+        self.asked = (from_sequence, to_sequence)
+        return json.dumps({"outcome": {"outcome": "ok"}, "entries_walked": to_sequence - from_sequence})
+
+
+def test_a_walk_that_found_fewer_entries_than_the_store_counts_is_a_break(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = _AWalkThatPassesAnEntry()
+    monkeypatch.setattr(trail.graph, "get_persist_engine", lambda: store)
+    assert trail.walk_through() == trail.Walked(5, "sequence_gap: 5 of the entries 1 to 6 were found")
+    assert store.asked == (1, 6)  # to the end the store counts, not to the newest entry a list shows
+    assert trail.walk_through(2) == trail.Walked(1, "sequence_gap: 1 of the entries 5 to 6 were found")

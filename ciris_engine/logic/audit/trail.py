@@ -85,15 +85,22 @@ def walk_through(newest: Optional[int] = None) -> Walked:
     engine = graph.get_persist_engine()
     if engine is None:
         raise RuntimeError("the store is not open")
-    last = _length()
+    last = _length()  # the store's own count of the chain, not the newest entry a list shows
     if last < 1:
         return Walked(0, None)
-    said = json.loads(engine.audit_verify_chain(resolve_tenant_id(), max(1, last - newest + 1) if newest else 1, last))
-    outcome = said["outcome"]
-    if outcome["outcome"] == "ok":
-        return Walked(int(said["entries_walked"]), None)
-    where = f"chain break at sequence {outcome.get('at_sequence')}: {outcome.get('reason')} ({outcome.get('detail')})"
-    return Walked(int(said["entries_walked"]), where)
+    first = max(1, last - newest + 1) if newest else 1
+    said = json.loads(engine.audit_verify_chain(resolve_tenant_id(), first, last))
+    outcome, walked = said["outcome"], int(said["entries_walked"])
+    if outcome["outcome"] != "ok":
+        where = (
+            f"chain break at sequence {outcome.get('at_sequence')}: {outcome.get('reason')} ({outcome.get('detail')})"
+        )
+        return Walked(walked, where)
+    if walked < last - first + 1:
+        # A walk may pass an entry it cannot read and end without a complaint (Persist, 2027-01-01, of the chain's
+        # last entry on the store of 64.0.0). Fewer entries than the store counts is a break, whatever the walk said.
+        return Walked(walked, f"sequence_gap: {walked} of the entries {first} to {last} were found")
+    return Walked(walked, None)
 
 
 def walk(query: AuditQuery) -> Iterator[Tuple[JSONDict, AuditEntryResponse]]:

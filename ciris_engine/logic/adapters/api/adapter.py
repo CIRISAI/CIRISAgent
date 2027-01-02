@@ -72,6 +72,8 @@ class ApiPlatform(Service):
         self._server: Server | None = None
         self._server_task: asyncio.Task[Any] | None = None
         self._startup_error: str | None = None  # Track server startup errors
+        # What start() registers with the error emitter, so that stop() can take exactly that away again
+        self._error_callback: Optional[Callable[[str, str, str], Awaitable[None]]] = None
 
         # Message observer for handling incoming messages (will be created in start())
         self.message_observer: APIObserver | None = None
@@ -836,6 +838,7 @@ class ApiPlatform(Service):
             except Exception as e:
                 logger.warning(f"Failed to emit error message: {e}")
 
+        self._error_callback = emit_error_to_communication
         error_emitter.set_error_callback(emit_error_to_communication)
         logger.info("Wired up error emitter to API communication")
 
@@ -1061,6 +1064,14 @@ class ApiPlatform(Service):
 
         # Stop runtime control service
         await self.runtime_control.stop()
+
+        # The error emitter holds one callback for the whole process. Left in place, ours would go on handing
+        # every LLM failure to the communication service stopped on the next line.
+        if self._error_callback is not None:
+            from ciris_engine.logic.utils import error_emitter
+
+            error_emitter.clear_error_callback(self._error_callback)
+            self._error_callback = None
 
         # Stop communication service
         await self.communication.stop()

@@ -33,10 +33,15 @@ def set_error_callback(callback: Callable[[str, str, str], Awaitable[None]]) -> 
     logger.info("Error emitter callback registered")
 
 
-def clear_error_callback() -> None:
-    """Clear the error callback (for testing/cleanup)."""
+def clear_error_callback(callback: Optional[Callable[[str, str, str], Awaitable[None]]] = None) -> None:
+    """Clear the error callback.
+
+    There is one callback for the whole process. Whoever stops names its own and only that one is cleared, so a
+    callback registered after it stays. With none named, whatever is registered is cleared.
+    """
     global _error_callback
-    _error_callback = None
+    if callback is None or _error_callback is callback:
+        _error_callback = None
 
 
 async def emit_error(
